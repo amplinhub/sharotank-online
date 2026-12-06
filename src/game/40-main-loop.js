@@ -57,15 +57,45 @@ if(matchView){
     return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
       makeModel(color){
         const model=makeArenaTank(color,quality);
+        model.cn.visible=true; model.mg.visible=false;
         model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
         return model;
       },
       collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,foot:SAMP,hardness:MD.map(m=>m?.hard||0),pivot:tank.gun.getWorldPosition(piv).toArray(),muzzle:tank.cnMuz.getWorldPosition(muz).toArray()}),
-      updateVoxels(indices,restore){
-        if(restore){ grid.set(original); for(let i=0;i<chunks.length;i++) dirty.add(i); }
-        for(const i of indices){ grid[i]=0; markDirty(i%NX,Math.floor(i/(NX*NZ)),Math.floor(i/NX)%NZ); }
+      updateVoxels(indices,restore,showEffects=false,rammed=[]){
+        if(restore){ grid.set(original); for(let i=0;i<chunks.length;i++) dirty.add(i); DEB.n=0; SMOKE.n=FIRE.n=0; }
+        const fromRam=new Set(rammed), fragments=[], ramFragments=[];
+        for(const i of indices){
+          const material=grid[i];
+          if(!material) continue;
+          const x=i%NX, y=Math.floor(i/(NX*NZ)), z=Math.floor(i/NX)%NZ;
+          if(showEffects) (fromRam.has(i)?ramFragments:fragments).push(x,y,z,material);
+          grid[i]=0; markDirty(x,y,z);
+        }
         for(const ci of dirty) buildChunk(ci);
         dirty.clear();
+        const impacts=[];
+        for(const [rem,kind] of [[fragments,'shell'],[ramFragments,'ram']]){
+          if(!rem.length) continue;
+          let x=0,y=0,z=0;
+          for(let i=0;i<rem.length;i+=4){ x+=rem[i]+.5; y+=rem[i+1]+.5; z+=rem[i+2]+.5; }
+          const scale=VS*4/rem.length;
+          x*=scale; y*=scale; z*=scale;
+          throwImpactDebris(rem,x,y,z,kind,1,0,0);
+          if(kind==='shell'){
+            groundFlash(x,z,6,P.glow2,.35);
+            const color=P.glow2;
+            FIRE.spawn(x,y+.4,z,0,0,0,4,5,.18,.9,color[0],color[1],color[2]);
+            for(let i=0;i<7;i++) SMOKE.spawn(x,y,z,(rnd()-.5)*4,1+rnd()*2,(rnd()-.5)*4,1.6,1.5,1.6,.5,...P.dark);
+          }
+          impacts.push({x,z,kind});
+        }
+        return impacts;
+      },
+      muzzle(x,z){ groundFlash(x,z,5,P.glow2,.18); },
+      effects(dt){
+        LINES.begin(); debUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt);
+        flashUpdate(dt); LINES.end();
       },
       follow(player,opponents,dt,width,height){
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});

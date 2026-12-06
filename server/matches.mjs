@@ -55,7 +55,7 @@ sockets.on('connection',(ws,req)=>{
       const name=String(m.name||'').trim().slice(0,20)||('Пилот '+id.slice(0,4));
       room.join(id,name,Date.now());
       ws.room=room; ws.playerId=id; ws.pilotName=name;
-      ws.send(JSON.stringify({t:'joined',id}));
+      ws.send(JSON.stringify({t:'joined',id,drive:'campaign'}));
     } else if (room && m.t==='play' && !room.players.has(id)) {
       room.join(id,ws.pilotName,Date.now());
     } else if (room) room.input(id,m,Date.now());
@@ -76,6 +76,7 @@ setInterval(()=>{
         if(ws.match!==room.match){ ws.match=room.match; ws.voxelCursor=0; }
         state.removed=room.map.removed.slice(ws.voxelCursor,ws.voxelCursor+2048);
         ws.voxelCursor+=state.removed.length;
+        state.rammed=state.removed.filter(index=>room.map.rammed.has(index));
       }
       ws.send(JSON.stringify(state));
     }

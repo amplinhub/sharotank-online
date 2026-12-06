@@ -55,7 +55,7 @@ export class Arena {
       if (this.clearOfTanks(p,candidate,nextZ) && this.passable(candidate,nextZ,heading)) { x=candidate; z=nextZ; break; }
     }
     Object.assign(p,{x,z,h:heading,yaw:heading,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,aimYaw:heading,hp:100,
-      move:0,turn:0,fire:false,shotAt:0,inputAt:0,reviveAt:0,speed:0});
+      move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,shotAt:0,inputAt:0,reviveAt:0,speed:0});
   }
   start(now) {
     if (this.phase !== 'waiting') return;
@@ -80,6 +80,13 @@ export class Arena {
     }
     if (m.t==='input' && Number.isFinite(m.range)) p.range=clamp(m.range,3,120);
     if (m.t !== 'input' || ![m.move,m.turn,m.yaw].every(Number.isFinite)) return;
+    if(this.map){
+      const {x,y,magnitude}=m.joy||{};
+      const length=Math.hypot(x,y);
+      p.joy=Number.isFinite(length)&&length>0&&Number.isFinite(magnitude)
+        ?{x:x/Math.max(1,length),y:y/Math.max(1,length),m:clamp(magnitude,0,1)}:null;
+      p.hb=m.hb===true;
+    }
     Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),[this.map?'aimYaw':'yaw']:m.yaw%(2*Math.PI),fire:m.fire===true,inputAt:now});
   }
   clearOfTanks(p,x,z) {
@@ -106,10 +113,21 @@ export class Arena {
     if (this.mode==='ffa') this.onResult(this.result);
   }
   tickBaseTank(p,now,dt){
-    const drive=driveTank(p,{throttle:p.move,steer:p.turn,hb:false},dt,BASE_DRIVE,BASE_ENGINE.speed,BASE_ENGINE.accel,
+    const drive=driveTank(p,{throttle:p.move,steer:p.turn,hb:p.hb,joy:p.joy},dt,BASE_DRIVE,BASE_ENGINE.speed,BASE_ENGINE.accel,
       false,1,h=>this.map.contacts(p.x,p.z,h));
     p.speed=drive.vF;
-    const nextX=p.x+p.vx*dt,nextZ=p.z+p.vz*dt;
+    let nextX=p.x+p.vx*dt,nextZ=p.z+p.vz*dt;
+    const speed=Math.hypot(p.vx,p.vz);
+    if(speed>2.5&&this.clearOfTanks(p,nextX,nextZ)){
+      const {count,hardSum}=this.map.ram(nextX,nextZ,p.h,speed*.6);
+      if(count){
+        const slow=Math.pow(.5,dt*count*.8);
+        p.vx*=slow; p.vz*=slow;
+        nextX=p.x+p.vx*dt; nextZ=p.z+p.vz*dt;
+        p.hp=Math.max(0,p.hp-hardSum*.005);
+        if(!p.hp){ p.reviveAt=now+3000; return; }
+      }
+    }
     if(this.passable(nextX,p.z,p.h)&&this.clearOfTanks(p,nextX,p.z)) p.x=nextX; else p.vx*= -.12;
     if(this.passable(p.x,nextZ,p.h)&&this.clearOfTanks(p,p.x,nextZ)) p.z=nextZ; else p.vz*= -.12;
     p.yaw=turretYaw(p.yaw,p.aimYaw,2.4,dt);
@@ -148,7 +166,7 @@ export class Arena {
         if (this.mode!=='siege' && now>=p.reviveAt) this.spawn(p);
         continue;
       }
-      if (now-p.inputAt>600) { p.move=p.turn=0; p.fire=false; }
+      if (now-p.inputAt>600) { p.move=p.turn=0; p.joy=null; p.hb=p.fire=false; }
       if(this.map){ this.tickBaseTank(p,now,dt); continue; }
       p.h += p.turn*2.5*dt;
       p.speed += (p.move*8-p.speed)*Math.min(1,dt*5);

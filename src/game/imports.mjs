@@ -7,4 +7,4 @@ import { bindSound, SND, sndAt, sndOff, sndOut, sInit, engineInit, ENG_VOICE, sf
 import { bindParticles, G, _q, _v, DEB, LINES, SMOKE, FIRE, setSmoke, Puffs, flashPools, debInit, debSpawn, debUpdate, spkInit, spark, spkUpdate, groundFlash, flashUpdate, splashSmall, splashBig } from '@lib/particles.js';
 
 import { driveTank, BASE_ENGINE, BASE_DRIVE, BASE_RELOAD, CANNON, CANNON_DAMAGE, turretYaw, gunPitch, spreadDirection, solvePitch, applyGravity } from '@lib/drive.js';
-import { carveHit, voxelContacts } from '@lib/voxel-hit.js';
+import { carveHit, carveRam, voxelContacts } from '@lib/voxel-hit.js';

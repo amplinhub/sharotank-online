@@ -2,18 +2,22 @@
 let destroyed=0, shake=0;
 const rigids=[]; const MAXR=28;
 function voxelColor(m,x,y,z,o){ matRGB(m,x,y,z,o); if(!MD[m].glow){ const k=0.85; o[0]*=k;o[1]*=k;o[2]*=k; } return o; }
-function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
-function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
-  const wet=py<0.6&&inWater(px,pz);
-  const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
-  const nrem=rem.length/4; destroyed+=nrem;
-  const chance=Math.min(1,(kind==='shell'?240:22)/Math.max(1,nrem)); let glass=0, metal=0; const firstM=rem.length?rem[3]:0;
+function throwImpactDebris(rem,px,py,pz,kind,power,dx,dz){
+  const chance=Math.min(1,(kind==='shell'?240:22)/Math.max(1,rem.length/4)); let glass=0, metal=0; const firstM=rem.length?rem[3]:0;
   for(let r=0;r<rem.length;r+=4){ const m=rem[r+3]; if(MD[m].glass) glass++; if(MD[m].metal) metal++;
     if(rnd()>chance) continue; const cx=(rem[r]+0.5)*VS, cy=(rem[r+1]+0.5)*VS, cz=(rem[r+2]+0.5)*VS;
     let ox=cx-px, oy=cy-py, oz=cz-pz; const l=Math.hypot(ox,oy,oz)||1; ox/=l; oy/=l; oz/=l;
     const sp=kind==='shell'?(3+11*rnd())*power:(1.5+4*rnd()); voxelColor(m,rem[r],rem[r+1],rem[r+2],col);
     let vx=ox*sp, vy=oy*sp+(2+5*rnd())*power, vz=oz*sp; if(kind!=='shell'){ vx-=dx*2.5; vz-=dz*2.5; vy+=1.5; }
     debSpawn(cx,cy,cz,vx,vy,vz,col[0],col[1],col[2],VS*(0.55+0.4*rnd())); }
+  return {glass,metal,firstM};
+}
+function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
+function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
+  const wet=py<0.6&&inWater(px,pz);
+  const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
+  const nrem=rem.length/4; destroyed+=nrem;
+  const {glass,metal,firstM}=throwImpactDebris(rem,px,py,pz,kind,power,dx,dz);
   const nx=hit?hit.nx:0, ny=hit?hit.ny:1, nz=hit?hit.nz:0; const hot=[1,0.85,0.55], G2=P.glow2, GL=P.glass;
   if(kind==='shell'){
     if(wet){ splashBig(px,pz,Math.min(1.6,radius/1.5)); }

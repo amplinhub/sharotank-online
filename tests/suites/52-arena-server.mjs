@@ -72,6 +72,17 @@ export const tests=[{name:'постоянные комнаты через мен
     });
     const checksum=new WestMap().cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
     assert.deepEqual(metrics,{quality:'high',step:.5,checksum,pixelRatio:2,shadows:true});
+    const debrisCount=await west.evaluate(()=>{
+      const world=window.testMatchWorld, index=world.collisionGrid().cells.findIndex(material=>material>0);
+      const pool=world.scene.children.find(object=>object.isInstancedMesh&&object.instanceMatrix.count===2200);
+      world.updateVoxels([index],false,true);
+      world.effects(1/60);
+      const count=pool.count;
+      world.updateVoxels([],true);
+      world.effects(1/60);
+      return count;
+    });
+    assert.ok(debrisCount>0);
     for(const selector of ['#moveStick','#aimStick','#bFire']) await p.waitForSelector(selector);
     async function join(name) {
       const ws=new WebSocket(origin.replace('http:','ws:')+'/matches',{origin:pagesOrigin}); sockets.push(ws);
@@ -85,11 +96,12 @@ export const tests=[{name:'постоянные комнаты через мен
     const startX=player().x;
     const touch=await p.context().newCDPSession(p);
     const moveStick=await p.locator('#moveStick').boundingBox();
-    const point={x:moveStick.x+moveStick.width/2,y:moveStick.y+moveStick.height/8};
+    const point={x:moveStick.x+moveStick.width*7/8,y:moveStick.y+moveStick.height/2};
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     const touchDeadline=Date.now()+4000;
-    while((lastInput?.move||0)<.5&&Date.now()<touchDeadline) await p.waitForTimeout(50);
-    assert.ok(lastInput?.move>.5);
+    while((lastInput?.joy?.x||0)<.5&&Date.now()<touchDeadline) await p.waitForTimeout(50);
+    assert.ok(lastInput?.joy?.x>.5);
+    assert.equal(lastInput.move,0);
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     const aim=await p.locator('#aimStick').boundingBox();
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:aim.x+aim.width*.85,y:aim.y+aim.height*.85}]});

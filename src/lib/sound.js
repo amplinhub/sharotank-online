@@ -7,7 +7,7 @@ export function bindSound(env) { ENV = env; }
 
 export const SND={ctx:null,master:null,noise:null,muted:false,tick:0,E:null,sk:1,sp:0};
 /* sounds made while a world position is set get quieter with distance and pan left/right */
-export function sndAt(x,z){ const p=[SND.sk,SND.sp]; const d=Math.hypot(x-ENV.TK.x,z-ENV.TK.z); SND.sk=Math.pow(clamp(1-(d-7)/46,0,1),1.6); SND.sp=clamp((x-ENV.TK.x)/20,-0.75,0.75); return p; }
+export function sndAt(x,z,listener=ENV.TK){ const p=[SND.sk,SND.sp]; const d=Math.hypot(x-listener.x,z-listener.z); SND.sk=Math.pow(clamp(1-(d-7)/46,0,1),1.6); SND.sp=clamp((x-listener.x)/20,-0.75,0.75); return p; }
 export function sndOff(p){ SND.sk=p?p[0]:1; SND.sp=p?p[1]:0; }
 export function sndOut(ctx){ if(!SND.sp) return SND.master; const pn=ctx.createStereoPanner(); pn.pan.value=SND.sp; pn.connect(SND.master); return pn; }
 export function sInit(){ if(SND.ctx){ if(SND.ctx.state==='suspended') SND.ctx.resume(); return; } try{ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; const ctx=new C(); SND.ctx=ctx;
@@ -31,11 +31,11 @@ export const ENG_VOICE={base:[34,96,1,1],ten:[46,128,1.5,0.7],krep:[24,66,0.6,1.
 export function sfxRev(id){ sInit(); const cv=ENG_VOICE[id]||ENG_VOICE.base, f0=cv[0]+0.1*cv[1], f1=cv[0]+0.95*cv[1], up=0.24, dn=0.55;
   sO(f0,f1,up,0.13,'sawtooth'); sO(f0*1.013,f1*1.013,up,0.08,'sawtooth'); sO(f0*0.5,f1*0.5,up,0.16,'sine'); sO(300*cv[2],1100*cv[2],up,0.025,'sine'); sNz(up+0.1,'bandpass',500,0.9,0.05*cv[3]);
   setTimeout(()=>{ sO(f1,f0*1.15,dn,0.1,'sawtooth'); sO(f1*0.5,f0*0.6,dn,0.13,'sine'); sO(1100*cv[2],350*cv[2],dn,0.02,'sine'); sNz(dn,'bandpass',900,0.9,0.03*cv[3]); },up*1000); }
-export function engineUpdate(dt,on){ const E=SND.E; if(!E) return; const t=SND.ctx.currentTime, sp=Math.abs(ENV.TK.vF)/ENV.ENG_V[ENV.UP.engine], load=on?ENV.TK.load:0, eb=ENV.UP.engine*0.06;
-  const target=on?clamp(0.12+0.72*sp+0.22*load,0,1.05):0.05; E.rpm+=(target-E.rpm)*Math.min(1,dt*(target>E.rpm?3.2:1.8)); const r=E.rpm, cv=ENG_VOICE[ENV.UP.tank]||ENG_VOICE.base, f=(cv[0]+r*cv[1])*(1+eb), tc=0.05;
+export function engineUpdate(dt,on,tank=ENV.TK,up=ENV.UP){ const E=SND.E; if(!E) return; const t=SND.ctx.currentTime, sp=Math.abs(tank.vF)/ENV.ENG_V[up.engine], load=on?tank.load:0, eb=up.engine*0.06;
+  const target=on?clamp(0.12+0.72*sp+0.22*load,0,1.05):0.05; E.rpm+=(target-E.rpm)*Math.min(1,dt*(target>E.rpm?3.2:1.8)); const r=E.rpm, cv=ENG_VOICE[up.tank]||ENG_VOICE.base, f=(cv[0]+r*cv[1])*(1+eb), tc=0.05;
   E.o1.frequency.setTargetAtTime(f,t,tc); E.o2.frequency.setTargetAtTime(f*1.013,t,tc); E.o3.frequency.setTargetAtTime(f*0.5,t,tc); E.lfo.frequency.setTargetAtTime(f*0.25,t,tc);
   E.o4.frequency.setTargetAtTime((300+r*900)*cv[2],t,tc); E.lp.frequency.setTargetAtTime(380+r*1500+load*600,t,tc); E.bp.frequency.setTargetAtTime(500+r*1300,t,tc);
-  const vol=on?1:0.25; E.eg.gain.setTargetAtTime((0.13+0.09*load+0.05*r)*vol,t,0.08); E.ng.gain.setTargetAtTime((0.012+0.05*load*r)*vol*cv[3],t,0.1); E.wg.gain.setTargetAtTime((0.006+0.014*r+0.006*ENV.UP.engine)*vol*cv[2],t,0.1); }
+  const vol=on?1:0.25; E.eg.gain.setTargetAtTime((0.13+0.09*load+0.05*r)*vol,t,0.08); E.ng.gain.setTargetAtTime((0.012+0.05*load*r)*vol*cv[3],t,0.1); E.wg.gain.setTargetAtTime((0.006+0.014*r+0.006*up.engine)*vol*cv[2],t,0.1); }
 export function sNz(dur,type,freq,q,vol,att){ const ctx=SND.ctx; if(!ctx||SND.muted) return; vol*=SND.sk; if(vol<0.003) return; const t=ctx.currentTime, s=ctx.createBufferSource(); s.buffer=SND.noise; const f=ctx.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q;
   const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+(att||0.003)); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); s.connect(f); f.connect(g); g.connect(sndOut(ctx)); s.start(t,Math.random()*0.5); s.stop(t+dur+0.05); }
 export function sO(f0,f1,dur,vol,type){ const ctx=SND.ctx; if(!ctx||SND.muted) return; vol*=SND.sk; if(vol<0.003) return; const t=ctx.currentTime, o=ctx.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur);

@@ -1,7 +1,50 @@
 import assert from 'node:assert/strict';
+import { MatchMotion } from '../../src/net/match-motion.js';
 import { Arena } from '../../server/arena.mjs';
 
 export const tests=[
+  {name:'плавное движение между снимками, без раскрытия игроков за укрытиями',browser:false,run(){
+    const motion=new MatchMotion();
+    const player={id:'a',x:6,z:40,h:3.1,yaw:3.1,hp:100};
+    const state=(match,p)=>({match,players:[p],enemies:[],shots:[]});
+    const next={...player,x:7,h:-3.1};
+    motion.push(state('round',player),100);
+    motion.push(state('round',next),166);
+    const [middle]=motion.sample('players',[next],233);
+    assert.equal(middle.x,6.5);
+    assert.ok(Math.abs(middle.h-Math.PI)<1e-9);
+    assert.deepEqual(motion.sample('players',[],233),[]);
+    const respawn={...player,x:74};
+    motion.push(state('round',respawn),232);
+    assert.equal(motion.sample('players',[respawn],290)[0].x,74);
+    motion.push(state('new-round',player),250);
+    assert.equal(motion.sample('players',[player],270)[0].x,6);
+  }},
+  {name:'стик задаёт направление и быстрый таран удаляет мягкие воксели',browser:false,run(){
+    const arena=new Arena('ffa');
+    arena.join('a','А',0); arena.join('b','Б',0);
+    const p=arena.players.get('a'), map=arena.map;
+    map.cells.fill(0);
+    const input={t:'input',match:arena.match,move:0,turn:0,yaw:0,range:24,joy:{x:1,y:0,magnitude:1}};
+    arena.input(p.id,input,100);
+    assert.deepEqual(p.joy,{x:1,y:0,m:1});
+    arena.tick(133,.033);
+    assert.ok(p.vx>0);
+    Object.assign(p,{x:20,z:20,h:Math.PI/2,vx:10,vz:0});
+    for(let k=0;k<8;k++){
+      const index=42+160*(36+k);
+      map.cells[index]=7;
+    }
+    const fixed=42+160*(40+160*3);
+    map.cells[fixed]=32;
+    arena.tick(166,.033);
+    assert.ok(map.removed.length>0);
+    assert.ok(map.removed.every(index=>map.rammed.has(index)));
+    assert.equal(map.cells[fixed],32);
+    arena.tick(801,.033);
+    assert.equal(p.joy,null);
+  }},
+
   {name:'четыре активных места, зритель и выход первого участника',browser:false,run(){
     const r=new Arena('teams');
     for (const id of ['a','b','c','d']) assert.ok(r.join(id,id,1000));

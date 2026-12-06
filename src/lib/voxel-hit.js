@@ -10,3 +10,20 @@ const SH_Y=[0.35,1.0,1.7,2.4];
 export function voxelContacts(px,pz,out,h,SAMP,VS,get){ out.length=0; const fx=Math.sin(h), fz=Math.cos(h); /* local x → world (fz,-fx), local z (forward) → (fx,fz) */
   for(const s of SAMP){ const sx=px+s[0]*fz+s[1]*fx, sz=pz-s[0]*fx+s[1]*fz;
     for(const hy of SH_Y){ const cx=Math.floor(sx/VS), cy=Math.floor(hy/VS), cz=Math.floor(sz/VS); const m=get(cx,cy,cz); if(m){ out.push(cx,cy,cz,m,s[2]*fz+s[3]*fx,-s[2]*fx+s[3]*fz); break; } } } return out.length/6; }
+
+export function carveRam(get,remove,hardness,step,cx,cy,cz,power) {
+  const radius=Math.max(1,Math.round(.55/step)), removed=[];
+  let hardSum=0;
+  for(let y=Math.max(0,cy-radius);y<=cy+radius;y++)
+    for(let z=cz-radius;z<=cz+radius;z++)
+      for(let x=cx-radius;x<=cx+radius;x++){
+        const material=get(x,y,z);
+        if(!material||(x-cx)**2+(y-cy)**2+(z-cz)**2>radius**2+1) continue;
+        const hard=hardness(material);
+        if(hard>power) continue;
+        remove(x,y,z);
+        removed.push(x,y,z,material);
+        if(hard>2) hardSum+=hard*step**3*30;
+      }
+  return {removed,hardSum};
+}

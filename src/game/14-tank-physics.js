@@ -83,9 +83,8 @@ function terrainUpdate(dt){ const ch=Math.cos(TK.h), sh=Math.sin(TK.h);
   if(wasAir&&!TK.air&&vyBefore<-2){ const k=Math.min(1,-vyBefore/7); TK.pitchV+=(rnd()-0.4)*1.2*k; TK.rollV+=(rnd()-0.5)*0.9*k; shake=Math.min(1,shake+0.15*k); sfxThud(0.4+0.6*k);
     const dc=mix3(P.side,[1,1,1],0.12); for(let n=0;n<5;n++) SMOKE.spawn(TK.x+(rnd()-0.5)*2.4,0.2,TK.z+(rnd()-0.5)*2.4,(rnd()-0.5)*2,0.5,(rnd()-0.5)*2,0.8,1.5,0.8,0.4,dc[0],dc[1],dc[2]); }
   const dep=-groundH(TK.x,TK.z); TK.wet=dep>0.28&&inWater(TK.x,TK.z); }
-function ram(cx,cy,cz,pow){ const rr=Math.max(1,Math.round(0.55/VS)); const rem=[]; let hs=0;
-  for(let y=Math.max(0,cy-rr);y<=cy+rr;y++)for(let z=cz-rr;z<=cz+rr;z++)for(let x=cx-rr;x<=cx+rr;x++){ const m=get(x,y,z); if(!m||MD[m].hard>pow) continue; if((x-cx)**2+(y-cy)**2+(z-cz)**2>rr*rr+1) continue;
-    rem.push(x,y,z,m); grid[gi(x,y,z)]=0; markDirty(x,y,z); hs+=MD[m].hard>2?MD[m].hard*VS*VS*VS*30:0; }
+function ram(cx,cy,cz,pow){
+  const {removed:rem,hardSum:hs}=carveRam(get,(x,y,z)=>{grid[gi(x,y,z)]=0; markDirty(x,y,z);},m=>MD[m].hard,VS,cx,cy,cz,pow);
   if(!rem.length) return 0; destroyed+=rem.length/4; let glass=0;
   for(let r=0;r<rem.length;r+=4){ const m=rem[r+3]; if(MD[m].glass) glass++; if(rnd()>0.7) continue; voxelColor(m,rem[r],rem[r+1],rem[r+2],col);
     debSpawn((rem[r]+0.5)*VS,(rem[r+1]+0.5)*VS,(rem[r+2]+0.5)*VS,TK.vx*(0.8+0.5*rnd())+(rnd()-0.5)*3,1.5+rnd()*4,TK.vz*(0.8+0.5*rnd())+(rnd()-0.5)*3,col[0],col[1],col[2],VS*(0.6+0.4*rnd())); }
