@@ -12,6 +12,7 @@ const NET_TXT={
 };
 const LB={ t:null, role:null, ready:{h:false,g:false}, inGame:false, busy:false, code:'', afterMsg:'' };
 window.__lb=LB;
+setupArena(color=>makeTank(false,{...UP,tank:'base',armor:0,cal:0,load:0,rk:0,stab:0,skin:{...TANK_SKIN,turret:color}}),disposeTank);
 
 function lbSec(id,msg){ for(const s of ['lbMenu','lbRoom','lbMsg']) $('#'+s).hidden=s!==id; if(msg!==undefined) $('#lbMsgTx').textContent=msg; }
 function lbRender(){

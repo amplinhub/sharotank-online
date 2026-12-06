@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { Arena } from '../../server/arena.mjs';
+
+export const tests=[
+  {name:'четыре активных места, зритель и выход первого участника',browser:false,run(){
+    const r=new Arena('teams');
+    for (const id of ['a','b','c','d']) assert.ok(r.join(id,id,1000));
+    assert.deepEqual([...r.players.values()].map(p=>p.team),[0,1,0,1]);
+    const match=r.match;
+    assert.equal(r.join('viewer','viewer',1000),false);
+    r.leave('a'); assert.equal(r.phase,'playing'); assert.equal(r.match,match);
+    assert.ok(r.join('e','e',2000)); assert.equal(r.players.get('e').team,0);
+  }},
+  {name:'попадания, возрождение и результат ровно через пять минут',browser:false,run(){
+    const results=[]; const r=new Arena('ffa',v=>results.push(v));
+    r.join('a','А',0); r.join('b','Б',0);
+    Object.assign(r.players.get('a'),{x:40,z:32,yaw:0});
+    Object.assign(r.players.get('b'),{x:40,z:40});
+    for(let t=0;t<=3000;t+=25) {
+      r.input('a',{t:'input',match:r.match,move:0,turn:0,yaw:0,fire:true},t); r.tick(t,.025);
+    }
+    assert.equal(r.players.get('a').kills,1);assert.equal(r.players.get('b').hp,0);
+    assert.equal(r.phase,'playing');r.tick(6000,.025);assert.equal(r.players.get('b').hp,100);
+    assert.equal(r.snapshot(299000,'a').left,1000);
+    r.tick(300000,.025);r.tick(300100,.025);
+    assert.equal(results.length,1);assert.deepEqual(results[0].leaders,['А']);
+    const tie=new Arena('ffa');tie.join('1','Первый',0);tie.join('2','Второй',0);
+    tie.tick(300000,.025);assert.deepEqual(tie.result.leaders,['Первый','Второй']);
+  }},
+  {name:'осада, вход на текущей волне, покупка и сброс после выхода',browser:false,run(){
+    const r=new Arena('siege'); r.join('a','А',1);r.tick(10,.03);
+    assert.equal(r.wave,1); const first=r.remaining+r.enemies.length;
+    r.enemies=[];r.remaining=0;r.tick(800,.03);assert.equal(r.wave,2);
+    assert.ok(r.remaining+r.enemies.length>first);
+    r.join('b','Б',810);assert.equal(r.wave,2);
+    const a=r.players.get('a'); a.hp=20;a.credits=6;
+    const purchase={t:'buy',item:'repair',match:r.match,seq:1};
+    r.input('a',purchase,850);r.input('a',purchase,860);
+    assert.equal(a.hp,80);assert.equal(a.credits,3);
+    r.leave('a');assert.equal(r.wave,2);r.leave('b');r.join('c','В',900);r.tick(910,.03);assert.equal(r.wave,1);
+  }},
+  {name:'обзор противника, зритель и разрушаемое укрытие',browser:false,run(){
+    const r=new Arena('ffa');r.join('a','A',0);r.join('b','B',0);
+    Object.assign(r.players.get('a'),{x:23,z:36,yaw:0});
+    Object.assign(r.players.get('b'),{x:23,z:32});
+    assert.equal(r.snapshot(1,'a').players[1].hidden,true);
+    assert.equal(r.snapshot(1,'viewer').players[1].z,32);
+    Object.assign(r.players.get('b'),{x:23,z:45});
+    assert.equal(r.snapshot(1,'a').players[1].hidden,true);
+    for(let t=0;t<8000;t+=25){r.input('a',{t:'input',match:r.match,move:0,turn:0,yaw:0,fire:true},t);r.tick(t,.025);}
+    assert.ok(r.map.removed.length>0);
+    // A cannon hit removes voxels locally, while the rest of the bus can still block sight.
+    Object.assign(r.players.get('a'),{x:40,z:36,yaw:0});
+    Object.assign(r.players.get('b'),{x:40,z:45});
+    assert.equal(r.snapshot(8000,'a').players[1].z,45);
+  }}
+];

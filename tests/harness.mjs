@@ -3,17 +3,18 @@
    Multiplayer later: open two clients with client({ name:'host' }) / client({ name:'guest' })
    and drive them in parallel — the API is already per-client. */
 import { chromium } from 'playwright';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
-export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-export const PAGE = 'file://' + path.join(ROOT, 'dist-single', 'index.html');
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const PAGE = pathToFileURL(path.join(ROOT, 'dist-single', 'index.html')).href;
 export const OUT = path.join(ROOT, 'test-results');
 fs.mkdirSync(OUT, { recursive: true });
 
 let browser = null;
 export async function launch() {
-  browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   return browser;
 }
 export async function close() { if (browser) await browser.close(); browser = null; }
@@ -33,7 +34,7 @@ export async function client({ name = 'p1', w = 900, h = 560, touch = false, qua
   if (init) await page.addInitScript(init[0], init[1]);
   // адрес сигнального сервера (тесты онлайна); настоящий сервер «Водителей» в тестах выключен, если не передан мок
   await page.addInitScript(cfg => { window.SHT_NET_CFG = cfg; }, Object.assign({ sheets: 'off' }, net || {}));
-  await page.goto(build === 'dist-single' ? PAGE : 'file://' + path.join(ROOT, build, 'index.html'));
+  await page.goto(build === 'dist-single' ? PAGE : pathToFileURL(path.join(ROOT, build, 'index.html')).href);
   await page.waitForFunction(() => window.__dbg && window.__dbg.TK, null, { timeout: 60000 });
   const c = {
     name, page, errors,

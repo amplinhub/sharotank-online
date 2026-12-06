@@ -1,6 +1,17 @@
 # Сервер комнат + Caddy (сам получает сертификат Let's Encrypt для вашего домена).
 # Обычно файл .env создаёт install.sh. Вручную: cp .env.example .env, вписать DOMAIN, docker compose up -d --build
 services:
+  matches:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile.matches
+    restart: unless-stopped
+    environment:
+      MATCH_HOST: 0.0.0.0
+      MATCH_PAGES_ORIGIN: https://amplinhub.github.io
+      MATCH_RESULTS_DIR: /app/results
+    volumes:
+      - match_results:/app/results
   signaling:
     build: .
     restart: unless-stopped
@@ -18,5 +29,6 @@ services:
       - caddy_config:/config
     depends_on: [signaling]
 volumes:
+  match_results:
   caddy_data:
   caddy_config:

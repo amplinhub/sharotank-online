@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!server/
+server/**
+!server/arena.mjs
+!server/matches.mjs
+!server/west-map.mjs
+!server/west-map.json
+!server/west.vox.gz
+!src/
+src/**
+!src/lib/
+src/lib/**
+!src/lib/drive.js
+!src/lib/voxel-hit.js

@@ -1,6 +1,7 @@
 /* ================= MAIN LOOP ================= */
+const netArenaPanel=$('#netArena');
 let last=performance.now(), fpsS=60, lampT=0, saveT=0, tankSh=null;
-function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last)/1000; last=now; if(!ready) return; const rdt=dt; dt=Math.min(dt,window.__DT_MAX||1/30); if(hitStop>0){ hitStop-=rdt; dt*=0.12; }
+function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last)/1000; last=now; if(!ready || !netArenaPanel.hidden) return; const rdt=dt; dt=Math.min(dt,window.__DT_MAX||1/30); if(hitStop>0){ hitStop-=rdt; dt*=0.12; }
   fpsS+=((1/Math.max(rdt,1e-3))-fpsS)*0.05;
   if(GAR.open){ garUpdate(dt,now); if(SND.ctx&&!SND.muted) engineUpdate(dt,false); renderer.render(GAR.scene,GAR.cam); fpsEl.textContent=Math.round(fpsS)+' FPS'; return; }
   if(PAUSED){ renderer.render(scene,camera); return; }
@@ -18,10 +19,10 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   /* v30.5: aim from the turret's own axis, not the hull centre — on «РСЗО-537» the mount sits 1.7 m forward and close side targets were missed by ~2 m */
   T.stab.getWorldPosition(_tPiv);
   const w=WEAP[wcur]; const tgt=Math.hypot(AIM.x-_tPiv.x,AIM.z-_tPiv.z)>0.8?Math.atan2(AIM.x-_tPiv.x,AIM.z-_tPiv.z):AIM.yawRel;
-  const dY=wrapA(tgt-TK.tYaw), slew=(wcur===0?3.4:2.4)*dt; TK.tYaw+=clamp(dY,-slew,slew); T.turret.rotation.y=wrapA(TK.tYaw-TK.h);
+  TK.tYaw=turretYaw(TK.tYaw,tgt,wcur===0?3.4:2.4,dt); T.turret.rotation.y=wrapA(TK.tYaw-TK.h);
   const arc=chs().arc; if(arc){ const rel=clamp(wrapA(TK.tYaw-TK.h),-arc,arc); TK.tYaw=TK.h+rel; T.turret.rotation.y=rel; } const arcOk=!arc||Math.abs(wrapA(tgt-TK.h))<arc+0.15;
   T.root.updateMatrixWorld(true); T.gun.getWorldPosition(piv);
-  const depL=chs().dep?chs().dep(T.turret.rotation.y):-0.32; TK.gPitch+=(clamp(solvePitch(piv.x,piv.y,piv.z,AIM.x,AIM.y,AIM.z,(wcur===1&&isRail())?RAILW:w),depL,0.5)-TK.gPitch)*Math.min(1,dt*10); T.gun.rotation.x=-TK.gPitch;
+  const depL=chs().dep?chs().dep(T.turret.rotation.y):-0.32; TK.gPitch=gunPitch(TK.gPitch,solvePitch(piv.x,piv.y,piv.z,AIM.x,AIM.y,AIM.z,(wcur===1&&isRail())?RAILW:w),depL,dt); T.gun.rotation.x=-TK.gPitch;
   if(wswap>0) T.gun.rotation.x+=Math.sin((1-wswap/0.35)*Math.PI)*0.6;
   T.root.updateMatrixWorld(true); tankDamageUniforms(T);
   LINES.begin();
@@ -45,11 +46,33 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   renderer.render(scene,camera); }
 
 loadPalette(0);
+if(matchView){
+  window.openMatchWorld=()=>{
+    LOC_ID='west'; LOC=LOCS[LOC_ID]; buildGameTank(); rebuild('low'); tank.root.visible=false;
+    const original=grid.slice();
+    shadowM.visible=false;
+    for(const gate of GATES) gate.m.visible=false;
+    return {renderer,scene,camera,
+      collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,foot:SAMP,hardness:MD.map(m=>m?.hard||0),pivot:tank.gun.getWorldPosition(piv).toArray(),muzzle:tank.cnMuz.getWorldPosition(muz).toArray()}),
+      updateVoxels(indices,restore){
+        if(restore){ grid.set(original); for(let i=0;i<chunks.length;i++) dirty.add(i); }
+        for(const i of indices){ grid[i]=0; markDirty(i%NX,Math.floor(i/(NX*NZ)),Math.floor(i/NX)%NZ); }
+        for(const ci of dirty) buildChunk(ci);
+        dirty.clear();
+      },
+      follow(player,dt){
+        Object.assign(TK,{x:player.x,z:player.z,vx:player.vx||0,vz:player.vz||0});
+        AIM.x=TK.x+Math.sin(player.yaw)*12; AIM.z=TK.z+Math.cos(player.yaw)*12;
+        camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); lampsFrame();
+      }};
+  };
+} else {
 const hadSave=loadSave(); if(!hadSave){ TK.hp=ARM_HP[0]; refillAmmo(); } tutLoad(hadSave);
 buildGameTank(); updateWeaponUI(); setQualityUI(); rankUI(); objUI(); if(touchDev) aimMode='stick';
 $('#loadq').textContent=touchDev?'старт на низком, дальше по FPS':'старт на среднем, дальше по FPS';
 requestAnimationFrame(()=>setTimeout(()=>{ try{ const gd=gfxLoad(); Q=qMode!=='auto'?qMode:(gd&&QUALITY[gd.q]?gd.q:(touchDev?'low':'med')); setQualityUI(); rebuild(Q); }catch(err){ $('#loadq').textContent='Ошибка: '+err.message; throw err; }
   $('#load').hidden=true; helpShow(); last=performance.now(); requestAnimationFrame(frame); },30));
+}
 /* v26 debug: jump straight into a boss fight (story progress is restored after the win) */
 const DBG_SIDE={cem:'W',junk:'N',auto:'E',park:'S'};
 function dbgBoss(t){ const i=STORY.findIndex(m=>m.boss&&m.k===t); if(i<0||transit) return; DRV.dbg=true; if(MS.dbgRet==null&&MS.i!==i) MS.dbgRet=MS.i; MS.i=i; MS.active=true; MS.prog=0; objUI(); save();

@@ -23,33 +23,16 @@ function tankVsPost(px,pz,r){ const fx=Math.sin(TK.h), fz=Math.cos(TK.h), dx=px-
   if(pen<=0) return false; const ux=e>1e-4?ex/e:(Math.abs(lx)>Math.abs(lz)?Math.sign(lx):0), uz=e>1e-4?ez/e:(Math.abs(lx)>Math.abs(lz)?0:Math.sign(lz)||1);
   const nx=ux*fz+uz*fx, nz=-ux*fx+uz*fz /* world direction from the hull towards the post */, tx=TK.x-nx*pen, tz=TK.z-nz*pen; if(!tankContacts(tx,tz,CT)){ TK.x=tx; TK.z=tz; }
   const vn=TK.vx*nx+TK.vz*nz; if(vn>0){ TK.vx-=vn*nx*1.1; TK.vz-=vn*nz*1.1; if(vn>0.8){ sfxClank(Math.min(1,vn/8)); if(vn>3){ TK.pitchV+=vn*0.05; shake=Math.min(1,shake+vn*0.02); } } } return true; }
-const SH_Y=[0.35,1.0,1.7,2.4];
-function tankContacts(px,pz,out,h){ out.length=0; if(h===undefined) h=TK.h; const fx=Math.sin(h), fz=Math.cos(h); /* local x → world (fz,-fx), local z (forward) → (fx,fz) */
-  for(const s of SAMP){ const sx=px+s[0]*fz+s[1]*fx, sz=pz-s[0]*fx+s[1]*fz;
-    for(const hy of SH_Y){ const cx=Math.floor(sx/VS), cy=Math.floor(hy/VS), cz=Math.floor(sz/VS); const m=get(cx,cy,cz); if(m){ out.push(cx,cy,cz,m,s[2]*fz+s[3]*fx,-s[2]*fx+s[3]*fz); break; } } } return out.length/6; }
+function tankContacts(px,pz,out,h=TK.h){ return voxelContacts(px,pz,out,h,SAMP,VS,get); }
 const CT=[]; let ramCD=0, transit=false;
 const gate=v=>v>35.4&&v<44.6;
 function maxHP(){ return Math.round(ARM_HP[UP.armor]*chs().hp); }
 const WH4=[0,0,0,0];
 function tankUpdate(dt,inp){
-  if(SHD.on){ const k=Math.exp(-dt*14); TK.vx*=k; TK.vz*=k; } /* v30.12: shield up = handbrake on, the cannon's recoil barely moves the Krepost */
-  const fx=Math.sin(TK.h), fz=Math.cos(TK.h); let vF=TK.vx*fx+TK.vz*fz, vL=TK.vx*fz-TK.vz*fx; let th=inp.throttle, joyYaw=null;
-  if(inp.joy){ const tgt=Math.atan2(inp.joy.x,inp.joy.y), dF=wrapA(tgt-TK.h), dB=wrapA(tgt-TK.h-Math.PI);
-    let rev=TK.joyRev; const hy=0.35+Math.min(0.5,Math.abs(vF)*0.06);
-    if(rev){ if(Math.abs(dF)<Math.abs(dB)-hy) rev=false; } else if(Math.abs(dB)<Math.abs(dF)-hy) rev=true; TK.joyRev=rev;
-    const d=rev?dB:dF, al=Math.cos(d); joyYaw=clamp(d*3.4,-2.3,2.3);
-    th=(rev?-1:1)*inp.joy.m*(al>0.8?1:al>0.3?(al-0.3)/0.5:0); }
-  TK.load=Math.abs(th);
-  const wet=TK.wet, CHc=chs(), vmax=ENG_V[UP.engine]*CHc.spd*(wet?0.42:1)*(CHc.abil==='mlrs'?mlrsVK():1), BRK=CHc.truck?15:28, A=ENG_A[UP.engine]*CHc.acc*(wet?0.6:1);
-  let acc=0; if(th>0) acc=vF<-0.3?BRK:(vF<vmax*Math.max(th,0.3)?A*(1-vF/(vmax*1.16)):0); else if(th<0) acc=vF>0.3?-BRK:(vF>-8.5*Math.max(-th,0.3)*(wet?0.5:1)?-12:0);
-  vF+=acc*dt; const dec=(1.6+0.035*vF*vF+(inp.hb?16:0)+(wet?3+0.3*vF*vF:0))*dt*(CHc.truck?0.55:1); vF=Math.abs(vF)<=dec?0:vF-Math.sign(vF)*dec;
-  vL*=Math.exp(-(inp.hb?1.4:8.5)*dt);
-  const maxS=lerp(0.62,0.27,clamp(Math.abs(vF)/12,0,1)); let yaw;
-  if(joyYaw!==null){ TK.jyaw+=(joyYaw-TK.jyaw)*Math.min(1,dt*7); yaw=TK.jyaw*(CHc.truck?clamp(Math.abs(vF)/3.5,0.12,1):1); TK.steer+=(clamp(yaw*0.3*(vF<-0.3?-1:1),-0.55,0.55)-TK.steer)*Math.min(1,dt*8); }
-  else { TK.jyaw*=Math.exp(-dt*10); TK.steer+=(inp.steer*maxS-TK.steer)*Math.min(1,dt*8); yaw=vF*Math.tan(TK.steer)/(CHc.truck?2.4:1.75)*(inp.hb?1.4:1)+TK.jyaw+(CHc.abil==='stealth'?inp.steer*1.9*(1-clamp(Math.abs(vF)/5,0,1)):0); }
-  if(TK.air) yaw*=0.4;
-  yaw*=CHc.turn; { const h0=TK.h, h1=h0+yaw*dt; if(Math.abs(yaw)>1e-4&&tankContacts(TK.x,TK.z,CT,h1)>tankContacts(TK.x,TK.z,CT,h0)){ yaw*=-0.05; TK.jyaw*=0.5; } TK.h+=yaw*dt; } TK.yaw=yaw;
-  const nfx=Math.sin(TK.h), nfz=Math.cos(TK.h); TK.vx=nfx*vF+nfz*vL; TK.vz=nfz*vF-nfx*vL;
+  const CHc=chs(), wet=TK.wet;
+  let {vF,vL,nfx,nfz,acc,yaw}=driveTank(TK,inp,dt,CHc,ENG_V[UP.engine],ENG_A[UP.engine],
+    SHD.on,CHc.abil==='mlrs'?mlrsVK():1,h=>tankContacts(TK.x,TK.z,CT,h));
+  TK.yaw=yaw;
   let nx=TK.x+TK.vx*dt, nz=TK.z+TK.vz*dt;
   nx=clamp(nx,1.6,WX-1.6); nz=clamp(nz,1.6,WZ-1.6);
   let n=tankContacts(nx,nz,CT); const speed=Math.hypot(TK.vx,TK.vz);

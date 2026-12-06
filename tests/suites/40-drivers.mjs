@@ -136,8 +136,13 @@ export const tests = [
     try {
       const a = await client({ name: 'fox', net: { sheets: sh.url } }), b = await client({ name: 'wolf', net: { sheets: sh.url } }); ctx.clients.push(a, b);
       assert(await auth(a, 'reg', 'Лиса', '1111') === 'Лиса', 'Лиса'); assert(await auth(b, 'reg', 'Волк', '2222') === 'Волк', 'Волк');
-      sh.db.T.Pilots.find(p => p.nick === 'Волк').lastSeen = Date.now() - 2 * 3600e3; sh.db.cache.delete('top');
-      await a.js(() => { __dbg.DRV.topT = 0; }); await a.until(() => (__dbg.DRV.cache.top || []).some(x => x.n === 'Волк'), null, { timeout: 8000 });
+      // Волк вне сети на время проверки: фоновая синхронизация иначе обновляет lastSeen.
+      await b.page.route(sh.url + '**', r => r.fulfill({ json: {ok:false,err:'offline'} }));
+      assert(await b.until(() => !__dbg.DRV.busy, null, { timeout: 8000 }), 'last profile request still pending');
+      sh.db.T.Pilots.find(p => p.nick === 'Волк').lastSeen = Date.now() - 2 * 3600e3;
+      sh.db.cache.delete('top');
+      await a.js(() => __dbg.drvTop());
+      await b.page.unroute(sh.url + '**');
       await a.js(() => __dbg.drvTab('top'));
       const row = await a.js(() => document.querySelector('#drvBody li[data-who="Волк"] .nm small').textContent);
       assert(row === 'был 2 часа назад', 'rating row: ' + row);

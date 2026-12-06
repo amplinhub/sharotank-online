@@ -47,7 +47,7 @@ function rebuild(q){ ready=false; Q=q; mapResize(LOC.size||80); bossFxClear(); A
   initTerrain(); if(st){ HM.set(st.HM); hmUpdate(0,0,HN-1,HN-1); for(const m of st.marks) marks.push(m); }
   applyPalette(PAL); dirty.clear(); drawGround(); buildTrafficLights(!!(st&&st.Q===q));
   navBuild(); CAR_LOD=Q==='low'?1:2; for(const v of VEHS) vehBuild(v); vehInstAll(); buildGates(); campDecor(); lightsRefresh();
-  if(!LOC.safe) spawnLocEnemies(st); holdBuild(); v9Build(); missionExtras(); missionEnsure();
+  if(!matchView){ if(!LOC.safe) spawnLocEnemies(st); holdBuild(); v9Build(); missionExtras(); missionEnsure(); }
   setBasePR(Math.min(window.devicePixelRatio||1,qq.dpr)); resize(); updateWhere(); ready=true; }
 function goLocation(id,side,spawn){ if(transit) return; transit=true; const L=LOCS[id]; saveLocState(); if(mcOpen) closeMC();
   { const S_=L.size||80, c=S_/2; ENTRY=spawn?{x:spawn.x,z:spawn.z}:side==='N'?{x:c,z:S_-2}:side==='S'?{x:c,z:2}:side==='W'?{x:S_-2,z:c}:{x:2,z:c}; }

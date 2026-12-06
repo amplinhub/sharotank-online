@@ -1,5 +1,5 @@
 /* ================= WEAPONS ================= */
-function buildWeapons(){ const mg=MGS[UP.mg]; const W=[Object.assign({id:'mg'},mg),{id:'cn',name:'Пушка',code:CAL_NAME[UP.cal],speed:48,g:9,spread:0.002,reload:LOAD_T[UP.load],radius:CAL_R[UP.cal],power:CAL_P[UP.cal],recoil:1.7+UP.cal*0.25}];
+function buildWeapons(){ const mg=MGS[UP.mg]; const W=[Object.assign({id:'mg'},mg),{id:'cn',name:'Пушка',code:CAL_NAME[UP.cal],...CANNON,reload:LOAD_T[UP.load],radius:CAL_R[UP.cal],power:CAL_P[UP.cal],recoil:1.7+UP.cal*0.25}];
   if(UP.rk) W.push({id:'rk',name:'Ракеты',code:'HX-'+RK_N[UP.rk],count:RK_N[UP.rk],reload:3.4,radius:1.15,power:0.85,speed:16,g:0}); return W; }
 let WEAP=buildWeapons();
 let wcur=0, wswap=0, mgSpin=0, mgHeat=0, mgLock=false, mgT=0, cnT=0, rkT=0, rkQ=0, rkGap=0, mgAlt=0, rkAlt=0;
@@ -11,10 +11,10 @@ let lastMain=0, dryT=0;
 function switchWeapon(i){ if(!wAllowed().includes(i)||i===wcur) return; wcur=i; if(i<2) lastMain=i; wswap=0.35; sfxClick(); sO(1400,700,0.06,0.06,'square'); drumTo(true); }
 const AIM={x:40,y:0,z:30, yawRel:Math.PI, dist:14, lockE:null, manual:null}; const PRED={x:0,y:0,z:0,ok:false};
 const muz=new THREE.Vector3(), mdir=new THREE.Vector3(), piv=new THREE.Vector3(), _tPiv=new THREE.Vector3();
-function solvePitch(gx_,gy,gz,tx,ty,tz,w){ const d=Math.hypot(tx-gx_,tz-gz), h=ty-gy; if(!w.g) return Math.atan2(h,d); const v2=w.speed*w.speed, disc=v2*v2-w.g*(w.g*d*d+2*h*v2); if(disc<0) return 0.6; return Math.atan((v2-Math.sqrt(disc))/(w.g*d)); }
+
 function fire(w){ const T=tank; const mz=w.id==='mg'?T.mgMuz[mgAlt++%T.mgMuz.length]:T.cnMuz; if(w.id==='mg'&&(mgAlt%(UP.mg==='kpv'?1:2)===0)) casSpawn(mz); mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir);
   stealthShot(); if(w.id==='cn'&&chs().abil==='rail'){ railShot(w); return; }
-  const sp=w.spread; mdir.x+=(rnd()-0.5)*sp*2; mdir.y+=(rnd()-0.5)*sp*2; mdir.z+=(rnd()-0.5)*sp*2; mdir.normalize();
+  spreadDirection(mdir,w.spread,rnd);
   const p={x:muz.x,y:muz.y,z:muz.z,vx:mdir.x*w.speed,vy:mdir.y*w.speed,vz:mdir.z*w.speed,w,life:w.id==='mg'?1.2:3.5,mesh:null};
   if(w.id==='cn'){ p.mesh=getShell(); p.mesh.position.set(p.x,p.y,p.z); const rel=TK.tYaw-TK.h; TK.pitchV-=w.recoil*Math.cos(rel); TK.rollV-=w.recoil*Math.sin(rel)*0.8; TK.vx-=mdir.x*1.4; TK.vz-=mdir.z*1.4; TK.recoil=1; if(T.cnSpin) T.cnSpinT=(T.cnSpinT||0)+TAU/3; shake=Math.min(1,shake+0.18); sfxCannon(); camPunch=Math.max(camPunch,0.4); groundFlash(muz.x,muz.z,5,P.glow2,0.18);
     for(let k=0;k<6;k++) SMOKE.spawn(muz.x,muz.y,muz.z,mdir.x*4+(rnd()-0.5)*2,mdir.y*4+rnd(),mdir.z*4+(rnd()-0.5)*2,0.8,2,0.9,0.5,0.75,0.8,0.88);
@@ -53,7 +53,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       { if(p.ph==null) p.ph=rnd()*TAU; p.age=(p.age||0)+dt; const dd=Math.hypot(dx,dy,dz)||1, wv=Math.sin(p.age*7+p.ph)*Math.min(1.1,dd*0.1)*Math.min(1,p.age*3)*(p.loft?0.4:1), px=-dz/dd, pz=dx/dd; dx+=px*wv*dd*0.28; dz+=pz*wv*dd*0.28; dy+=Math.cos(p.age*8+p.ph)*Math.min(0.5,dd*0.04)*dd*0.18; } const dl=Math.hypot(dx,dy,dz)||1; dx/=dl; dy/=dl; dz/=dl;
       const v=Math.hypot(p.vx,p.vy,p.vz)||1; let ux=p.vx/v, uy=p.vy/v, uz=p.vz/v; const k=Math.min(1,dt*(p.loft?2.2:(p.lofted||p.life<3.6?7:1.5))); ux+=(dx-ux)*k; uy+=(dy-uy)*k; uz+=(dz-uz)*k; const ul=Math.hypot(ux,uy,uz)||1;
       p.vx=ux/ul*p.sp; p.vy=uy/ul*p.sp; p.vz=uz/ul*p.sp; }
-    else p.vy-=w.g*dt;
+    else applyGravity(p,w.g,dt);
     const nx=p.x+p.vx*dt, ny=p.y+p.vy*dt, nz=p.z+p.vz*dt; const dx=nx-ox, dy=ny-oy, dz=nz-oz, len=Math.hypot(dx,dy,dz)||1e-6;
     const ux=dx/len, uy=dy/len, uz=dz/len; let hitT=Infinity, hk=null;
     if(raycast(ox,oy,oz,ux,uy,uz,len)){ hitT=RH.t; hk={hit:RH.hit,x:RH.x,y:RH.y,z:RH.z,nx:RH.nx,ny:RH.ny,nz:RH.nz}; }
@@ -65,7 +65,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
         if(e.type==='lamp') for(let li=0;li<e.legs.length;li++){ const L=e.legs[li]; if(!L.alive||!L.knee) continue; for(const f of [0,0.5]){
           const t2=segSphere(ox,oy,oz,ux,uy,uz,len,L.knee.x+(L.foot.x-L.knee.x)*f,L.knee.y+(L.foot.y-L.knee.y)*f,L.knee.z+(L.foot.z-L.knee.z)*f,0.42); if(t2>=0&&t2<eT){ eT=t2; eh=e; leg=li; } } } }
       for(const d of DRONES){ if(d.dead) continue; const t=segSphere(ox,oy,oz,ux,uy,uz,len,d.x,d.y,d.z,0.55); if(t>=0&&t<eT){ eT=t; eh=d; leg=-1; } } if(CIV.list.length||FORD.list.length){ const ch=civHitTest(ox,oy,oz,ux,uy,uz,len); if(ch&&ch[1]<eT){ eT=ch[1]; eh=ch[0]; leg=-1; } } if(PROT.on){ const pt=protTest(ox,oy,oz,ux,uy,uz,len,false); if(pt&&pt[1]<eT){ eT=pt[1]; eh=pt[0]; leg=-1; } } }
-    if(!p.enemy){ const zp=zontProj(ox,oy,oz,ux,uy,uz,len); if(zp&&zp[1]<=hitT&&zp[1]<=eT){ const t=zp[1], hx=ox+ux*t, hy=oy+uy*t, hz=oz+uz*t; zontAbsorb(zp[0],w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?45*w.power:30),hx,hy,hz);
+    if(!p.enemy){ const zp=zontProj(ox,oy,oz,ux,uy,uz,len); if(zp&&zp[1]<=hitT&&zp[1]<=eT){ const t=zp[1], hx=ox+ux*t, hy=oy+uy*t, hz=oz+uz*t; zontAbsorb(zp[0],w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?CANNON_DAMAGE*w.power:30),hx,hy,hz);
       if(w.id!=='mg'){ FIRE.spawn(hx,hy,hz,0,0,0,2.4,3,0.14,1,0.6,0.95,1); sfxCannonE(); } freeProj(p); proj.splice(i,1); continue; } }
     if(!p.enemy&&TUT.tg.length){ const t=tutProj(ox,oy,oz,ux,uy,uz,len); if(t>=0&&t<=hitT&&t<=eT){ tutHit(w,ox+ux*t,oy+uy*t,oz+uz*t,ux,uz); freeProj(p); proj.splice(i,1); continue; } }
     if(eh&&eT<=hitT){ const hx=ox+ux*eT, hy=oy+uy*eT, hz=oz+uz*eT;
@@ -78,7 +78,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       else if(eh.civ){ civDie(eh,ux,uz,w.id==='mg'?1:4); if(w.id!=='mg') explode(hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,1); }
       else if(eh===TK){ damageTank(w.dmg,-ux,-uz,uy<-0.45?0.7:0); TK.vx+=ux*w.power*1.4; TK.vz+=uz*w.power*1.4; TK.pitchV+=(rnd()-0.5)*w.power*0.5; TK.rollV+=(rnd()-0.5)*w.power*0.5;
         if(w.kind==='shell') explode(hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,0); else { hitSpark(hx,hy,hz,ux,uz,3); sfxClang(); } }
-      else { const dmg=(p.dmg!=null?p.dmg:(w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?45*w.power*chs().cn:30)))*stealthMul(), kb=w.id==='mg'?0.6:(w.id==='cn'?7:4);
+      else { const dmg=(p.dmg!=null?p.dmg:(w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?CANNON_DAMAGE*w.power*chs().cn:30)))*stealthMul(), kb=w.id==='mg'?0.6:(w.id==='cn'?7:4);
         if(eh.type===undefined){ eh.hp-=dmg; eh.flash=1; if(eh.hp<=0) droneDie(eh,ux,uz); }
         else if(leg>=0){ const L=eh.legs[leg]; L.hp-=dmg; eh.flash=1; if(L.hp<=0) lampLegBreak(eh,leg,hx-ux*3,hz-uz*3); }
         else { enemyHit(eh,dmg,ux,uz,kb,'proj'); if(eh.shOn&&eh.shellHit) eh.shellHit(eh,hx,hy,hz); }

@@ -1,6 +1,7 @@
 /* Test runner:  node tests/run.mjs [--quick] [--only=<suite>] [--no-build]
    Suites live in tests/suites/*.mjs and export `tests = [{ name, slow?, browser?, run(ctx) }]`.
    A test passes when run() resolves and the page logged no errors. */
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -16,7 +17,7 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.mjs')).sort().filter(
 const results = [];
 let needBrowser = false;
 const suites = [];
-for (const f of files) { const m = await import(path.join(dir, f)); suites.push([f.replace('.mjs', ''), m.tests]); if (m.tests.some(t => t.browser !== false)) needBrowser = true; }
+for (const f of files) { const m = await import(pathToFileURL(path.join(dir, f)).href); suites.push([f.replace('.mjs', ''), m.tests]); if (m.tests.some(t => t.browser !== false)) needBrowser = true; }
 if (needBrowser) await launch();
 
 for (const [suite, tests] of suites) for (const t of tests) {

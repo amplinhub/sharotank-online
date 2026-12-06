@@ -342,4 +342,4 @@ $('#drivers').addEventListener('input',e=>{ const t=e.target;
   if(t.id==='drvAmt'||t.id==='drvAmtN') drvAmt(t.value);
   if(t.id==='drvTxt'){ DRVUI.txt=t.value; const c=$('#drvCnt'); if(c) c.textContent=t.value.length+'/50'; } });
 $('#drivers').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='drvTxt'){ e.preventDefault(); drvSend('msg'); } });
-drvLoad();
+if(!matchView) drvLoad();

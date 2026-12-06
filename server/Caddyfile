@@ -1,3 +1,9 @@
 {$DOMAIN} {
-	reverse_proxy signaling:9000
+	@matches path /api/rooms /matches
+	handle @matches {
+		reverse_proxy matches:4174
+	}
+	handle {
+		reverse_proxy signaling:9000
+	}
 }

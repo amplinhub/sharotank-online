@@ -1,6 +1,6 @@
 /* ================= ECONOMY / SAVE ================= */
-const ENG_V=[12.5,13.8,15.2,16.8], ENG_A=[16,18,20.5,23], ARM_HP=[100,140,185,240], CAL_R=[1.7,2.0,2.35,2.7], CAL_P=[1,1.15,1.3,1.45], CAL_NAME=['KX-90','KX-100','KX-115','KX-125'],
-  LOAD_T=[1.25,1.0,0.8,0.6], STAB_K=[0,0.5,0.8], RK_N=[0,4,6];
+const ENG_V=[BASE_ENGINE.speed,13.8,15.2,16.8], ENG_A=[BASE_ENGINE.accel,18,20.5,23], ARM_HP=[100,140,185,240], CAL_R=[1.7,2.0,2.35,2.7], CAL_P=[1,1.15,1.3,1.45], CAL_NAME=['KX-90','KX-100','KX-115','KX-125'],
+  LOAD_T=[BASE_RELOAD,1.0,0.8,0.6], STAB_K=[0,0.5,0.8], RK_N=[0,4,6];
 const HEATM=new THREE.MeshBasicMaterial({color:0x2a2e33}); const _hc=new THREE.Color(), _hd=new THREE.Color(0x2a2e33), _hr=new THREE.Color(0xff2a10), _hy=new THREE.Color(0xffc060);
 const MGS={gau:{name:'Миниган',code:'GAU-6M',speed:95,g:0,spread:0.011,rate:16,radius:0.33,power:0.55,spin:true,heat:0.03,cost:0,info:'6 стволов, раскрутка, 16 выстр/с'},
   twin:{name:'Спарка',code:'GAU-6M×2',speed:95,g:0,spread:0.014,rate:28,radius:0.33,power:0.55,spin:true,heat:0.019,cost:450,info:'2 блока стволов, 28 выстр/с'},
@@ -23,7 +23,7 @@ const DRV={nick:'',pin:'',av:0,kills:0,kbt:{},deaths:0,medals:{},streak:0,st:{ra
 function ammoCap(id){ return AMMO_CAP[id][UP.ammo]; }
 function refillAmmo(){ for(const id of ['mg','cn','rk','sv']) ST.ammo[id]=ammoCap(id); }
 const SAVE_KEY='sharotank-5tl-v3';
-function save(){ if(CLOUD.lock) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify({scrap:Math.floor(ST.scrap),hp:TK.hp,dmg:TK.dmgS,up:UP,ammo:ST.ammo,ms:MS,kits:ST.kits,seen:SEEN})); }catch(e){} }
+function save(){ if(matchView||CLOUD.lock) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify({scrap:Math.floor(ST.scrap),hp:TK.hp,dmg:TK.dmgS,up:UP,ammo:ST.ammo,ms:MS,kits:ST.kits,seen:SEEN})); }catch(e){} }
 function loadSave(src){ try{ const d=src||JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(!d) return false; ST.scrap=d.scrap|0;
   const u=d.up||{}; for(const k of ['engine','armor','cal','load','stab','rk','ammo','rdr','abl']) if(typeof u[k]==='number') UP[k]=u[k]; if(MGS[u.mg]) UP.mg=u.mg; UP.own=Object.assign({gau:1},u.own||{}); UP.tanks=Object.assign({base:1},u.tanks||{}); UP.tank=(CHASSIS[u.tank]&&UP.tanks[u.tank])?u.tank:'base'; UP.per=u.per||{}; perFix();
   TK.hp=clamp(+d.hp||maxHP(),1,maxHP()); if(Array.isArray(d.dmg)) for(let i=0;i<5;i++) TK.dmgS[i]=clamp(+d.dmg[i]||0,0,1);

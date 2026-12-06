@@ -5,11 +5,7 @@ function voxelColor(m,x,y,z,o){ matRGB(m,x,y,z,o); if(!MD[m].glow){ const k=0.85
 function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
 function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
   const wet=py<0.6&&inWater(px,pz);
-  const reach=radius*2.2, cr=Math.ceil(reach/VS)+1, ccx=Math.floor(px/VS), ccy=Math.floor(py/VS), ccz=Math.floor(pz/VS); const rem=[];
-  for(let y=Math.max(0,ccy-cr);y<=Math.min(NY-1,ccy+cr);y++) for(let z=Math.max(0,ccz-cr);z<=Math.min(NZ-1,ccz+cr);z++) for(let x=Math.max(0,ccx-cr);x<=Math.min(NX-1,ccx+cr);x++){
-    const i=gi(x,y,z), m=grid[i]; if(!m) continue; const wx=(x+0.5)*VS-px, wy=(y+0.5)*VS-py, wz=(z+0.5)*VS-pz, d=Math.sqrt(wx*wx+wy*wy+wz*wz);
-    const reff=radius*1.3/(0.6+0.35*MD[m].hard); if(d<reff*(0.8+0.4*rnd())){ rem.push(x,y,z,m); grid[i]=0; markDirty(x,y,z); } }
-  if(hit&&hit.hit===1){ const m=get(hit.x,hit.y,hit.z); if(m&&rnd()<1.8/MD[m].hard){ rem.push(hit.x,hit.y,hit.z,m); grid[gi(hit.x,hit.y,hit.z)]=0; markDirty(hit.x,hit.y,hit.z); } }
+  const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
   const nrem=rem.length/4; destroyed+=nrem;
   const chance=Math.min(1,(kind==='shell'?240:22)/Math.max(1,nrem)); let glass=0, metal=0; const firstM=rem.length?rem[3]:0;
   for(let r=0;r<rem.length;r+=4){ const m=rem[r+3]; if(MD[m].glass) glass++; if(MD[m].metal) metal++;

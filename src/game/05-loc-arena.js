@@ -488,6 +488,7 @@ const LOCS={
 
 /* capture-the-flag spawn points: open ground, clear of buildings, trees and overhead objects (2–3 per district) */
 const FLAG_PTS={"north":[[38,40],[40,16],[72,40]],"west":[[54,22],[40,38],[12,52]],"south":[[40,36],[12,66],[68,28]],"east":[[38,16],[40,38],[40,68]],"nw":[[8,58],[40,38],[26,66]],"ne":[[62,38],[40,16],[40,38]],"sw":[[40,66],[22,26],[28,52]],"se":[[42,38],[40,56],[40,12]]}; for(const k in FLAG_PTS) LOCS[k].flags=FLAG_PTS[k];
+const matchView=window.parent!==window && location.hash==='#match-west';
 let LOC=LOCS.camp, LOC_ID='camp';
 function inWater(x,z){ const W=LOC.water; for(let i=0;i<W.length;i++){ const r=W[i]; if(x>r[0]&&x<r[2]&&z>r[1]&&z<r[3]) return true; } return false; }
 

@@ -1,10 +1,11 @@
 {
   "name": "sharotank-online",
   "private": true,
-  "version": "0.31.4",
+  "version": "0.32.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "matches": "node server/matches.mjs",
     "build": "vite build && vite build --mode single && vite build --mode offline && vite build --mode solo",
     "preview": "vite preview",
     "lint": "node tools/lint-game.mjs && eslint tests tools src/*.js src/net src/lib vite.config.js",
@@ -22,6 +23,7 @@
   },
   "dependencies": {
     "peerjs": "^1.5.5",
-    "three": "^0.128.0"
+    "three": "^0.128.0",
+    "ws": "8.22.2"
   }
 }

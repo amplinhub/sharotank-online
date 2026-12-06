@@ -107,6 +107,7 @@
     <div class="slogo"><span class="scn" aria-hidden="true">球坦克</span><h1>Шаротанк <em>Онлайн</em></h1></div>
     <p class="stag">Город захватили роботы. Садись в танк и отбей его.</p>
     <div class="sbtn"><button class="go sgo" id="bGo">Поехали</button>
+      <div class="srow"><button class="go alt" id="bMatches">Сетевые бои</button></div>
       <div class="srow"><button class="go alt" id="bOnline">С другом</button><button class="go alt" id="bDrv">Профиль</button></div></div>
   </div>
 </div>
@@ -157,6 +158,7 @@
   <div class="card">
     <h1>Игра с <em>другом</em></h1>
     <div class="lbs" id="lbMenu">
+      <button class="go" id="lbArenas">Постоянные комнаты</button>
       <p>Один создаёт комнату и называет код, второй вводит его. Играете вдвоём против роботов.</p>
       <div class="crow"><button class="go" id="lbCreate">Создать комнату</button></div>
       <div class="lbjoin"><input id="lbCode" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="КОД" aria-label="Код комнаты"><button class="go" id="lbJoin">Войти</button></div>
@@ -209,5 +211,15 @@
 <div id="fade"></div>
 <div id="load"><div class="ld"><div class="lcn" id="loadCn">Sharotank Online</div><div class="big" style="font-size:16px" id="loadRu">ЗАГРУЗКА</div><div class="bar"><i></i></div><div class="lbl" id="loadq">воксели · фонари · такси</div></div></div>
 
+<section id="netArena" hidden aria-label="Постоянные комнаты">
+  <header><h2>Постоянные комнаты</h2><button class="ghost arenaExit">Выйти</button></header>
+  <fieldset><legend>Постоянные комнаты</legend><label>Имя пилота <input maxlength="20" placeholder="Пилот"></label>
+    <button class="go" data-mode="ffa">Каждый за себя</button><button class="go" data-mode="teams">Командный бой</button><button class="go" data-mode="siege">Осада</button>
+    <p>W/S — ход, A/D — поворот. Наведи прицел и удерживай кнопку мыши или коснись цели для выстрела.</p></fieldset>
+  <div class="arenaView" hidden></div><output></output>
+  <button class="arenaPlay go" hidden>Занять свободное место</button>
+  <div class="arenaShop" hidden><button data-item="repair">Ремонт · 3 лома</button><button data-item="power">Усиление · 3 лома</button></div>
+  <div class="arenaControls" hidden><button data-key="KeyA">↶</button><button data-key="KeyW">▲</button><button data-key="KeyS">▼</button><button data-key="KeyD">↷</button></div>
+</section>
 <script type="module" src="/src/main.js"></script>
 </body></html>

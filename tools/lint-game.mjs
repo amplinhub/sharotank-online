@@ -1,8 +1,9 @@
 /* Lints the joined game (one scope) — per-file linting can't see cross-file declarations. */
+import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import globals from 'globals';
 import { joinGame } from './vite-game-concat.js';
-const { code } = joinGame(new URL('../src/game', import.meta.url).pathname);
+const { code } = joinGame(fileURLToPath(new URL('../src/game', import.meta.url)));
 const lint = new ESLint({ overrideConfigFile: true, overrideConfig: { languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser, THREE: 'readonly' } },
   rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-redeclare': 'error', 'no-const-assign': 'error', 'no-unreachable': 'warn', 'no-self-assign': 'warn', 'no-dupe-else-if': 'error', 'no-unused-vars': ['warn', { vars: 'local', args: 'none' }] } } });
 const [r] = await lint.lintText(code, { filePath: 'game.joined.js' });
