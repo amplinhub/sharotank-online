@@ -6,13 +6,16 @@ const NET_START={ loc:'junk', side:'S' };   // арена старта онла�
 const NET_TXT={
   'server':'Сервер комнат недоступен. Проверь интернет и попробуй чуть позже.',
   'no-room':'Комнаты с таким кодом нет. Проверь код.',
-  'timeout':'Не удалось соединиться напрямую. Попробуй другую сеть, например Wi-Fi.',
+  'timeout':'Сервер сигналинга ответил, но связь с другом не установилась. Попробуйте одну сеть Wi‑Fi. Для боя через сервер откройте «Сетевые бои».',
   'full':'В этой комнате уже двое.',
   'bad-code':'Код — 5 символов: буквы и цифры.'
 };
 const LB={ t:null, role:null, ready:{h:false,g:false}, inGame:false, busy:false, code:'', afterMsg:'' };
 window.__lb=LB;
-setupArena(color=>makeTank(false,{...UP,tank:'base',armor:0,cal:0,load:0,rk:0,stab:0,skin:{...TANK_SKIN,turret:color}}),disposeTank);
+function makeArenaTank(color,quality){
+  return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:0,skin:{...TANK_SKIN,turret:color}});
+}
+if(!matchView) setupArena({makeModel:makeArenaTank,disposeModel:disposeTank,getQuality:()=>Q,touch:TCH,resetTouch:resetTouchInput});
 
 function lbSec(id,msg){ for(const s of ['lbMenu','lbRoom','lbMsg']) $('#'+s).hidden=s!==id; if(msg!==undefined) $('#lbMsgTx').textContent=msg; }
 function lbRender(){

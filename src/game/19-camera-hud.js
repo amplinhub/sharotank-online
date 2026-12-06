@@ -14,7 +14,7 @@ addEventListener('resize',resize);
 /* ================= HUD ================= */
 const ret=$('#ret'), imp=$('#imp'), wst=$('#wst'), wbar=$('#wbar'), spdEl=$('#spd'), errEl=$('#err'), dstEl=$('#dst'), stabEl=$('#stab'), hzg=$('#hzg'), fpsEl=$('#fps');
 const sv=new THREE.Vector3();
-function toScreen(x,y,z){ sv.set(x,y,z).project(camera); return [(sv.x*0.5+0.5)*innerWidth,(-sv.y*0.5+0.5)*innerHeight,sv.z<1]; }
+function toScreen(x,y,z,width=innerWidth,height=innerHeight){ sv.set(x,y,z).project(camera); return [(sv.x*0.5+0.5)*width,(-sv.y*0.5+0.5)*height,sv.z<1]; }
 const WIDS=['mg','cn','rk'];
 function ammoTxt(id){ return ST.ammo[id]>0?String(Math.floor(ST.ammo[id])):'пусто'; }
 function updateWeaponUI(){ WEAP=buildWeapons(); const a=wAllowed(); $('#bSwap').classList.toggle('one',a.length<2) /* v30.12: one weapon — no СМЕНА button */; if(!a.includes(wcur)) wcur=a[0]; const mains=a.filter(i=>i<2); if(!mains.includes(lastMain)) lastMain=mains.length?mains[0]:0;

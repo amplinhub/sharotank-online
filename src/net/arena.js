@@ -24,13 +24,15 @@ function arenaTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-export function setupArena(makeModel,disposeModel) {
+export function setupArena({makeModel,disposeModel,getQuality,touch,resetTouch}) {
   const panel=document.getElementById('netArena');
   const hud=panel.querySelector('output'), status=panel.querySelector('h2'), modes=panel.querySelector('fieldset');
-  const controls=panel.querySelector('.arenaControls'),shop=panel.querySelector('.arenaShop');
+  const qualitySelect=panel.querySelector('.arenaQuality'),shop=panel.querySelector('.arenaShop');
   let worldFrame,world,lastFrame=0,stateHasAim=false,pendingVoxels=[];
   let renderer,scene,camera,ground,shadow,socket,state,id,frame,aim=0,aimRange=24,seq=0;
-  const assets=new Map(),keys=new Set(),pressed=new Map();
+  let graphics=THREE,quality,width,height;
+  const assets=new Map(),keys=new Set();
+  let firePointer=null;
   const view=panel.querySelector('.arenaView'), play=panel.querySelector('.arenaPlay');
   play.onclick=()=>{ if(socket?.readyState===WebSocket.OPEN) socket.send(JSON.stringify({t:'play'})); };
   const vector=new THREE.Vector3(), ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
@@ -38,17 +40,19 @@ export function setupArena(makeModel,disposeModel) {
     cancelAnimationFrame(frame);
     if (socket) { socket.onopen=socket.onclose=socket.onmessage=null; socket.close(); socket=null; }
     for (const obj of assets.values()) remove(obj);
-    assets.clear(); keys.clear(); pressed.clear(); state=null; id=null;
+    assets.clear(); resetInput(); state=null; id=null;
     if (renderer) {
       if (!world) { shadow.geometry.dispose(); shadow.material.dispose(); ground.material.map?.dispose(); ground.geometry.dispose(); ground.material.dispose(); }
       renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); renderer=null;
     }
     worldFrame?.remove(); worldFrame=world=null; pendingVoxels=[]; stateHasAim=false;
-    view.hidden=play.hidden=true; hud.textContent=''; controls.hidden=shop.hidden=true;
+    graphics=THREE; width=height=0;
+    view.hidden=play.hidden=shop.hidden=true; hud.textContent='';
+    document.body.classList.remove('arena-driving');
   }
   function remove(obj) {
     scene.remove(obj.mesh);
-    if (obj.tank) { obj.ring.material.dispose(); disposeModel(obj.tank); }
+    if (obj.tank) { obj.ring.material.dispose(); (world?.disposeModel||disposeModel)(obj.tank); }
     else obj.mesh.traverse(m=>{m.geometry?.dispose(); m.material?.dispose();});
   }
   let openedFromMenu=false;
@@ -71,11 +75,11 @@ export function setupArena(makeModel,disposeModel) {
     clear(); panel.hidden=true; document.getElementById(openedFromMenu?'help':'lobby').hidden=false;
   };
   function mesh(shape,color) {
-    const m=new THREE.Mesh(shape,new THREE.MeshLambertMaterial({color}));
+    const m=new graphics.Mesh(shape,new graphics.MeshLambertMaterial({color}));
     scene.add(m); return m;
   }
   function connect(mode) {
-    clear(); modes.hidden=true; status.textContent='Подключение…';
+    clear(); quality=qualitySelect.value||getQuality(); modes.hidden=true; status.textContent='Подключение…';
     if (!/^https?:$/.test(location.protocol)) { modes.hidden=false; status.textContent='Открой игру через сервер матчей.'; return; }
     const endpoint=new URL('/matches',matchOrigin);
     endpoint.protocol=endpoint.protocol==='https:'?'wss:':'ws:';
@@ -96,7 +100,10 @@ export function setupArena(makeModel,disposeModel) {
       const me=state.players.find(p=>p.id===id);
       if(me && !stateHasAim){aim=me.yaw;stateHasAim=true;}
       play.hidden=Boolean(me)||state.players.length>=4;
-      shop.hidden=!me || mode!=='siege'; controls.hidden=!me;
+      shop.hidden=!me || mode!=='siege';
+      const driving=Boolean(me?.hp&&renderer);
+      if(!driving&&document.body.classList.contains('arena-driving')) resetInput();
+      document.body.classList.toggle('arena-driving',driving);
       const time=Math.ceil(state.left/1000);
       let phase=mode==='siege'?'Волна '+state.wave:Math.floor(time/60)+':'+String(time%60).padStart(2,'0');
       if (state.phase==='waiting') phase='Ожидание соперника';
@@ -115,8 +122,8 @@ export function setupArena(makeModel,disposeModel) {
       Object.assign(worldFrame.style,{position:'absolute',inset:'0',width:'100%',height:'100%',visibility:'hidden',pointerEvents:'none'});
       worldFrame.onload=()=>{
         try {
-          world=worldFrame.contentWindow.openMatchWorld();
-          ({scene,camera,renderer}=world);
+          world=worldFrame.contentWindow.openMatchWorld(quality);
+          ({scene,camera,renderer,graphics}=world);
           world.updateVoxels(pendingVoxels,false); pendingVoxels=[];
           renderer.domElement.removeAttribute('id');
           view.appendChild(renderer.domElement);
@@ -128,7 +135,7 @@ export function setupArena(makeModel,disposeModel) {
       return;
     }
     renderer=new THREE.WebGLRenderer({antialias:true});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+    renderer.setPixelRatio(Math.min(devicePixelRatio,{low:1,med:1.5,high:2}[quality]));
     view.appendChild(renderer.domElement);
     scene=new THREE.Scene(); scene.background=new THREE.Color(0x192d31);
     camera=new THREE.OrthographicCamera(-30,30,30,-30,0.1,180);
@@ -162,48 +169,63 @@ export function setupArena(makeModel,disposeModel) {
       update(obj,item);
     }
   }
-  function held(k) {return keys.has(k)||[...pressed.values()].includes(k);}
+  function resetInput() {
+    keys.clear(); firePointer=null; resetTouch();
+  }
+  function sendInput(me) {
+    let move=Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
+    let turn=Number(keys.has('KeyA'))-Number(keys.has('KeyD'));
+    if(touch.mActive&&!move&&!turn){
+      move=-touch.my;
+      turn=-touch.mx;
+    }
+    if(touch.active){
+      aim=Math.atan2(touch.sx,touch.sy);
+      aimRange=5+touch.amag*24;
+    }
+    socket.send(JSON.stringify({t:'input',match:state.match,move,turn,yaw:aim,range:aimRange,
+      fire:me.hp>0&&(keys.has('Space')||keys.has('KeyF')||firePointer!==null||Boolean(touch.fire))}));
+  }
   let sent=0;
   function render(now=performance.now()) {
     frame=requestAnimationFrame(render);
     const w=view.clientWidth,h=view.clientHeight;
-    if (w!==renderer.domElement.clientWidth || h!==renderer.domElement.clientHeight || renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio())) {
-      renderer.setSize(w,h);
+    if (w!==width || h!==height) {
+      width=w; height=h; renderer.setSize(w,h,false);
     }
     const ratio=w/Math.max(h,1),span=Math.max(25,27/ratio);
     const self=state.players.find(p=>p.id===id);
+    const visiblePlayers=state.players.filter(p=>!p.hidden);
     if(world){
       camera.aspect=ratio; camera.updateProjectionMatrix();
-      const follow=self||state.players.find(p=>!p.hidden)||{x:40,z:40,yaw:0};
-      world.follow(follow,lastFrame===now?5:Math.min(.1,(now-lastFrame)/1000)); lastFrame=now;
+      const follow=self||visiblePlayers[0]||{x:40,z:40,yaw:0};
+      world.follow(follow,visiblePlayers,lastFrame===now?5:Math.min(.1,(now-lastFrame)/1000),w,h); lastFrame=now;
     } else {
     camera.left=-span*ratio;camera.right=span*ratio;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
     shadow.visible=Boolean(self?.hp && state.mode!=='siege');
     if (shadow.visible) {shadow.position.set(self.x,.02,self.z);shadow.rotation.y=self.yaw-Math.PI;}
     }
     const seen=new Set();
-    sync(state.players.filter(p=>!p.hidden),'p',p=>{
+    sync(visiblePlayers,'p',p=>{
       const color=colors[state.mode==='teams'?p.team:p.slot];
-      const tank=makeModel(color);
-      const ring=new THREE.Mesh(new THREE.RingGeometry(1.8,1.94,32),new THREE.MeshBasicMaterial({color:p.id===id?0xfbf5bc:color}));
+      const tank=world?world.makeModel(color):makeModel(color,quality);
+      const ring=new graphics.Mesh(new graphics.RingGeometry(1.8,1.94,32),new graphics.MeshBasicMaterial({color:p.id===id?0xfbf5bc:color}));
       ring.rotation.x=-Math.PI/2; ring.position.y=.06;
       tank.root.add(ring);
       scene.add(tank.root); return {mesh:tank.root,tank,ring};
     },({mesh,tank},p)=>{
-      mesh.position.set(p.x,0,p.z); mesh.rotation.y=p.h;
+      mesh.position.set(p.x,world?.groundH(p.x,p.z)||0,p.z); mesh.rotation.y=p.h;
       tank.turret.rotation.y=p.yaw-p.h; tank.gun.rotation.x=-(p.pitch||0); mesh.visible=p.hp>0 || state.mode==='siege'; mesh.rotation.z=p.hp?0:.35;
     },seen);
     sync(state.walls.filter(v=>v.hp),'w',()=>({mesh:mesh(new THREE.BoxGeometry(3.2,2.6,3.2),0x906444)}),
       (o,v)=>o.mesh.position.set(v.x,1.3,v.z),seen);
     sync(state.enemies.filter(v=>v.hp),'e',robot,
       (o,v)=>{o.mesh.position.set(v.x,0,v.z); o.mesh.rotation.y=v.h;},seen);
-    sync(state.shots,'s',()=>({mesh:mesh(new THREE.SphereGeometry(.32,6,4),0xffd64f)}),
+    sync(state.shots,'s',()=>({mesh:mesh(new graphics.SphereGeometry(.32,6,4),0xffd64f)}),
       (o,v)=>o.mesh.position.set(v.x,v.y??1,v.z),seen);
     for (const [k,o] of assets) if (!seen.has(k)) { remove(o); assets.delete(k); }
-    if (now-sent>48 && socket?.readyState===WebSocket.OPEN && state.players.some(p=>p.id===id)) {
-      sent=now;
-      socket.send(JSON.stringify({t:'input',match:state.match,move:Number(held('KeyW'))-Number(held('KeyS')),
-        turn:Number(held('KeyA'))-Number(held('KeyD')),yaw:aim,range:aimRange,fire:held('Space')}));
+    if (now-sent>48 && socket?.readyState===WebSocket.OPEN && self) {
+      sent=now; sendInput(self);
     }
     renderer.render(scene,camera);
   }
@@ -211,11 +233,11 @@ export function setupArena(makeModel,disposeModel) {
     if (panel.hidden) return;
     if (e.key==='Escape') { e.stopImmediatePropagation(); if(type==='keydown') panel.querySelector('.arenaExit').click(); return; }
     if (!socket || e.target.tagName==='INPUT') return;
-    if (!['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code)) return;
+    if (!['KeyW','KeyA','KeyS','KeyD','KeyF','Space'].includes(e.code)) return;
     e.preventDefault();e.stopImmediatePropagation();
     if (type==='keydown') keys.add(e.code); else keys.delete(e.code);
   },true);
-  window.addEventListener('blur',()=>{keys.clear();pressed.clear();});
+  window.addEventListener('blur',resetInput);
   function target(e) {
     const me=state?.players.find(p=>p.id===id); if (!me || !camera) return;
     const b=view.getBoundingClientRect();
@@ -223,11 +245,13 @@ export function setupArena(makeModel,disposeModel) {
     if (ray.ray.intersectPlane(plane,vector)) { aim=Math.atan2(vector.x-me.x,vector.z-me.z); aimRange=Math.hypot(vector.x-me.x,vector.z-me.z); }
   }
   view.onpointermove=target;
-  view.onpointerdown=e=>{target(e); pressed.set(e.pointerId,'Space');view.setPointerCapture(e.pointerId);};
-  for (const b of controls.querySelectorAll('[data-key]')) b.onpointerdown=e=>{
-    pressed.set(e.pointerId,b.dataset.key); b.setPointerCapture(e.pointerId);
+  view.onpointerdown=e=>{
+    if(e.button!==0) return;
+    target(e); firePointer=e.pointerId; view.setPointerCapture(e.pointerId);
   };
-  panel.onpointerup=panel.onpointercancel=e=>pressed.delete(e.pointerId);
+  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+    if(e.pointerId===firePointer) firePointer=null;
+  };
   for (const b of shop.querySelectorAll('button')) b.onclick=()=>{
     if(socket?.readyState===WebSocket.OPEN) socket.send(JSON.stringify({t:'buy',item:b.dataset.item,match:state.match,seq:++seq}));
   };

@@ -1,10 +1,13 @@
 /* ================= X-RAY: see the tank through buildings ================= */
 const _xv=new THREE.Vector3(); let xrK=0;
-function xrayUpdate(dt){ let occ=false; const cp=camera.position;
-  for(const oy of [0.6,1.6]){ const dx=TK.x-cp.x, dy=TK.y+oy-cp.y, dz=TK.z-cp.z, L=Math.hypot(dx,dy,dz); if(raycast(cp.x,cp.y,cp.z,dx/L,dy/L,dz/L,L-1.7)&&RH.hit===1){ occ=true; break; } }
+function cameraOccludes(x,y,z,padding){ const cp=camera.position;
+  const dx=x-cp.x,dy=y-cp.y,dz=z-cp.z,L=Math.hypot(dx,dy,dz);
+  return L>padding&&raycast(cp.x,cp.y,cp.z,dx/L,dy/L,dz/L,L-padding)&&RH.hit===1; }
+function xrayUpdate(dt,width=innerWidth,height=innerHeight){
+  const occ=cameraOccludes(TK.x,TK.y+0.6,TK.z,1.7)||cameraOccludes(TK.x,TK.y+1.6,TK.z,1.7);
   xrK+=((occ?1:0)-xrK)*Math.min(1,dt*(occ?9:4)); if(xrK<0.02){ XR.r.value=0; return; }
-  const pr=renderer.getPixelRatio(), a=toScreen(TK.x,TK.y+1.2,TK.z), b=toScreen(TK.x+6.8,TK.y+1.2,TK.z);
-  XR.p.value.set(a[0]*pr,(innerHeight-a[1])*pr); XR.r.value=Math.abs(b[0]-a[0])*pr*(0.35+0.65*xrK);
+  const pr=renderer.getPixelRatio(), a=toScreen(TK.x,TK.y+1.2,TK.z,width,height), b=toScreen(TK.x+6.8,TK.y+1.2,TK.z,width,height);
+  XR.p.value.set(a[0]*pr,(height-a[1])*pr); XR.r.value=Math.abs(b[0]-a[0])*pr*(0.35+0.65*xrK);
   _xv.set(TK.x,TK.y+1.2,TK.z).applyMatrix4(camera.matrixWorldInverse); XR.z.value=-_xv.z; }
 /* enemies the tank can see directly but the camera can't: their own see-through circle */
 const XRE={t:0,list:[],k:[0,0,0,0],clock:0};

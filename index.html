@@ -215,11 +215,13 @@
   <header><h2>Постоянные комнаты</h2><button class="ghost arenaExit">Выйти</button></header>
   <fieldset><legend>Постоянные комнаты</legend><label>Имя пилота <input maxlength="20" placeholder="Пилот"></label>
     <button class="go" data-mode="ffa">Каждый за себя</button><button class="go" data-mode="teams">Командный бой</button><button class="go" data-mode="siege">Осада</button>
-    <p>W/S — ход, A/D — поворот. Наведи прицел и удерживай кнопку мыши или коснись цели для выстрела.</p></fieldset>
+    <label>Графика <select class="arenaQuality">
+      <option value="">Как в игре</option><option value="low">Низкая</option><option value="med">Средняя</option><option value="high">Высокая</option>
+    </select></label>
+    <p>На телефоне используй стики и кнопку «Огонь». На ПК — WASD и мышь.</p></fieldset>
   <div class="arenaView" hidden></div><output></output>
   <button class="arenaPlay go" hidden>Занять свободное место</button>
   <div class="arenaShop" hidden><button data-item="repair">Ремонт · 3 лома</button><button data-item="power">Усиление · 3 лома</button></div>
-  <div class="arenaControls" hidden><button data-key="KeyA">↶</button><button data-key="KeyW">▲</button><button data-key="KeyS">▼</button><button data-key="KeyD">↷</button></div>
 </section>
 <script type="module" src="/src/main.js"></script>
 </body></html>

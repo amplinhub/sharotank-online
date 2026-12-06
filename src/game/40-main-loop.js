@@ -47,12 +47,19 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
 
 loadPalette(0);
 if(matchView){
-  window.openMatchWorld=()=>{
-    LOC_ID='west'; LOC=LOCS[LOC_ID]; buildGameTank(); rebuild('low'); tank.root.visible=false;
+  window.openMatchWorld=(quality='low')=>{
+    LOC_ID='west'; LOC=LOCS[LOC_ID]; buildGameTank();
+    // Match snapshots index the server's fixed 0.5 m grid at every graphics setting.
+    rebuild(quality,QUALITY.low.vs); tank.root.visible=false;
     const original=grid.slice();
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
-    return {renderer,scene,camera,
+    return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
+      makeModel(color){
+        const model=makeArenaTank(color,quality);
+        model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
+        return model;
+      },
       collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,foot:SAMP,hardness:MD.map(m=>m?.hard||0),pivot:tank.gun.getWorldPosition(piv).toArray(),muzzle:tank.cnMuz.getWorldPosition(muz).toArray()}),
       updateVoxels(indices,restore){
         if(restore){ grid.set(original); for(let i=0;i<chunks.length;i++) dirty.add(i); }
@@ -60,10 +67,22 @@ if(matchView){
         for(const ci of dirty) buildChunk(ci);
         dirty.clear();
       },
-      follow(player,dt){
-        Object.assign(TK,{x:player.x,z:player.z,vx:player.vx||0,vz:player.vz||0});
+      follow(player,opponents,dt,width,height){
+        Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(player.yaw)*12; AIM.z=TK.z+Math.cos(player.yaw)*12;
-        camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); lampsFrame();
+        camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        xrayUpdate(dt,width,height);
+        let i=0;
+        const pr=renderer.getPixelRatio();
+        for(const p of opponents){
+          if(!p.hp||p.id===player.id||i>=XR.e.value.length) continue;
+          const y=groundH(p.x,p.z)+1.2;
+          if(!cameraOccludes(p.x,y,p.z,1.4)) continue;
+          const a=toScreen(p.x,y,p.z,width,height),b=toScreen(p.x+4,y,p.z,width,height);
+          _xv.set(p.x,y,p.z).applyMatrix4(camera.matrixWorldInverse);
+          XR.e.value[i++].set(a[0]*pr,(height-a[1])*pr,Math.abs(b[0]-a[0])*pr,-_xv.z);
+        }
+        while(i<XR.e.value.length) XR.e.value[i++].set(0,0,0,0);
       }};
   };
 } else {

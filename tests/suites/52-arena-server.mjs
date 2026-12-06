@@ -4,6 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {WestMap} from '../../server/west-map.mjs';
 import WebSocket from 'ws';
 import { chromium } from 'playwright';
 import { ROOT } from '../harness.mjs';
@@ -25,15 +26,53 @@ export const tests=[{name:'постоянные комнаты через мен
     const foreign=await fetch(origin+'/api/rooms',{headers:{Origin:'https://example.org'}});
     assert.equal(foreign.headers.get('access-control-allow-origin'),null);
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
-    const p=await browser.newPage(); const errors=[];
-    let lastSnapshot;
-    p.on('websocket',ws=>ws.on('framereceived',({payload})=>{
-      const msg=JSON.parse(payload); if(msg.players) lastSnapshot=msg;
-    }));
+    const p=await browser.newPage({viewport:{width:450,height:900},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    const errors=[];
+    let lastSnapshot,lastInput;
+    await p.addInitScript(()=>{
+      if(location.hash!=='#match-west') return;
+      let open;
+      Object.defineProperty(window,'openMatchWorld',{get:()=>open,set(factory){
+        open=(quality)=>{
+          const world=factory(quality);
+          window.testMatchWorld=world;
+          const makeModel=world.makeModel;
+          world.makeModel=color=>{
+            const model=makeModel(color);
+            model.turret.traverse(mesh=>{
+              if(mesh.isMesh) mesh.onAfterRender=()=>{window.testTurretDrawn=true;};
+            });
+            return model;
+          };
+          return world;
+        };
+      }});
+    });
+    p.on('websocket',ws=>{
+      ws.on('framereceived',({payload})=>{
+        const msg=JSON.parse(payload); if(msg.players) lastSnapshot=msg;
+      });
+      ws.on('framesent',({payload})=>{
+        const msg=JSON.parse(payload); if(msg.t==='input') lastInput=msg;
+      });
+    });
     p.on('pageerror',e=>errors.push(String(e)));
-    await p.goto(origin); await p.click('#bMatches');
+    await p.goto(origin); await p.tap('#bMatches');
     await p.locator('#netArena input').fill('Первый');
-    await p.click('[data-mode="ffa"]'); await p.waitForSelector('.arenaView canvas');
+    await p.selectOption('.arenaQuality','high');
+    await p.tap('[data-mode="ffa"]'); await p.waitForSelector('.arenaView canvas');
+    const west=p.frames().find(f=>f.url().endsWith('#match-west'));
+    await west.waitForFunction(()=>window.testTurretDrawn);
+    const metrics=await west.evaluate(()=>{
+      const {renderer,collisionGrid}=window.testMatchWorld;
+      const {step,cells}=collisionGrid();
+      let checksum=0;
+      for(const cell of cells) checksum=(Math.imul(checksum,31)+cell)|0;
+      return {quality:window.__dbg.Q,step,checksum,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled};
+    });
+    const checksum=new WestMap().cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
+    assert.deepEqual(metrics,{quality:'high',step:.5,checksum,pixelRatio:2,shadows:true});
+    for(const selector of ['#moveStick','#aimStick','#bFire']) await p.waitForSelector(selector);
     async function join(name) {
       const ws=new WebSocket(origin.replace('http:','ws:')+'/matches',{origin:pagesOrigin}); sockets.push(ws);
       await once(ws,'open');const ack=once(ws,'message');
@@ -44,6 +83,26 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
     const player=()=>lastSnapshot.players.find(v=>v.name==='Первый');
     const startX=player().x;
+    const touch=await p.context().newCDPSession(p);
+    const moveStick=await p.locator('#moveStick').boundingBox();
+    const point={x:moveStick.x+moveStick.width/2,y:moveStick.y+moveStick.height/8};
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    const touchDeadline=Date.now()+4000;
+    while((lastInput?.move||0)<.5&&Date.now()<touchDeadline) await p.waitForTimeout(50);
+    assert.ok(lastInput?.move>.5);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const aim=await p.locator('#aimStick').boundingBox();
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:aim.x+aim.width*.85,y:aim.y+aim.height*.85}]});
+    const aimDeadline=Date.now()+4000;
+    while(Math.abs((lastInput?.yaw??0)-Math.PI/4)>.2&&Date.now()<aimDeadline) await p.waitForTimeout(50);
+    assert.ok(Math.abs(lastInput?.yaw-Math.PI/4)<.2);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const fire=await p.locator('#bFire').boundingBox();
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fire.x+fire.width/2,y:fire.y+fire.height/2}]});
+    const fireDeadline=Date.now()+4000;
+    while(!lastInput?.fire&&Date.now()<fireDeadline) await p.waitForTimeout(50);
+    assert.equal(lastInput?.fire,true);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await p.keyboard.down('KeyW');
     const limit=Date.now()+6000;
     while(Math.abs(player().x-startX)<.3 && Date.now()<limit) await p.waitForTimeout(70);

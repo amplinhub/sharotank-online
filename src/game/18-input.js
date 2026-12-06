@@ -26,19 +26,24 @@ canvas.addEventListener('pointerup',endDrag); canvas.addEventListener('pointerca
 addEventListener('pointerup',e=>{ if(e.pointerType==='mouse'&&e.button===0) mouse.down=false; });
 canvas.addEventListener('wheel',e=>{ e.preventDefault(); if(GAR.open){ GAR.dist=clamp(GAR.dist+e.deltaY*0.004,6.5,15); return; } if(Math.abs(e.deltaY)>4) cycleWeapon(e.deltaY>0?1:-1); },{passive:false});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-{ const fb=$('#bFire'); let fid=null; const end=e=>{ if(e.pointerId!==fid) return; fid=null; TCH.fire=false; fb.classList.remove('on'); };
-  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true; if(!TCH.active) aimMode='stick'; fb.classList.add('on'); });
+let resetFire;
+{ const fb=$('#bFire'); let fid=null;
+  resetFire=()=>{ fid=null; TCH.fire=false; fb.classList.remove('on'); };
+  const end=e=>{ if(e.pointerId===fid) resetFire(); };
+  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true; if(!TCH.active) aimMode='stick'; fb.classList.add('on'); });
   fb.addEventListener('pointerup',end); fb.addEventListener('pointercancel',end); fb.addEventListener('lostpointercapture',end); fb.addEventListener('contextmenu',e=>e.preventDefault()); }
 $('#bSwap').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); cycleWeapon(1); });
 function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=null;
   const mv=e=>{ const r=el.getBoundingClientRect(), R=r.width/2; let dx=e.clientX-(r.left+R), dy=e.clientY-(r.top+R); const m=Math.hypot(dx,dy); if(m>R){ dx*=R/m; dy*=R/m; }
     kn.style.transform=`translate(${dx}px,${dy}px)`; onMove(dx/R,dy/R); };
-  el.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); id=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(_){} el.classList.add('live'); mv(e); });
+  el.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); id=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(_){} el.classList.add('live'); mv(e); });
   el.addEventListener('pointermove',e=>{ if(e.pointerId===id) mv(e); });
-  const end=e=>{ if(e.pointerId!==id) return; id=null; kn.style.transform=''; el.classList.remove('live'); onEnd(); };
-  el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('lostpointercapture',end); el.addEventListener('contextmenu',e=>e.preventDefault()); }
-makeStick($('#aimStick'),(x,y)=>{ TCH.sx=x; TCH.sy=y; TCH.amag=Math.hypot(x,y); TCH.active=TCH.amag>0.15; if(TCH.active) aimMode='stick'; },()=>{ TCH.active=false; TCH.amag=0; });
-makeStick($('#moveStick'),(x,y)=>{ TCH.mx=x; TCH.my=y; TCH.mActive=Math.hypot(x,y)>0.2; },()=>{ TCH.mActive=false; });
+  const reset=()=>{ id=null; kn.style.transform=''; el.classList.remove('live'); onEnd(); };
+  const end=e=>{ if(e.pointerId===id) reset(); };
+  el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('lostpointercapture',end); el.addEventListener('contextmenu',e=>e.preventDefault()); return reset; }
+const resetAimStick=makeStick($('#aimStick'),(x,y)=>{ TCH.sx=x; TCH.sy=y; TCH.amag=Math.hypot(x,y); TCH.active=TCH.amag>0.15; if(TCH.active) aimMode='stick'; },()=>{ TCH.active=false; TCH.amag=0; });
+const resetMoveStick=makeStick($('#moveStick'),(x,y)=>{ TCH.mx=x; TCH.my=y; TCH.mActive=Math.hypot(x,y)>0.2; },()=>{ TCH.mActive=false; });
+function resetTouchInput(){ resetAimStick(); resetMoveStick(); resetFire(); }
 $('#wdrum').addEventListener('click',e=>{ e.stopPropagation(); cycleWeapon(1); });
 function readInput(){ const k=keys; const kt=((k.KeyW||k.ArrowUp)?1:0)-((k.KeyS||k.ArrowDown)?1:0), ks=((k.KeyA||k.ArrowLeft)?1:0)-((k.KeyD||k.ArrowRight)?1:0);
   const joy=(TCH.mActive&&!kt&&!ks)?{x:TCH.mx,y:TCH.my,m:Math.min(1,(Math.hypot(TCH.mx,TCH.my)-0.2)/0.6)}:null;

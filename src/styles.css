@@ -776,13 +776,18 @@ body.garage #radio{display:none}
 #netArena header { position:absolute; inset:0 0 auto; display:flex; align-items:center; justify-content:space-between; z-index:2; padding:8px 16px; background:#102022ed; }
 #netArena h2 { font-size:clamp(15px,2vw,23px); margin:0; }
 #netArena fieldset { position:absolute; z-index:3; top:50%; left:50%; transform:translate(-50%,-50%); display:grid; gap:12px; width:min(380px,90vw); background:#22383a; padding:20px; border:1px solid #658477; }
-#netArena fieldset input { width:100%; font:inherit; }
+#netArena fieldset input,#netArena fieldset select { width:100%; font:inherit; }
 #netArena fieldset p { font-size:14px; margin:0; }
 #netArena .arenaView { position:absolute; inset:48px 0 0; touch-action:none; }
 #netArena canvas { position:static; display:block; width:100%; height:100%; }
 #netArena output { position:absolute; left:10px; top:52px; white-space:pre-line; background:#112525ce; font:14px monospace; pointer-events:none; }
-.arenaControls,.arenaShop { position:absolute; z-index:2; bottom:10px; display:flex; gap:4px; }
+.arenaShop { position:absolute; z-index:2; bottom:10px; display:flex; gap:4px; }
 .arenaPlay { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); }
-.arenaControls { left:8px; } .arenaShop { right:8px; bottom:58px; }
+.arenaShop { right:8px; bottom:225px; }
+body.arena-driving .pad { z-index:1001; }
+body.arena-driving #bSwap,body.arena-driving #bShield { display:none!important; }
+body.arena-driving #bFire.safe { border-color:var(--acc); color:var(--acc); }
+body.arena-driving #bFire.on { color:#0a1322; }
+body.kbm .arenaShop { bottom:58px; }
 #netArena button { cursor:pointer; touch-action:none; }
-.arenaControls button,.arenaShop button { background:#213c3d; color:white; border:1px solid #81ac95; padding:10px; min-width:42px; }
+.arenaShop button { background:#213c3d; color:white; border:1px solid #81ac95; padding:10px; min-width:42px; }
