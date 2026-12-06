@@ -35,14 +35,52 @@ export const tests = [
   } },
   { name: 'HIGH: the tank behind a tall building is not darkened by the shadow overlay', timeout: 90, async run(ctx) {
     const c = await client({ name: 'xray', quality: 'high' }); ctx.clients.push(c);
-    await c.js(() => __dbg.goLocation('west')); assert(await c.until(() => !__dbg.transit && __dbg.LOC === 'west', null, { timeout: 30000 }), 'no west');
-    await c.wait(2500); await c.js(() => Object.assign(__dbg.TK, { x: 24, z: 48, vx: 0, vz: 0 })); await c.wait(3500);
-    const xr = await c.js(() => [__dbg.XR.p.value.x / devicePixelRatio, innerHeight - __dbg.XR.p.value.y / devicePixelRatio, __dbg.XR.r.value]);
-    assert(xr[2] > 20, 'the tank is not behind the building here: ' + JSON.stringify(xr));
-    const lum = async () => { const b = await c.page.screenshot({ clip: { x: xr[0] - 22, y: xr[1] - 22, width: 44, height: 44 } });
-      return c.js(async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
-        const d = g.getImageData(0, 0, cv.width, cv.height).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; return t / (d.length / 4); }, b.toString('base64')); };
-    const on = await lum(); await c.js(() => { __dbg.SHRC.visible = false; }); await c.wait(400); const off = await lum(); await c.js(() => { __dbg.SHRC.visible = true; });
+    await c.js(() => __dbg.goLocation('west', null, { x: 24, z: 48, h: Math.PI }));
+    assert(await c.until(() => !__dbg.transit && __dbg.LOC === 'west', null, { timeout: 30000 }), 'no west');
+    await c.js(() => {
+      const D = __dbg;
+      // Keep target tracking and machine-dependent dynamic resolution out of this visual fixture.
+      for (const e of D.ENEMIES) D.eRemove(e);
+      D.setAimMode('stick');
+      Object.assign(D.AIM, { yawRel: Math.PI, dist: 14, manual: null, lockE: null });
+      Object.assign(D.DYN, { t: -Infinity, scale: 1 });
+      D.renderer.setPixelRatio(D.DYN.base);
+    });
+    assert(await c.until(() => __dbg.REALSH && __dbg.XRK > 0.99, null, { timeout: 15000 }), 'the x-ray did not settle behind the building on HIGH');
+    const { on, off, radius } = await c.js(() => new Promise((resolve, reject) => {
+      const D = __dbg, renderer = D.renderer, render = renderer.render;
+      const canvas = renderer.domElement, crop = document.createElement('canvas');
+      crop.width = crop.height = 44;
+      const ctx = crop.getContext('2d', { willReadFrequently: true });
+      // Sample both variants within a single game frame: the camera, tank and lights cannot move between samples.
+      renderer.render = function (scene, camera) {
+        if (scene !== D.scene) return render.call(this, scene, camera);
+        renderer.render = render;
+        const visible = D.SHRC.visible;
+        try {
+          const pr = renderer.getPixelRatio(), { x, y } = D.XR.p.value;
+          const radius = D.XR.r.value;
+          if (radius <= 20) throw new Error(`the tank is not behind the building here: ${x}, ${y}, ${radius}`);
+          if (!visible) throw new Error('the chunk shadow overlay is already disabled');
+          const size = 44 * pr, left = x - size / 2, top = canvas.height - y - size / 2;
+          if (left < 0 || top < 0 || left + size > canvas.width || top + size > canvas.height) throw new Error('tank sample is outside the canvas');
+          const luminance = () => {
+            ctx.drawImage(canvas, left, top, size, size, 0, 0, 44, 44);
+            const d = ctx.getImageData(0, 0, 44, 44).data;
+            let sum = 0;
+            for (let i = 0; i < d.length; i += 4) sum += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+            return sum / (d.length / 4);
+          };
+          render.call(this, scene, camera);
+          const on = luminance();
+          D.SHRC.visible = false;
+          render.call(this, scene, camera);
+          resolve({ on, off: luminance(), radius });
+        } catch (error) { reject(error); }
+        finally { D.SHRC.visible = visible; }
+      };
+    }));
+    assert(off > 0, `empty reference frame (x-ray radius ${radius.toFixed(1)})`);
     assert(on > off * 0.8, `tank area darkened by the overlay: ${on.toFixed(1)} vs ${off.toFixed(1)} without it`);
   } }
 ];
