@@ -45,14 +45,15 @@ function weaponsUpdate(dt,firing){ const w=WEAP[wcur]; if(wswap>0){ wswap-=dt; f
   TK.recoil=Math.max(0,TK.recoil-dt*4); tank.cn.position.z=-0.35*TK.recoil; }
 const MG_DMG={gau:4,twin:3.5,kpv:13,dshk1:6,dshk2:6};
 function hitSpark(x,y,z,ux,uz,n){ const sc=mix3(P.glow,[1,1,1],0.45); for(let k=0;k<n;k++) spark(x,y,z,-ux*4+(rnd()-0.5)*7,rnd()*5,-uz*4+(rnd()-0.5)*7,sc[0],sc[1],sc[2],0.18+rnd()*0.2); }
+function drawProjectile(p,kind,dx,dy,dz){
+  if(!p.mesh){ const tl=1.8/(Math.hypot(dx,dy,dz)||1e-6), L=p.enemy?EYE_RED:P.lamp;
+    LINES.push(p.x,p.y,p.z,p.x-dx*tl,p.y-dy*tl,p.z-dz*tl,L[0],L[1],L[2],0.05); return; }
+  const A=p.enemy?EYE_RED:P.glow, isR=kind==='rk', ox=p.x-dx, oy=p.y-dy, oz=p.z-dz;
+  p.mesh.position.set(p.x,p.y,p.z); LINES.push(p.x,p.y,p.z,ox-dx*1.5,oy-dy*1.5,oz-dz*1.5,A[0],A[1],A[2],0);
+  if(isR||rnd()<0.7) SMOKE.spawn(ox,oy,oz,0,0.3,0,isR?0.6:0.45,1.2,isR?1.0:0.6,0.35,0.7,0.75,0.82);
+}
 function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.life-=dt; const ox=p.x,oy=p.y,oz=p.z, w=p.w;
-    if(w.id==='rk'){ if(p.lock&&!p.lock.dead){ p.tx=p.lock.x; p.ty=(p.lock.y||0)+(p.lock.hy||0.2); p.tz=p.lock.z; }
-      if(p.loft&&(Math.hypot(p.x-p.loft.x,p.z-p.loft.z)<3||((p.loft.x-p.x)*p.vx+(p.loft.z-p.z)*p.vz)<0)) p.loft=null;
-      p.sp=Math.min(p.loft?34:44,p.sp+70*dt); const G=p.loft||{x:p.tx,y:p.ty,z:p.tz}; let dx=G.x-p.x, dy=G.y-p.y, dz=G.z-p.z;
-      if(!p.loft&&p.lock&&!p.lock.dead){ const tl=Math.hypot(dx,dz)/Math.max(12,p.sp); dx+=(p.lock.vx||0)*tl*0.9; dz+=(p.lock.vz||0)*tl*0.9; }
-      { if(p.ph==null) p.ph=rnd()*TAU; p.age=(p.age||0)+dt; const dd=Math.hypot(dx,dy,dz)||1, wv=Math.sin(p.age*7+p.ph)*Math.min(1.1,dd*0.1)*Math.min(1,p.age*3)*(p.loft?0.4:1), px=-dz/dd, pz=dx/dd; dx+=px*wv*dd*0.28; dz+=pz*wv*dd*0.28; dy+=Math.cos(p.age*8+p.ph)*Math.min(0.5,dd*0.04)*dd*0.18; } const dl=Math.hypot(dx,dy,dz)||1; dx/=dl; dy/=dl; dz/=dl;
-      const v=Math.hypot(p.vx,p.vy,p.vz)||1; let ux=p.vx/v, uy=p.vy/v, uz=p.vz/v; const k=Math.min(1,dt*(p.loft?2.2:(p.lofted||p.life<3.6?7:1.5))); ux+=(dx-ux)*k; uy+=(dy-uy)*k; uz+=(dz-uz)*k; const ul=Math.hypot(ux,uy,uz)||1;
-      p.vx=ux/ul*p.sp; p.vy=uy/ul*p.sp; p.vz=uz/ul*p.sp; }
+    if(w.id==='rk') steerRocket(p,dt,p.lock,rnd);
     else applyGravity(p,w.g,dt);
     const nx=p.x+p.vx*dt, ny=p.y+p.vy*dt, nz=p.z+p.vz*dt; const dx=nx-ox, dy=ny-oy, dz=nz-oz, len=Math.hypot(dx,dy,dz)||1e-6;
     const ux=dx/len, uy=dy/len, uz=dz/len; let hitT=Infinity, hk=null;
@@ -93,9 +94,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       freeProj(p); proj.splice(i,1); continue; }
     p.x=nx;p.y=ny;p.z=nz;
     if(p.life<=0||p.x<-10||p.x>WX+10||p.z<-10||p.z>WZ+10){ freeProj(p); proj.splice(i,1); continue; }
-    const L=p.enemy?EYE_RED:P.lamp, A=p.enemy?EYE_RED:P.glow;
-    if(!p.mesh){ const tl=1.8/len; LINES.push(p.x,p.y,p.z,p.x-dx*tl,p.y-dy*tl,p.z-dz*tl,L[0],L[1],L[2],0.05); }
-    else { p.mesh.position.set(p.x,p.y,p.z); LINES.push(p.x,p.y,p.z,ox-dx*1.5,oy-dy*1.5,oz-dz*1.5,A[0],A[1],A[2],0); const isR=w.id==='rk'; if(isR||rnd()<0.7) SMOKE.spawn(ox,oy,oz,0,0.3,0,isR?0.6:0.45,1.2,isR?1.0:0.6,0.35,0.7,0.75,0.82); } } }
+    drawProjectile(p,w.id,dx,dy,dz); } }
 function predictImpact(){ const w=WEAP[wcur]; if(w.id==='rk'){ PRED.x=AIM.x; PRED.y=AIM.y; PRED.z=AIM.z; PRED.ok=true; return; }
   const mz=w.id==='mg'?tank.mgMuz[0]:tank.cnMuz; mz.getWorldPosition(muz); tank.gun.getWorldDirection(mdir);
   let x=muz.x,y=muz.y,z=muz.z, vx=mdir.x*w.speed, vy=mdir.y*w.speed, vz=mdir.z*w.speed; const st=1/30; PRED.ok=false;

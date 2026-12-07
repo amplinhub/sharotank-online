@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { BATTLE_PROTOCOL } from '../src/lib/battle-rules.js';
 import { Arena, modes } from './arena.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
@@ -25,7 +26,7 @@ const server=createServer(async(req,res)=>{
       res.setHeader('Cache-Control','no-store');
       if(pagesOrigin && req.headers.origin===pagesOrigin) res.setHeader('Access-Control-Allow-Origin',pagesOrigin);
       res.setHeader('Content-Type','application/json');
-      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.players.size}))));
+      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.players.size,protocol:BATTLE_PROTOCOL}))));
     }
     const file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
     if (!file.startsWith(path.resolve(root)+path.sep)) { res.writeHead(403); return res.end(); }
@@ -49,8 +50,15 @@ sockets.on('connection',(ws,req)=>{
     let m;
     try { m=JSON.parse(data); } catch { return; }
     if (!m || typeof m!=='object') return;
+    if(m.t==='ping'){
+      const now=Date.now();
+      if(typeof m.at==='number'&&Number.isFinite(m.at)&&now-(ws.lastPing||0)>=500){
+        ws.lastPing=now; ws.send(JSON.stringify({t:'pong',at:m.at}));
+      }
+      return;
+    }
     if (!room && m.t==='join' && rooms.has(m.mode)) {
-      if (m.version!==1) { ws.close(1008,'protocol-version'); return; }
+      if (m.version!==BATTLE_PROTOCOL) { ws.close(1008,'protocol-version'); return; }
       room=rooms.get(m.mode);
       const name=String(m.name||'').trim().slice(0,20)||('Пилот '+id.slice(0,4));
       room.join(id,name,Date.now());
@@ -62,21 +70,25 @@ sockets.on('connection',(ws,req)=>{
   });
   ws.on('close',()=>room?.leave(id));
 });
-let last=Date.now(),frame=0;
+let last=Date.now();
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(.1,(now-last)/1000);
-  last=now; frame++;
+  last=now;
   for (const room of rooms.values()) {
     room.tick(now,dt);
-    if (frame%2) continue;
 
     for (const ws of sockets.clients) if (ws.room===room && ws.readyState===WebSocket.OPEN && ws.bufferedAmount<65536) {
       const state=room.snapshot(now,ws.playerId);
       if(room.map){
         if(ws.match!==room.match){ ws.match=room.match; ws.voxelCursor=0; }
+        state.voxelBase=ws.voxelCursor;
         state.removed=room.map.removed.slice(ws.voxelCursor,ws.voxelCursor+2048);
         ws.voxelCursor+=state.removed.length;
-        state.rammed=state.removed.filter(index=>room.map.rammed.has(index));
+        if(state.removed.length){
+          state.falls=[...room.map.falls].filter(([start,count])=>start<ws.voxelCursor&&start+count>state.voxelBase);
+          state.rammed=state.removed.filter(index=>room.map.rammed.has(index));
+          state.chips=state.removed.filter(index=>room.map.chipped.has(index));
+        }
       }
       ws.send(JSON.stringify(state));
     }

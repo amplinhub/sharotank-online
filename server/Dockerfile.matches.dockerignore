@@ -5,12 +5,13 @@
 server/**
 !server/arena.mjs
 !server/matches.mjs
-!server/west-map.mjs
-!server/west-map.json
-!server/west.vox.gz
+!server/battle-map.mjs
+!server/maps/
+!server/maps/*
 !src/
 src/**
 !src/lib/
 src/lib/**
 !src/lib/drive.js
 !src/lib/voxel-hit.js
+!src/lib/battle-rules.js

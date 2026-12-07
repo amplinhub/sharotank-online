@@ -51,15 +51,7 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(
     if(dd<radius*3){ const f=(1-dd/(radius*3))*7*(tankK<1?0.35:1); TK.vx+=ox/(dd+0.1)*f; TK.vz+=oz/(dd+0.1)*f; TK.pitchV+=(rnd()-0.5)*f*0.3; TK.rollV+=(rnd()-0.5)*f*0.3; }
     const DR=radius*2.1; if(d3<DR&&tankK>0) damageTank((1-d3/DR)*26*power*(carK?1.2:1)*tankK,px-TK.x,pz-TK.z,py>TK.y+2?0.6:0); }
 }
-function structural(rem){ const CAP=QUALITY[Q].cap, sup=new Set(), seen=new Set();
-  for(let r=0;r<rem.length;r+=4){ const x=rem[r],y=rem[r+1],z=rem[r+2];
-    for(let f=0;f<6;f++){ const sx=x+FD[f*3], sy=y+FD[f*3+1], sz=z+FD[f*3+2]; if(!get(sx,sy,sz)) continue; const k0=gi(sx,sy,sz); if(sup.has(k0)||seen.has(k0)) continue;
-      const comp=[k0], loc=new Set(comp); let grounded=false, qi=0;
-      while(qi<comp.length){ const ck=comp[qi++], cx=ck%NX, t=(ck-cx)/NX, cz=t%NZ, cy=(t-cz)/NZ; if(cy===0){grounded=true;break;}
-        for(let g=0;g<6;g++){ const ax=cx+FD[g*3], ay=cy+FD[g*3+1], az=cz+FD[g*3+2]; if(ax<0||ay<0||az<0||ax>=NX||ay>=NY||az>=NZ) continue;
-          const ak=ax+NX*(az+NZ*ay); if(!grid[ak]||loc.has(ak)) continue; if(sup.has(ak)){grounded=true;break;} loc.add(ak); comp.push(ak); }
-        if(grounded) break; if(comp.length>CAP){grounded=true;break;} }
-      if(grounded){ for(const kk of comp) sup.add(kk); } else { for(const kk of comp) seen.add(kk); detach(comp); } } } }
+function structural(rem){ findDetached(grid,NX,NY,NZ,rem,QUALITY[Q].cap,detach); }
 function detach(comp){ const cells=[]; const mn=[1e9,1e9,1e9], mx=[-1,-1,-1];
   for(const k of comp){ const x=k%NX, t=(k-x)/NX, z=t%NZ, y=(t-z)/NZ, m=grid[k]; if(!m) continue; cells.push(x,y,z,m); grid[k]=0; markDirty(x,y,z);
     if(x<mn[0])mn[0]=x; if(y<mn[1])mn[1]=y; if(z<mn[2])mn[2]=z; if(x>mx[0])mx[0]=x; if(y>mx[1])mx[1]=y; if(z>mx[2])mx[2]=z; }

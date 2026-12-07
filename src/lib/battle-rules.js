@@ -1,0 +1,74 @@
+import {clamp,wrapA,CANNON,CANNON_DAMAGE,BASE_RELOAD} from './drive.js';
+
+export const BATTLE_MAPS = ['cem','junk','auto'];
+export const BATTLE_MAP_NAMES = {cem:'Кладбище',junk:'Свалка',auto:'Парковка'};
+export const BATTLE_MODES = ['ffa','teams'];
+export const BATTLE_PROTOCOL = 2;
+export const BATTLE_STEP = .25;
+export const VIEW_HALF_ANGLE = Math.PI/4;
+export const VIEW_NEAR = 7;
+export const LOCK_RANGE = 70;
+export const BASE_MINIGUN = {name:'Миниган',code:'GAU-6M',speed:95,g:0,spread:.011,rate:16,radius:.33,power:.55,spin:true,heat:.03};
+export const BATTLE_WEAPONS = [
+  {...BASE_MINIGUN,id:'mg',damage:4,capacity:600,life:1.2},
+  {...CANNON,id:'cn',name:'Пушка',damage:CANNON_DAMAGE,capacity:30,radius:1.7,reload:BASE_RELOAD,life:3.5},
+  {id:'rk',name:'Ракеты',speed:16,g:0,damage:30,capacity:24,radius:1.15,reload:3.4,count:4,life:4},
+];
+export function aimHalfAngle(distance) {
+  return (20-15*clamp((distance-12)/48,0,1))*Math.PI/360;
+}
+export function withinView(yaw,dx,dz) {
+  return Math.hypot(dx,dz)<=VIEW_NEAR || Math.abs(wrapA(Math.atan2(dx,dz)-yaw))<=VIEW_HALF_ANGLE;
+}
+export function hitsPane(pane,x,z){
+  return pane.v&&Math.abs(x-pane.x)<pane.hw+1.45&&Math.abs(z-pane.z)<pane.hd+1.45;
+}
+export function blastsPane(pane,x,y,z,radius){
+  return Math.hypot(pane.x-x,pane.z-z)<radius+1.6&&y>pane.y-4.2;
+}
+const TAU=Math.PI*2;
+
+export function steerRocket(p,dt,lock,random=Math.random){
+  if(lock&&!lock.dead){ p.tx=lock.x; p.ty=(lock.y||0)+(lock.hy||0.2); p.tz=lock.z; }
+  if(p.loft){
+    const dx=p.loft.x-p.x,dz=p.loft.z-p.z;
+    if(Math.hypot(dx,dz)<3||dx*p.vx+dz*p.vz<0) p.loft=null;
+  }
+  p.sp=Math.min(p.loft?34:44,p.sp+70*dt);
+  const goal=p.loft||{x:p.tx,y:p.ty,z:p.tz};
+  let dx=goal.x-p.x,dy=goal.y-p.y,dz=goal.z-p.z;
+  if(!p.loft&&lock&&!lock.dead){
+    const lead=Math.hypot(dx,dz)/Math.max(12,p.sp);
+    dx+=(lock.vx||0)*lead*.9;
+    dz+=(lock.vz||0)*lead*.9;
+  }
+  if(p.ph==null) p.ph=random()*TAU;
+  p.age=(p.age||0)+dt;
+  const distance=Math.hypot(dx,dy,dz)||1;
+  const wave=Math.sin(p.age*7+p.ph)*Math.min(1.1,distance*.1)*Math.min(1,p.age*3)*(p.loft?.4:1);
+  const px=-dz/distance,pz=dx/distance;
+  dx+=px*wave*distance*.28;
+  dz+=pz*wave*distance*.28;
+  dy+=Math.cos(p.age*8+p.ph)*Math.min(.5,distance*.04)*distance*.18;
+  const desiredLength=Math.hypot(dx,dy,dz)||1,currentLength=Math.hypot(p.vx,p.vy,p.vz)||1;
+  let ux=p.vx/currentLength,uy=p.vy/currentLength,uz=p.vz/currentLength;
+  const turnRate=p.loft?2.2:p.lofted||p.life<3.6?7:1.5;
+  const turn=Math.min(1,dt*turnRate);
+  ux+=(dx/desiredLength-ux)*turn;
+  uy+=(dy/desiredLength-uy)*turn;
+  uz+=(dz/desiredLength-uz)*turn;
+  const length=Math.hypot(ux,uy,uz)||1;
+  p.vx=ux/length*p.sp; p.vy=uy/length*p.sp; p.vz=uz/length*p.sp;
+}
+
+export function rocketLoft(x0,y0,z0,tx,ty,tz,losClear,colTop){
+  if(losClear(x0,y0,z0,tx,ty+.4,tz)) return null;
+  const dx=tx-x0,dz=tz-z0,distance=Math.hypot(dx,dz);
+  if(distance<4) return null;
+  const hx=dx/distance,hz=dz/distance;
+  let height=0;
+  for(let s=1;s<distance-1;s+=.8) height=Math.max(height,colTop(x0+hx*s,z0+hz*s));
+  const ang=clamp(Math.atan2(height+2.5-y0,distance*.4),.38,Math.PI/4);
+  const apex=Math.max(height+3.5,y0+distance*.5*Math.tan(ang)*.75);
+  return {ang,hx,hz,wp:{x:x0+hx*distance*.5,y:apex,z:z0+hz*distance*.5}};
+}

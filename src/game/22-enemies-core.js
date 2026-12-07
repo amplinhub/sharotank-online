@@ -17,7 +17,6 @@ const GLM={}; function gmat(c){ return GLM[c]||(GLM[c]=new THREE.MeshBasicMateri
 function eglow(e,color){ const m=new THREE.MeshBasicMaterial({color}); e.glows.push(m); return m; }
 function ep(e,geo,mat,par,x,y,z,sx,sy,sz,ol){ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.scale.set(sx,sy==null?sx:sy,sz==null?sx:sz); par.add(m); if(ol){ const o=new THREE.Mesh(geo,outlineMat); o.scale.setScalar(1.07); m.add(o); } return m; }
 function placeSeg(m,a,b,w,d){ const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.hypot(dx,dy,dz)||1e-4; m.position.set((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2); _dirV.set(dx/L,dy/L,dz/L); m.quaternion.setFromUnitVectors(UPV,_dirV); m.scale.set(w,L,d); }
-function segSphere(ox,oy,oz,ux,uy,uz,len,cx,cy,cz,r){ const lx=cx-ox, ly=cy-oy, lz=cz-oz, tc=lx*ux+ly*uy+lz*uz; const q=lx*lx+ly*ly+lz*lz-tc*tc; if(q>r*r) return -1; const t=tc-Math.sqrt(r*r-q); return (t>=0&&t<=len)?t:(tc>=0&&tc<=len?tc:-1); }
 function losClear(ax,ay,az,bx,by,bz){ const dx=bx-ax,dy=by-ay,dz=bz-az, L=Math.hypot(dx,dy,dz); if(L<0.05) return true; return !(raycast(ax,ay,az,dx/L,dy/L,dz/L,L-0.6)&&RH.hit===1); }
 function losTank(x,y,z){ return losClear(x,y,z,TK.x,TK.y+1.4,TK.z); }
 function colTop(x,z){ const cx=Math.floor(x/VS), cz=Math.floor(z/VS); for(let y=NY-1;y>=0;y--) if(get(cx,y,cz)) return (y+1)*VS; return 0; }

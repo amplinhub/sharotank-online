@@ -27,3 +27,28 @@ export function carveRam(get,remove,hardness,step,cx,cy,cz,power) {
       }
   return {removed,hardSum};
 }
+
+const FD=[1,0,0,-1,0,0,0,1,0,0,-1,0,0,0,1,0,0,-1];
+export function findDetached(grid,NX,NY,NZ,rem,CAP,detach){
+  const sup=new Set(), seen=new Set();
+  const get=(x,y,z)=>x>=0&&y>=0&&z>=0&&x<NX&&y<NY&&z<NZ?grid[x+NX*(z+NZ*y)]:0;
+  for(let r=0;r<rem.length;r+=4){ const x=rem[r],y=rem[r+1],z=rem[r+2];
+    for(let f=0;f<6;f++){ const sx=x+FD[f*3], sy=y+FD[f*3+1], sz=z+FD[f*3+2]; if(!get(sx,sy,sz)) continue; const k0=sx+NX*(sz+NZ*sy); if(sup.has(k0)||seen.has(k0)) continue;
+      const comp=[k0], loc=new Set(comp); let grounded=false, qi=0;
+      while(qi<comp.length){ const ck=comp[qi++], cx=ck%NX, t=(ck-cx)/NX, cz=t%NZ, cy=(t-cz)/NZ; if(cy===0){grounded=true;break;}
+        for(let g=0;g<6;g++){ const ax=cx+FD[g*3], ay=cy+FD[g*3+1], az=cz+FD[g*3+2]; if(ax<0||ay<0||az<0||ax>=NX||ay>=NY||az>=NZ) continue;
+          const ak=ax+NX*(az+NZ*ay); if(!grid[ak]||loc.has(ak)) continue; if(sup.has(ak)){grounded=true;break;} loc.add(ak); comp.push(ak); }
+        if(grounded) break; if(comp.length>CAP){grounded=true;break;} }
+      if(grounded){ for(const kk of comp) sup.add(kk); } else { for(const kk of comp) seen.add(kk); detach(comp); } } } }
+
+export function castGrid(get,VS,NY,ox,oy,oz,dx,dy,dz,maxT,out){
+  let x=Math.floor(ox/VS), y=Math.floor(oy/VS), z=Math.floor(oz/VS); const sx=dx>0?1:-1, sy=dy>0?1:-1, sz=dz>0?1:-1;
+  const tdx=dx!==0?Math.abs(VS/dx):Infinity, tdy=dy!==0?Math.abs(VS/dy):Infinity, tdz=dz!==0?Math.abs(VS/dz):Infinity;
+  let tnx=dx!==0?((dx>0?(x+1)*VS-ox:ox-x*VS)/Math.abs(dx)):Infinity, tny=dy!==0?((dy>0?(y+1)*VS-oy:oy-y*VS)/Math.abs(dy)):Infinity, tnz=dz!==0?((dz>0?(z+1)*VS-oz:oz-z*VS)/Math.abs(dz)):Infinity;
+  if(get(x,y,z)){ out.hit=1;out.t=0;out.x=x;out.y=y;out.z=z;out.nx=-dx;out.ny=-dy;out.nz=-dz; return true; }
+  let t=0, face=-1, guard=0;
+  while(guard++<4000){ if(tnx<tny&&tnx<tnz){ x+=sx; t=tnx; tnx+=tdx; face=0; } else if(tny<tnz){ y+=sy; t=tny; tny+=tdy; face=1; } else { z+=sz; t=tnz; tnz+=tdz; face=2; }
+    if(t>maxT) break; if(y>=NY&&dy>=0) break;
+    if(y>=0&&get(x,y,z)){ out.hit=1;out.t=t;out.x=x;out.y=y;out.z=z; out.nx=face===0?-sx:0; out.ny=face===1?-sy:0; out.nz=face===2?-sz:0; return true; } }
+  return false;
+}

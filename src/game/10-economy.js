@@ -2,7 +2,7 @@
 const ENG_V=[BASE_ENGINE.speed,13.8,15.2,16.8], ENG_A=[BASE_ENGINE.accel,18,20.5,23], ARM_HP=[100,140,185,240], CAL_R=[1.7,2.0,2.35,2.7], CAL_P=[1,1.15,1.3,1.45], CAL_NAME=['KX-90','KX-100','KX-115','KX-125'],
   LOAD_T=[BASE_RELOAD,1.0,0.8,0.6], STAB_K=[0,0.5,0.8], RK_N=[0,4,6];
 const HEATM=new THREE.MeshBasicMaterial({color:0x2a2e33}); const _hc=new THREE.Color(), _hd=new THREE.Color(0x2a2e33), _hr=new THREE.Color(0xff2a10), _hy=new THREE.Color(0xffc060);
-const MGS={gau:{name:'Миниган',code:'GAU-6M',speed:95,g:0,spread:0.011,rate:16,radius:0.33,power:0.55,spin:true,heat:0.03,cost:0,info:'6 стволов, раскрутка, 16 выстр/с'},
+const MGS={gau:{...BASE_MINIGUN,cost:0,info:'6 стволов, раскрутка, 16 выстр/с'},
   twin:{name:'Спарка',code:'GAU-6M×2',speed:95,g:0,spread:0.014,rate:28,radius:0.33,power:0.55,spin:true,heat:0.019,cost:450,info:'2 блока стволов, 28 выстр/с'},
   dshk1:{name:'ДШК',code:'ДШК-12.7',speed:105,g:0,spread:0.016,rate:9,radius:0.4,power:0.65,spin:false,heat:0.05,cost:0,info:'1 ствол, 9 выстр/с'},
   dshk2:{name:'Спарка ДШК',code:'ДШК-12.7×2',speed:105,g:0,spread:0.018,rate:16,radius:0.4,power:0.65,spin:false,heat:0.032,cost:500,info:'2 ствола, 16 выстр/с'},

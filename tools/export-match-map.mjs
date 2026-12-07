@@ -1,37 +1,49 @@
-// Run after npm run build. The match server uses the exact voxel grid from the client generator.
-import { createServer } from 'node:http';
-import { once } from 'node:events';
-import { readFile, writeFile } from 'node:fs/promises';
-import { gzipSync, gunzipSync } from 'node:zlib';
-import { chromium } from 'playwright';
+// Run after npm run build. The match server uses the campaign's high-resolution map data.
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {gzipSync} from 'node:zlib';
+import {chromium} from 'playwright';
+import {BATTLE_MAPS} from '../src/lib/battle-rules.js';
 
 const html=await readFile(new URL('../dist-single/index.html',import.meta.url));
 const server=createServer((req,res)=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
-  res.end(req.url==='/'?'<iframe src="/game#match-west"></iframe>':html);
+  res.end(req.url==='/'?'<body></body>':html);
 });
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
+const root=new URL('../server/maps/',import.meta.url);
+await mkdir(root,{recursive:true});
 let browser;
 try {
-  browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
-  const page=await browser.newPage();
-  page.on('pageerror',e=>console.error(e.message));
-  await page.goto('http://127.0.0.1:'+server.address().port);
-  const frame=page.frames().find(f=>f.url().endsWith('#match-west'));
-  const encoded=await frame.evaluate(()=>{
-    const world=window.openMatchWorld();
-    const {cells,...metadata}=world.collisionGrid(); let bytes='';
-    for(let offset=0;offset<cells.length;offset+=8192) bytes+=String.fromCharCode(...cells.subarray(offset,offset+8192));
-    return {bytes:btoa(bytes),metadata};
-  });
-  const data=Buffer.from(encoded.bytes,'base64');
-  const file=new URL('../server/west.vox.gz',import.meta.url);
-  const metaFile=new URL('../server/west-map.json',import.meta.url);
-  const meta=JSON.stringify(encoded.metadata)+'\n';
-  if(process.argv.includes('--check')){
-    if(await readFile(metaFile,'utf8')!==meta) throw Error('Map metadata differs');
-    if(!gunzipSync(await readFile(file)).equals(data)) throw Error('Client and server maps differ');
-  } else { await writeFile(file,gzipSync(data)); await writeFile(metaFile,meta); }
-  console.log('west:',data.length,'voxels');
-} finally { await browser?.close(); server.close(); }
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+  for(const district of BATTLE_MAPS){
+    const page=await browser.newPage();
+    try{
+      await page.route('https://fonts.googleapis.com/**',route=>route.abort());
+      await page.goto('http://127.0.0.1:'+server.address().port);
+      await page.evaluate(id=>{const frame=document.createElement('iframe'); frame.src='/game#match-'+id; document.body.appendChild(frame);},district);
+      const frame=page.frameLocator('iframe');
+      await frame.locator('body').waitFor();
+      const {voxels,heights,metadata}=await frame.locator('body').evaluate(()=>{
+        const {cells,terrain,...metadata}=window.openMatchWorld('high').collisionGrid();
+        function encode(bytes){
+          const parts=[];
+          for(let i=0;i<bytes.length;i+=8192) parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
+          return btoa(parts.join(''));
+        }
+        return {voxels:encode(cells),heights:encode(new Uint8Array(terrain.buffer)),metadata};
+      },{timeout:120000});
+      const binary=gzipSync(Buffer.concat([Buffer.from(voxels,'base64'),Buffer.from(heights,'base64')]));
+      const files=[[district+'.json',Buffer.from(JSON.stringify(metadata)+'\n')],[district+'.gz',binary]];
+      for(const [name,data] of files){
+        const file=new URL(name,root);
+        if(process.argv.includes('--check')){
+          if(!(await readFile(file)).equals(data)) throw Error(name+' differs');
+        }else await writeFile(file,data);
+      }
+      console.log(district,binary.length,'compressed bytes');
+    }finally{await page.close();}
+  }
+}finally{await browser?.close();server.close();}
