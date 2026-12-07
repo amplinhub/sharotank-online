@@ -772,22 +772,36 @@ body.jam #obj{animation:jamF .3s steps(2) infinite}
 body.garage #radio{display:none}
 
 .offline #bMatches,.solo #bMatches {display:none}
-#netArena { position:fixed; inset:0; z-index:1000; background:#192d31; color:#e6f5e9; font:16px system-ui; }
-#netArena header { position:absolute; inset:0 0 auto; display:flex; align-items:center; justify-content:space-between; z-index:2; padding:8px 16px; background:#102022ed; }
-#netArena h2 { font-size:clamp(15px,2vw,23px); margin:0; }
-#netArena fieldset { position:absolute; z-index:3; top:50%; left:50%; transform:translate(-50%,-50%); display:grid; gap:12px; width:min(380px,90vw); background:#22383a; padding:20px; border:1px solid #658477; }
-#netArena fieldset input,#netArena fieldset select { width:100%; font:inherit; }
-#netArena fieldset p { font-size:14px; margin:0; }
-#netArena .arenaView { position:absolute; inset:48px 0 0; touch-action:none; }
-#netArena canvas { position:static; display:block; width:100%; height:100%; }
-#netArena output { position:absolute; left:10px; top:52px; white-space:pre-line; background:#112525ce; font:14px monospace; pointer-events:none; }
-.arenaShop { position:absolute; z-index:2; bottom:10px; display:flex; gap:4px; }
-.arenaPlay { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); }
-.arenaShop { right:8px; bottom:225px; }
-body.arena-driving .pad { z-index:1001; }
-body.arena-driving #bSwap,body.arena-driving #bShield { display:none!important; }
-body.arena-driving #bFire.safe { border-color:var(--acc); color:var(--acc); }
-body.arena-driving #bFire.on { color:#0a1322; }
-body.kbm .arenaShop { bottom:58px; }
-#netArena button { cursor:pointer; touch-action:none; }
-.arenaShop button { background:#213c3d; color:white; border:1px solid #81ac95; padding:10px; min-width:42px; }
+#netArena{position:fixed;inset:0;z-index:1000;background:rgba(6,12,26,.9);color:var(--ink)}
+#netArena header{position:absolute;inset:0 0 auto;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:4;padding:6px 14px;background:#0b1423;border-bottom:1px solid var(--line)}
+#netArena h2{font:700 clamp(12px,2vw,18px) var(--f-disp);margin:0}
+.arenaStatus{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.arenaPing{font:600 11px var(--f-mono);color:var(--dim);font-variant-numeric:tabular-nums}
+#netArena .arenaSelect{box-sizing:border-box;position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);min-inline-size:0;width:min(460px,94vw);max-height:calc(100dvh - 70px);gap:10px;padding:16px;overscroll-behavior:contain}
+.arenaSelect h1,.arenaSelect p{margin:0}
+.arenaSelect p,.arenaSelect label{font:600 12px var(--f-mono);color:var(--dim)}
+.arenaSelect label{display:grid;gap:5px}
+.arenaSelect input,.arenaSelect select{box-sizing:border-box;width:100%;min-width:0;background:#0a1325;border:1px solid var(--line);color:var(--ink);font:600 16px var(--f-mono);padding:8px 10px}
+.arenaSelect input:focus,.arenaSelect select:focus{border-color:var(--acc)}
+.arenaMode{display:flex;justify-content:space-between}
+.arenaMode small{color:var(--dim);font-family:var(--f-mono)}
+#netArena .arenaView{position:absolute;inset:52px 0 0;touch-action:none}
+#netArena .arenaView>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.arenaSight{z-index:1;pointer-events:none}
+.arenaPilotHud{position:absolute;inset:0;z-index:2;pointer-events:none}
+.arenaPilotHud>.tl{top:60px;z-index:2}
+#netArena .arenaPilotHud .hp,#netArena .arenaPilotHud #lock .lh{display:block!important}
+.arenaPilotHud #wdrum{pointer-events:auto}
+#netArena .arenaPilotHud #wdIn .am{display:inline}
+#netArena .arenaPilotHud .bc{display:flex}
+#netArena .arenaPilotHud #hz{display:block}
+.arenaPilotHud .bc>.gauge:last-child{display:none}
+#netArena output{position:absolute;top:60px;right:10px;max-width:48%;white-space:pre-line;text-align:right;background:var(--panel);padding:4px 6px;font:11px var(--f-mono);pointer-events:none;z-index:3}
+#netArena output:empty{display:none}
+.arenaPlay{position:absolute;z-index:3;bottom:24px;left:50%;transform:translateX(-50%)}
+body.arena-driving .pad{z-index:1001}
+body.arena-driving #bShield{display:none!important}
+body.arena-driving #bSwap.one{visibility:visible;pointer-events:auto}
+body.arena-driving #bFire.safe{border-color:var(--acc);color:var(--acc)}
+body.arena-driving #bFire.on{color:#0a1322}
+#netArena button{cursor:pointer;touch-action:none}

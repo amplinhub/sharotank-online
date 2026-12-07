@@ -362,8 +362,8 @@ function arenaPanes(x0,z0,x1,z1,y,step){ const mat=new THREE.MeshBasicMaterial({
     const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),em); m.add(e); m.renderOrder=5; addExtra(m); ARENA.panes.push({m,x:m.position.x,z:m.position.z,y}); } }
 function paneBreak(p){ p.m.visible=false; if(p.bb){ for(let k=0;k<10;k++) spark(p.x+(rnd()-0.5)*4,p.y,p.z+(rnd()-0.5)*4,(rnd()-0.5)*5,rnd()*3,(rnd()-0.5)*5,1,0.8,0.4,0.6); return; }
   for(let k=0;k<14;k++) spark(p.x+(rnd()-0.5)*(p.hw?p.hw*2:3),p.y+(rnd()-0.5)*(p.v?3:0),p.z+(rnd()-0.5)*(p.hd?p.hd*2:3),(rnd()-0.5)*4,-1-rnd()*3,(rnd()-0.5)*4,0.75,0.95,1,0.6); sNz(0.25,'highpass',3000,0.8,0.08); }
-function arenaBlast(px,py,pz,R){ if(!ARENA.panes.length) return; for(const p of ARENA.panes){ if(!p.m.visible) continue; if(Math.hypot(p.x-px,p.z-pz)<R+1.6&&py>p.y-4.2) paneBreak(p); } }
-function arenaGlassTick(){ const L=ARENA.panes; if(!L.length||TK.dead) return; for(let i=0;i<L.length;i++){ const p=L[i]; if(!p.v||!p.m.visible) continue; if(Math.abs(TK.x-p.x)<p.hw+1.45&&Math.abs(TK.z-p.z)<p.hd+1.45){ paneBreak(p); shake=Math.min(1,shake+0.08); } } }
+function arenaBlast(px,py,pz,R){ for(const p of ARENA.panes) if(p.m.visible&&blastsPane(p,px,py,pz,R)) paneBreak(p); }
+function arenaGlassTick(){ if(TK.dead) return; for(const p of ARENA.panes) if(p.m.visible&&hitsPane(p,TK.x,TK.z)){ paneBreak(p); shake=Math.min(1,shake+0.08); } }
 function paintAuto(s){ const asph=mix3(P.road,P.dark,0.15), line=P.line;
   gx.fillStyle=cssA(asph,1); R_(0,0,WX,WZ/2); gx.fillStyle=cssA(mix3(asph,P.side,0.35),1); R_(0,74,40,6);
   gx.fillStyle=cssA(line,0.75); for(const [z0,z1] of AUTO_ROWS) for(let x=23;x<=146.5;x+=2.6){ if(Math.abs(x+1.3-55)<3.4||Math.abs(x+1.3-105)<3.4) continue; R_(x,z0,0.12,z1-z0); }
@@ -488,7 +488,8 @@ const LOCS={
 
 /* capture-the-flag spawn points: open ground, clear of buildings, trees and overhead objects (2–3 per district) */
 const FLAG_PTS={"north":[[38,40],[40,16],[72,40]],"west":[[54,22],[40,38],[12,52]],"south":[[40,36],[12,66],[68,28]],"east":[[38,16],[40,38],[40,68]],"nw":[[8,58],[40,38],[26,66]],"ne":[[62,38],[40,16],[40,38]],"sw":[[40,66],[22,26],[28,52]],"se":[[42,38],[40,56],[40,12]]}; for(const k in FLAG_PTS) LOCS[k].flags=FLAG_PTS[k];
-const matchView=window.parent!==window && location.hash==='#match-west';
+const matchDistrict=location.hash.slice(7);
+const matchView=window.parent!==window && location.hash.startsWith('#match-') && BATTLE_MAPS.includes(matchDistrict);
 let LOC=LOCS.camp, LOC_ID='camp';
 function inWater(x,z){ const W=LOC.water; for(let i=0;i<W.length;i++){ const r=W[i]; if(x>r[0]&&x<r[2]&&z>r[1]&&z<r[3]) return true; } return false; }
 

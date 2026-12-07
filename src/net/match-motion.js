@@ -1,41 +1,76 @@
-import {clamp, lerp, wrapA} from '../lib/drive.js';
+import {clamp,lerp,wrapA} from '../lib/drive.js';
 
-// The server sends roughly one snapshot per 66 ms. Draw a short time behind
-// the stream so each animation frame can use samples on either side.
-const BUFFER_MS=100, MAX_GAP_MS=250, TELEPORT_DISTANCE=8;
-const collections=['players','enemies','shots'];
-const linearFields=['x','y','z','vx','vz','pitch','steer'];
-const angles=['h','yaw'];
+const MIN_DELAY=65,MAX_DELAY=155,MAX_GAP=260,MAX_COAST=42,TELEPORT=8;
+const fields=['x','y','z','vx','vy','vz','pitch','bodyPitch','roll','steer','spin'];
+const axes=['x','y','z'], velocities=['vx','vy','vz'],angles=['h','yaw'];
+const stepSeconds=ms=>ms*.001;
 
 export class MatchMotion {
   frames=[];
-
-  clear() { this.frames.length=0; }
-
-  push(state,at) {
-    const last=this.frames.at(-1);
-    if(last&&(state.match!==last.match||at-last.at>MAX_GAP_MS)) this.clear();
-    const frame={at,match:state.match};
-    for(const key of collections) frame[key]=new Map(state[key].filter(item=>!item.hidden).map(item=>[item.id,item]));
-    this.frames.push(frame);
-    if(this.frames.length>8) this.frames.shift();
+  offset=0;
+  jitter=0;
+  interval=33;
+  cursor=-Infinity;
+  clear(){
+    this.frames.length=0;this.cursor=-Infinity;this.interval=33;this.jitter=0;this.offset=0;
   }
-
-  sample(key,items,now) {
-    const frames=this.frames, target=now-BUFFER_MS;
-    if(frames.length<2||target>=frames.at(-1).at) return items;
-    let right=frames.findIndex(frame=>frame.at>target);
-    right=Math.max(1,right);
-    const a=frames[right-1], b=frames[right];
-    const t=clamp((target-a.at)/Math.max(1,b.at-a.at),0,1);
+  push(state,received){
+    const at=state.time,last=this.frames.at(-1);
+    if(last&&(state.match!==last.match||received-last.received>MAX_GAP))this.clear();
+    const prev=this.frames.at(-1);
+    if(prev&&at<=prev.at)return;
+    const arrivalOffset=received-at;
+    if(!prev)this.offset=arrivalOffset;
+    else{
+      const packet=at-prev.at;
+      this.interval=lerp(this.interval,packet,.1);
+      this.jitter=lerp(this.jitter,Math.abs(received-prev.received-packet),.12);
+      this.offset=Math.min(arrivalOffset,this.offset+.2);
+    }
+    this.frames.push({at,received,match:state.match,
+      players:new Map(state.players.filter(p=>!p.hidden).map(p=>[p.id,p])),
+      shots:new Map(state.shots.map(p=>[p.id,p]))});
+    if(this.frames.length>12)this.frames.shift();
+  }
+  time(now){
+    const newest=this.frames.at(-1);
+    if(!newest)return 0;
+    const delay=clamp(2*this.interval+3*this.jitter,MIN_DELAY,MAX_DELAY);
+    const target=Math.min(now-this.offset-delay,newest.at+MAX_COAST);
+    this.cursor=Math.max(this.cursor,target);
+    return this.cursor;
+  }
+  sample(key,items,target){
+    const frames=this.frames,last=frames.at(-1);
+    if(frames.length<2)return items;
+    const right=frames.findIndex(frame=>frame.at>target);
+    const a=frames[Math.max(0,right-1)],b=frames[Math.max(1,right)];
     return items.map(item=>{
-      const start=a[key].get(item.id), end=b[key].get(item.id);
+      if(right<0){
+        const dt=stepSeconds(clamp(target-last.at,0,MAX_COAST));
+        const pose={...item};
+        if(item.hp===0)return pose;
+        for(let i=0;i<axes.length;i++){
+          const axis=axes[i],velocity=velocities[i];
+          if(Number.isFinite(item[axis])&&Number.isFinite(item[velocity]))pose[axis]+=item[velocity]*dt;
+        }
+        return pose;
+      }
+      const start=a[key].get(item.id),end=b[key].get(item.id);
       if(!start||!end||Boolean(start.hp)!==Boolean(end.hp)||Boolean(end.hp)!==Boolean(item.hp)||
-         Math.hypot(start.x-end.x,start.z-end.z)>TELEPORT_DISTANCE||
-         Math.hypot(end.x-item.x,end.z-item.z)>TELEPORT_DISTANCE) return item;
+         Math.hypot(start.x-end.x,start.z-end.z)>TELEPORT||
+         Math.hypot(end.x-item.x,end.z-item.z)>TELEPORT)return item;
+      const t=clamp((target-a.at)/(b.at-a.at),0,1);
       const pose={...item};
-      for(const field of linearFields) if(Number.isFinite(start[field])&&Number.isFinite(end[field])) pose[field]=lerp(start[field],end[field],t);
-      for(const field of angles) if(Number.isFinite(start[field])&&Number.isFinite(end[field])) pose[field]=start[field]+t*wrapA(end[field]-start[field]);
+      for(const field of fields)if(Number.isFinite(start[field])&&Number.isFinite(end[field]))pose[field]=lerp(start[field],end[field],t);
+      for(let i=0;i<axes.length;i++){
+        const axis=axes[i],velocity=velocities[i],v0=start[velocity],v1=end[velocity];
+        if(!Number.isFinite(v0)||!Number.isFinite(v1)||!Number.isFinite(pose[axis]))continue;
+        const correction=t*(1-t)*stepSeconds(b.at-a.at)*((1-t)*v0-t*v1);
+        const s=t*t*(3-2*t);
+        pose[axis]=clamp(lerp(start[axis],end[axis],s)+correction,Math.min(start[axis],end[axis]),Math.max(start[axis],end[axis]));
+      }
+      for(const field of angles)if(Number.isFinite(start[field])&&Number.isFinite(end[field]))pose[field]=start[field]+t*wrapA(end[field]-start[field]);
       return pose;
     });
   }

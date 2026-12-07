@@ -211,17 +211,22 @@
 <div id="fade"></div>
 <div id="load"><div class="ld"><div class="lcn" id="loadCn">Sharotank Online</div><div class="big" style="font-size:16px" id="loadRu">ЗАГРУЗКА</div><div class="bar"><i></i></div><div class="lbl" id="loadq">воксели · фонари · такси</div></div></div>
 
-<section id="netArena" hidden aria-label="Постоянные комнаты">
-  <header><h2>Постоянные комнаты</h2><button class="ghost arenaExit">Выйти</button></header>
-  <fieldset><legend>Постоянные комнаты</legend><label>Имя пилота <input maxlength="20" placeholder="Пилот"></label>
-    <button class="go" data-mode="ffa">Каждый за себя</button><button class="go" data-mode="teams">Командный бой</button><button class="go" data-mode="siege">Осада</button>
+<section id="netArena" hidden aria-label="Сетевые бои">
+  <header><h2>Сетевые бои</h2><div class="arenaStatus"><span class="arenaPing" hidden>Пинг —</span><button class="ghost arenaExit">Выйти</button></div></header>
+  <fieldset class="card arenaSelect">
+    <div class="drvH"><h1>Сетевые бои</h1></div>
+    <label>Имя пилота <input maxlength="20" placeholder="Пилот"></label>
     <label>Графика <select class="arenaQuality">
       <option value="">Как в игре</option><option value="low">Низкая</option><option value="med">Средняя</option><option value="high">Высокая</option>
     </select></label>
-    <p>На телефоне используй стики и кнопку «Огонь». На ПК — WASD и мышь.</p></fieldset>
-  <div class="arenaView" hidden></div><output></output>
+    <button class="drvMe arenaMode" data-mode="ffa"><span>Каждый за себя</span><small>0/4</small></button>
+    <button class="drvMe arenaMode" data-mode="teams"><span>Командный бой</span><small>0/4</small></button>
+    <p>Кладбище → Свалка → Парковка</p>
+  </fieldset>
+  <div class="arenaView" hidden><canvas class="arenaSight" hidden aria-hidden="true"></canvas></div>
+  <div class="arenaPilotHud" hidden><div class="tl"></div></div>
+  <output></output>
   <button class="arenaPlay go" hidden>Занять свободное место</button>
-  <div class="arenaShop" hidden><button data-item="repair">Ремонт · 3 лома</button><button data-item="power">Усиление · 3 лома</button></div>
 </section>
 <script type="module" src="/src/main.js"></script>
 </body></html>

@@ -8,6 +8,13 @@ export const CANNON={speed:48,g:9,spread:0.002};
 export const CANNON_DAMAGE=45;
 export const BASE_RELOAD=1.25;
 export function applyGravity(p,gravity,dt){ p.vy-=gravity*dt; }
+export function segSphere(ox,oy,oz,ux,uy,uz,len,cx,cy,cz,r){
+  const lx=cx-ox,ly=cy-oy,lz=cz-oz,center=lx*ux+ly*uy+lz*uz;
+  const offset=lx*lx+ly*ly+lz*lz-center*center;
+  if(offset>r*r)return -1;
+  const entry=center-Math.sqrt(r*r-offset);
+  return entry>=0&&entry<=len?entry:center>=0&&center<=len?center:-1;
+}
 export function solvePitch(gx_,gy,gz,tx,ty,tz,w){ const d=Math.hypot(tx-gx_,tz-gz), h=ty-gy; if(!w.g) return Math.atan2(h,d); const v2=w.speed*w.speed, disc=v2*v2-w.g*(w.g*d*d+2*h*v2); if(disc<0) return 0.6; return Math.atan((v2-Math.sqrt(disc))/(w.g*d)); }
 export function driveTank(TK,inp,dt,CHc,engineSpeed,engineAccel,shield=false,speedFactor=1,contacts=null){
   if(shield){ const k=Math.exp(-dt*14); TK.vx*=k; TK.vz*=k; } /* v30.12: shield up = handbrake on, the cannon's recoil barely moves the Krepost */

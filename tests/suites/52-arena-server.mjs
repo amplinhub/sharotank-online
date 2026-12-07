@@ -4,7 +4,8 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {WestMap} from '../../server/west-map.mjs';
+import {BattleMap} from '../../server/battle-map.mjs';
+import {BATTLE_PROTOCOL} from '../../src/lib/battle-rules.js';
 import WebSocket from 'ws';
 import { chromium } from 'playwright';
 import { ROOT } from '../harness.mjs';
@@ -22,7 +23,7 @@ export const tests=[{name:'постоянные комнаты через мен
     const pagesOrigin='https://amplinhub.github.io';
     const rooms=await fetch(origin+'/api/rooms',{headers:{Origin:pagesOrigin}});
     assert.equal(rooms.headers.get('access-control-allow-origin'),pagesOrigin);
-    assert.equal((await rooms.json()).length,3);
+    assert.deepEqual(await rooms.json(),['ffa','teams'].map(mode=>({mode,players:0,protocol:BATTLE_PROTOCOL})));
     const foreign=await fetch(origin+'/api/rooms',{headers:{Origin:'https://example.org'}});
     assert.equal(foreign.headers.get('access-control-allow-origin'),null);
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
@@ -30,7 +31,7 @@ export const tests=[{name:'постоянные комнаты через мен
     const errors=[];
     let lastSnapshot,lastInput;
     await p.addInitScript(()=>{
-      if(location.hash!=='#match-west') return;
+      if(location.hash!=='#match-cem') return;
       let open;
       Object.defineProperty(window,'openMatchWorld',{get:()=>open,set(factory){
         open=(quality)=>{
@@ -60,8 +61,8 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.goto(origin); await p.tap('#bMatches');
     await p.locator('#netArena input').fill('Первый');
     await p.selectOption('.arenaQuality','high');
-    await p.tap('[data-mode="ffa"]'); await p.waitForSelector('.arenaView canvas');
-    const west=p.frames().find(f=>f.url().endsWith('#match-west'));
+    await p.tap('[data-mode="ffa"]'); await p.waitForSelector('.arenaView .arenaScene');
+    const west=p.frames().find(f=>f.url().endsWith('#match-cem'));
     await west.waitForFunction(()=>window.testTurretDrawn);
     const metrics=await west.evaluate(()=>{
       const {renderer,collisionGrid}=window.testMatchWorld;
@@ -70,16 +71,16 @@ export const tests=[{name:'постоянные комнаты через мен
       for(const cell of cells) checksum=(Math.imul(checksum,31)+cell)|0;
       return {quality:window.__dbg.Q,step,checksum,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled};
     });
-    const checksum=new WestMap().cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
-    assert.deepEqual(metrics,{quality:'high',step:.5,checksum,pixelRatio:2,shadows:true});
+    const checksum=new BattleMap('cem').cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
+    assert.deepEqual(metrics,{quality:'high',step:.25,checksum,pixelRatio:2,shadows:true});
     const debrisCount=await west.evaluate(()=>{
       const world=window.testMatchWorld, index=world.collisionGrid().cells.findIndex(material=>material>0);
       const pool=world.scene.children.find(object=>object.isInstancedMesh&&object.instanceMatrix.count===2200);
-      world.updateVoxels([index],false,true);
-      world.effects(1/60);
+      world.updateVoxels([index],true);
+      world.effects(1/60,[]);
       const count=pool.count;
-      world.updateVoxels([],true);
-      world.effects(1/60);
+      world.resetMap();
+      world.effects(1/60,[]);
       return count;
     });
     assert.ok(debrisCount>0);
@@ -87,13 +88,20 @@ export const tests=[{name:'постоянные комнаты через мен
     async function join(name) {
       const ws=new WebSocket(origin.replace('http:','ws:')+'/matches',{origin:pagesOrigin}); sockets.push(ws);
       await once(ws,'open');const ack=once(ws,'message');
-      ws.send(JSON.stringify({t:'join',version:1,mode:'ffa',name}));
+      ws.send(JSON.stringify({t:'join',version:BATTLE_PROTOCOL,mode:'ffa',name}));
       const [msg]=await ack;return {ws,id:JSON.parse(msg).id};
     }
+    await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Разминка'));
+    await p.waitForSelector('.arenaPilotHud #hpFill');
+    await p.waitForSelector('.arenaPilotHud #wam0');
+    await p.waitForSelector('.arenaSight:not([hidden])');
+    await p.waitForFunction(()=>/мс/.test(document.querySelector('.arenaPing').textContent));
+    await p.tap('#bSwap');
+    await p.waitForFunction(()=>document.querySelector('#wdIn .w.on')?.textContent.includes('Пушка'));
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
     const player=()=>lastSnapshot.players.find(v=>v.name==='Первый');
-    const startX=player().x;
+    const original=player();
     const touch=await p.context().newCDPSession(p);
     const moveStick=await p.locator('#moveStick').boundingBox();
     const point={x:moveStick.x+moveStick.width*7/8,y:moveStick.y+moveStick.height/2};
@@ -117,8 +125,8 @@ export const tests=[{name:'постоянные комнаты через мен
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await p.keyboard.down('KeyW');
     const limit=Date.now()+6000;
-    while(Math.abs(player().x-startX)<.3 && Date.now()<limit) await p.waitForTimeout(70);
-    await p.keyboard.up('KeyW');assert.ok(Math.abs(player().x-startX)>=.3);
+    while(Math.hypot(player().x-original.x,player().z-original.z)<.3 && Date.now()<limit) await p.waitForTimeout(70);
+    await p.keyboard.up('KeyW');assert.ok(Math.hypot(player().x-original.x,player().z-original.z)>=.3);
     await join('Третий');await join('Четвёртый');
     const viewer=await join('Зритель');
     const [state]=await once(viewer.ws,'message');
@@ -131,11 +139,12 @@ export const tests=[{name:'постоянные комнаты через мен
     viewer.ws.send(JSON.stringify({t:'play'}));
     do {current=JSON.parse((await once(viewer.ws,'message'))[0]);} while(!current.players.some(v=>v.id===viewer.id));
     assert.equal(current.players.length,4);
-    for(const mode of ['teams','siege']) {
-      await p.click('#bMatches');await p.click('[data-mode="'+mode+'"]');await p.waitForSelector('.arenaView canvas');
-      if(mode==='siege') await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Волна 1'));
-      await p.click('.arenaExit');
-    }
+    await p.click('#bMatches');
+    assert.equal(await p.locator('[data-mode="siege"]').count(),0);
+    await p.click('[data-mode="teams"]');
+    await p.waitForSelector('.arenaView .arenaScene');
+    await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Кладбище'));
+    await p.click('.arenaExit');
     assert.deepEqual(errors,[]);
   } finally {
     for (const ws of sockets) ws.terminate();

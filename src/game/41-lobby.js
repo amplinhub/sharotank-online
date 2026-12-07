@@ -13,9 +13,9 @@ const NET_TXT={
 const LB={ t:null, role:null, ready:{h:false,g:false}, inGame:false, busy:false, code:'', afterMsg:'' };
 window.__lb=LB;
 function makeArenaTank(color,quality){
-  return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:0,skin:{...TANK_SKIN,turret:color}});
+  return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:1,skin:{...TANK_SKIN,turret:color}});
 }
-if(!matchView) setupArena({makeModel:makeArenaTank,disposeModel:disposeTank,getQuality:()=>Q,touch:TCH,resetTouch:resetTouchInput});
+if(!matchView) setupArena({getQuality:()=>Q,touch:TCH,resetTouch:resetTouchInput,restoreWeaponUI:updateWeaponUI});
 
 function lbSec(id,msg){ for(const s of ['lbMenu','lbRoom','lbMsg']) $('#'+s).hidden=s!==id; if(msg!==undefined) $('#lbMsgTx').textContent=msg; }
 function lbRender(){

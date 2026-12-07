@@ -40,7 +40,7 @@ export function sNz(dur,type,freq,q,vol,att){ const ctx=SND.ctx; if(!ctx||SND.mu
   const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+(att||0.003)); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); s.connect(f); f.connect(g); g.connect(sndOut(ctx)); s.start(t,Math.random()*0.5); s.stop(t+dur+0.05); }
 export function sO(f0,f1,dur,vol,type){ const ctx=SND.ctx; if(!ctx||SND.muted) return; vol*=SND.sk; if(vol<0.003) return; const t=ctx.currentTime, o=ctx.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur);
   const g=ctx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(sndOut(ctx)); o.start(t); o.stop(t+dur+0.05); }
-export const sfxMg=()=>{ if(ENV.UP.mg==='dshk1'||ENV.UP.mg==='dshk2'){ sNz(0.1,'bandpass',1100,0.8,0.28); sO(160,70,0.08,0.18,'square'); } else if(ENV.UP.mg==='kpv'){ sNz(0.14,'bandpass',700,0.7,0.35); sO(140,50,0.12,0.25,'square'); } else { sNz(0.06,'bandpass',1600,0.8,0.22); sO(180,90,0.05,0.12,'square'); } };
+export const sfxMg=(kind=ENV.UP.mg)=>{ if(kind==='dshk1'||kind==='dshk2'){ sNz(0.1,'bandpass',1100,0.8,0.28); sO(160,70,0.08,0.18,'square'); } else if(kind==='kpv'){ sNz(0.14,'bandpass',700,0.7,0.35); sO(140,50,0.12,0.25,'square'); } else { sNz(0.06,'bandpass',1600,0.8,0.22); sO(180,90,0.05,0.12,'square'); } };
 export const sfxCannon=()=>{ sNz(0.5,'lowpass',900,0.7,0.6); sO(120,40,0.4,0.5); };
 export const sfxRocket=()=>{ sNz(0.45,'bandpass',1200,0.6,0.25,0.02); sO(300,900,0.3,0.06,'sawtooth'); };
 export const sfxBoom=k=>{ sNz(1.3,'lowpass',420,0.6,0.7*k,0.01); sO(70,28,0.9,0.55*k); };

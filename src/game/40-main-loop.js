@@ -48,34 +48,57 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
 loadPalette(0);
 if(matchView){
   window.openMatchWorld=(quality='low')=>{
-    LOC_ID='west'; LOC=LOCS[LOC_ID]; buildGameTank();
-    // Match snapshots index the server's fixed 0.5 m grid at every graphics setting.
-    rebuild(quality,QUALITY.low.vs); tank.root.visible=false;
-    const original=grid.slice();
+    LOC_ID=matchDistrict; LOC=LOCS[LOC_ID]; buildGameTank();
+    rebuild(quality,BATTLE_STEP); tank.root.visible=false;
+    const original=grid.slice(), changed=new Set(), shells=new Map();
+    const initialLamps=LAMPS.map(l=>l.alive);
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
     return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
       makeModel(color){
         const model=makeArenaTank(color,quality);
-        model.cn.visible=true; model.mg.visible=false;
+        mergeStatic(model.root);
         model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
         return model;
       },
-      collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,foot:SAMP,hardness:MD.map(m=>m?.hard||0),pivot:tank.gun.getWorldPosition(piv).toArray(),muzzle:tank.cnMuz.getWorldPosition(muz).toArray()}),
-      updateVoxels(indices,restore,showEffects=false,rammed=[]){
-        if(restore){ grid.set(original); for(let i=0;i<chunks.length;i++) dirty.add(i); DEB.n=0; SMOKE.n=FIRE.n=0; }
-        const fromRam=new Set(rammed), fragments=[], ramFragments=[];
+      collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,terrain:HM,water:LOC.water,bases:LOC.arena.bases,pads:LOC.arena.pads,foot:SAMP,hardness:MD.map(m=>m?.hard||0),
+        panes:ARENA.panes.map(({x,y,z,v,hw,hd})=>({x,y,z,v,hw,hd})),
+        pivot:tank.gun.getWorldPosition(piv).toArray(),
+        muzzles:[tank.mgMuz[0].getWorldPosition(muz).toArray(),tank.cnMuz.getWorldPosition(muz).toArray()]}),
+      resetMap(){
+        grid.set(original);
+        for(const ci of changed) buildChunk(ci);
+        changed.clear();
+        while(rigids.length) removeRigid(rigids.length-1);
+        for(const gib of GIBS) scene.remove(gib.m);
+        GIBS.length=0;
+        for(const v of VEHS){ for(const p of v.parts) p.dead=false; vehLod(v); }
+        LAMPS.forEach((lamp,i)=>{lamp.alive=initialLamps[i];}); lampMatrices(); lightsRefresh();
+        DEB.n=SMOKE.n=FIRE.n=0;
+        if(marks.length){ marks.length=0; drawGround(); }
+        for(const p of ARENA.panes) p.m.visible=true;
+      },
+      breakPanes(indices,animate){
+        for(const i of indices){
+          const p=ARENA.panes[i];
+          if(p?.m.visible){ if(animate) paneBreak(p); else p.m.visible=false; }
+        }
+      },
+      updateVoxels(indices,showEffects=false,rammed=[],falls=[],chips=[]){
+        for(const group of falls) detach(group);
+        const fromRam=new Set(rammed), fromBullet=new Set(chips),fragments=[],ramFragments=[],bulletFragments=[];
         for(const i of indices){
           const material=grid[i];
           if(!material) continue;
           const x=i%NX, y=Math.floor(i/(NX*NZ)), z=Math.floor(i/NX)%NZ;
-          if(showEffects) (fromRam.has(i)?ramFragments:fragments).push(x,y,z,material);
+          if(showEffects) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
           grid[i]=0; markDirty(x,y,z);
         }
-        for(const ci of dirty) buildChunk(ci);
+        for(const ci of dirty){buildChunk(ci);changed.add(ci);}
+        if(dirty.size){ vehsCheck(showEffects); checkLamps(); lightsRefresh(); }
         dirty.clear();
         const impacts=[];
-        for(const [rem,kind] of [[fragments,'shell'],[ramFragments,'ram']]){
+        for(const [rem,kind] of [[fragments,'shell'],[ramFragments,'ram'],[bulletFragments,'bullet']]){
           if(!rem.length) continue;
           let x=0,y=0,z=0;
           for(let i=0;i<rem.length;i+=4){ x+=rem[i]+.5; y+=rem[i+1]+.5; z+=rem[i+2]+.5; }
@@ -92,10 +115,28 @@ if(matchView){
         }
         return impacts;
       },
-      muzzle(x,z){ groundFlash(x,z,5,P.glow2,.18); },
-      effects(dt){
-        LINES.begin(); debUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt);
+      muzzle(shot){
+        if(shot.weapon!==0) groundFlash(shot.x,shot.z,5,P.glow2,.18);
+        FIRE.spawn(shot.x,shot.y,shot.z,0,0,0,shot.weapon===0?.65:2.4,3,.09,1,1,.85,.5);
+      },
+      effects(dt,shots){
+        LINES.begin();
+        const activeShells=new Set();
+        for(const shot of shots){
+          const kind=WIDS[shot.weapon];
+          let mesh=null;
+          if(shot.weapon){
+            activeShells.add(shot.id);
+            if(!shells.has(shot.id)){
+              mesh=getShell(); mesh.scale.setScalar(shot.weapon===2?.7:1); shells.set(shot.id,mesh);
+            }else mesh=shells.get(shot.id);
+          }
+          drawProjectile({...shot,mesh},kind,shot.vx*dt,shot.vy*dt,shot.vz*dt);
+        }
+        for(const [id,mesh] of shells) if(!activeShells.has(id)){ freeProj({mesh}); shells.delete(id); }
+        debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt);
         flashUpdate(dt); LINES.end();
+        if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; }
       },
       follow(player,opponents,dt,width,height){
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});

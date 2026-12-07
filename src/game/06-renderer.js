@@ -45,7 +45,6 @@ function addExtra(o){ scene.add(o); EXTRAS.push(o); return o; }
 /* ---------- mesher ---------- */
 const FACES=[[1,0,0,[1,0,0,1,1,0,1,1,1,1,0,1]],[-1,0,0,[0,0,1,0,1,1,0,1,0,0,0,0]],[0,1,0,[0,1,0,0,1,1,1,1,1,1,1,0]],
   [0,-1,0,[0,0,0,1,0,0,1,0,1,0,0,1]],[0,0,1,[1,0,1,1,1,1,0,1,1,0,0,1]],[0,0,-1,[0,0,0,0,1,0,1,1,0,1,0,0]]];
-const FD=[1,0,0,-1,0,0,0,1,0,0,-1,0,0,0,1,0,0,-1];
 const SH=[0.80,0.60,1.0,0.45,0.88,0.64], GSH=[0.93,0.86,1.0,0.8,1.0,0.88];
 let sP=new Float32Array(1<<18), sC=new Uint8Array(1<<18), sN=new Float32Array(1<<18), sI=new Uint32Array(1<<17);
 function ensure(nf){ if(nf*12>sP.length){ let n=sP.length; while(n<nf*12)n*=2; const a=new Float32Array(n);a.set(sP);sP=a; const b=new Uint8Array(n);b.set(sC);sC=b; const d=new Float32Array(n);d.set(sN);sN=d; }

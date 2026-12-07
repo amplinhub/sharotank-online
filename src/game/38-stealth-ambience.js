@@ -37,9 +37,7 @@ function ambLoc(){ const id=LOC_ID, ctx=SND.ctx; if(!ctx) return false; const pa
   if(rnd()<0.5){ ambNoise(4,'lowpass',260,500,0.5,0.06,[pan,-pan],1.8); return true; } return false; }
 
 /* ---- rockets: loft over obstacles, launcher pitches to the launch angle ---- */
-function rkLoft(x0,y0,z0,tx,ty,tz){ if(losClear(x0,y0,z0,tx,ty+0.4,tz)) return null; const dx=tx-x0, dz=tz-z0, d=Math.hypot(dx,dz); if(d<4) return null; const hx=dx/d, hz=dz/d; let mh=0;
-  for(let s=1;s<d-1;s+=0.8) mh=Math.max(mh,colTop(x0+hx*s,z0+hz*s)); const ang=clamp(Math.atan2(mh+2.5-y0,d*0.4),0.38,Math.PI/4), ap=Math.max(mh+3.5,y0+d*0.5*Math.tan(ang)*0.75);
-  return {ang,hx,hz,wp:{x:x0+hx*d*0.5,y:ap,z:z0+hz*d*0.5}}; }
+function rkLoft(x0,y0,z0,tx,ty,tz){return rocketLoft(x0,y0,z0,tx,ty,tz,losClear,colTop);}
 let podT=0, rkAng=0;
 let rkHold=0; const _rb=new THREE.Vector3(), _rd=new THREE.Vector3();
 function rkBlast(mz){ if(!tank.rk) return; tank.rk.getWorldDirection(_rd); mz.getWorldPosition(_rb); _rb.addScaledVector(_rd,-1.1);
