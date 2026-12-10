@@ -9,4 +9,4 @@ import { bindParticles, G, _q, _v, DEB, LINES, SMOKE, FIRE, setSmoke, Puffs, fla
 import { driveTank, BASE_ENGINE, BASE_DRIVE, BASE_RELOAD, CANNON, CANNON_DAMAGE, turretYaw, gunPitch, spreadDirection, solvePitch, applyGravity, segSphere } from '@lib/drive.js';
 import { carveHit, carveRam, castGrid, findDetached, voxelContacts } from '@lib/voxel-hit.js';
 
-import { BATTLE_MAPS, BATTLE_STEP, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';
+import { BATTLE_MAPS, BATTLE_STEP, BATTLE_WEAPONS, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';

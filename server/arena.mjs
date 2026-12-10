@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 
-import {BASE_DRIVE,BASE_ENGINE,applyGravity,clamp,driveTank,gunPitch,segSphere,solvePitch,spreadDirection,turretYaw,wrapA} from '../src/lib/drive.js';
-import {BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,LOCK_RANGE,aimHalfAngle,rocketLoft,steerRocket,withinView} from '../src/lib/battle-rules.js';
+import {BASE_DRIVE,BASE_ENGINE,applyGravity,clamp,driveTank,gunPitch,segSphere,solvePitch,turretYaw,wrapA} from '../src/lib/drive.js';
+import {BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,COLLISION_DAMAGE,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
 import {BattleMap} from './battle-map.mjs';
 
 export const modes=BATTLE_MODES;
@@ -20,44 +20,60 @@ export class Arena {
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
     this.map=new BattleMap(this.district);
-    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[];
+    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.now=0;
     this.scores=new Map(this.players);
-    for(const p of this.players.values()){p.kills=0; this.spawn(p);}
+    for(const p of this.players.values()){p.kills=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
+    for(const p of this.players.values()) this.spawn(p);
   }
   join(id,name,now){
     if(this.players.size>=4) return false;
     const used=new Set([...this.players.values()].map(p=>p.slot));
     const slot=[0,1,2,3].find(n=>!used.has(n));
     const p={id,name,kills:0,slot,team:slot%2};
-    this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
+    p.hp=0; p.requested=true; this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
     this.start(now);
     return true;
   }
   spawn(p){
     const center=this.map.size/2;
-    const {bases,pads}=this.map.meta;
-    const candidates=this.mode==='teams'?[bases[p.team],pads[p.team],...pads]:[pads[p.slot],...pads,...bases];
     let x,z,h;
-    for(const [sx,sz] of candidates){
-      for(const [dx,dz] of spawnOffsets){
-        const tx=sx+dx,tz=sz+dz;
-        const heading=Math.atan2(center-tx,center-tz);
-        if(!this.passable(tx,tz,heading)||!this.clearOfTanks(p,tx,tz)) continue;
-        x=tx; z=tz; h=heading; break;
+    if(this.mode==='ffa'){
+      const rivals=[...this.players.values()].filter(q=>q!==p&&q.hp>0);
+      const safe=(tx,tz,heading)=>rivals.every(q=>Math.hypot(q.x-tx,q.z-tz)>=SPAWN_SEPARATION&&!this.sees(q,tx,tz))
+        &&this.passable(tx,tz,heading)&&this.clearOfTanks(p,tx,tz);
+      const span=this.map.size-6;
+      for(let attempt=0;attempt<180;attempt++){
+        const tx=3+Math.random()*span,tz=3+Math.random()*span,heading=Math.random()*2*Math.PI-Math.PI;
+        // A new tank needs room to move in either direction.
+        if(!safe(tx,tz,heading)||!this.passable(tx+2*Math.sin(heading),tz+2*Math.cos(heading),heading)) continue;
+        x=tx;z=tz;h=heading;break;
       }
-      if(x!==undefined) break;
-    }
-    if(x===undefined){
-      for(let tz=5;tz<this.map.size-5&&x===undefined;tz+=5)
-        for(let tx=5;tx<this.map.size-5;tx+=5){
-          if(this.passable(tx,tz,0)&&this.clearOfTanks(p,tx,tz)){x=tx;z=tz;h=0;break;}
+      if(x===undefined){
+        const count=Math.floor(span/2),offset=Math.floor(Math.random()*count**2);
+        for(let i=0;i<count**2;i++){
+          const cell=(offset+i)%(count**2),tx=3+2*(cell%count),tz=3+2*Math.floor(cell/count);
+          const heading=Math.atan2(center-tx,center-tz);
+          if(safe(tx,tz,heading)){x=tx;z=tz;h=heading;break;}
         }
+      }
+    }else{
+      const {bases,pads}=this.map.meta;
+      for(const [sx,sz] of [bases[p.team],pads[p.team],...pads]){
+        for(const [dx,dz] of spawnOffsets){
+          const tx=sx+dx,tz=sz+dz,heading=Math.atan2(center-tx,center-tz);
+          if(!this.passable(tx,tz,heading)||!this.clearOfTanks(p,tx,tz)) continue;
+          x=tx;z=tz;h=heading;break;
+        }
+        if(x!==undefined)break;
+      }
     }
-    Object.assign(p,{x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
+    if(x===undefined){p.spawnRetry=this.now+1000;return false;}
+    Object.assign(p,{x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
-      move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,reviveAt:0,speed:0,
+      move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
       weapon:0,lastMain:0,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
-      salvo:0,salvoAt:0,lock:null});
+      salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0});
+    return true;
   }
   start(now){
     if(this.phase!=='waiting'||this.players.size<2) return;
@@ -71,11 +87,17 @@ export class Arena {
   }
   input(id,m,now){
     const p=this.players.get(id);
-    if(!p?.hp||this.phase==='result'||m.match!==this.match||m.t!=='input'||![m.move,m.turn,m.yaw].every(Number.isFinite)) return;
+    if(!p||this.phase==='result'||m.match!==this.match)return;
+    if(m.t==='respawn'){
+      if(!p.hp&&p.death!==null&&now>=p.death+RESPAWN_DELAY)p.requested=true;
+      return;
+    }
+    if(!p.hp||m.t!=='input'||![m.move,m.turn,m.yaw].every(Number.isFinite))return;
     const {x,y,magnitude}=m.joy||{},length=Math.hypot(x,y);
     p.joy=Number.isFinite(length)&&length>0&&Number.isFinite(magnitude)
       ?{x:x/Math.max(1,length),y:y/Math.max(1,length),m:clamp(magnitude,0,1)}:null;
     if(Number.isFinite(m.range)) p.range=clamp(m.range,3,120);
+    p.aimHeight=Number.isFinite(m.height)?clamp(m.height,-3,20):undefined;
     if(BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
       p.weapon=m.weapon; if(p.weapon<2)p.lastMain=p.weapon; p.swapUntil=now+350;
     }
@@ -83,7 +105,7 @@ export class Arena {
   }
   clearOfTanks(p,x,z){
     for(const q of this.players.values()) if(q!==p&&q.hp>0&&Math.hypot(q.x-x,q.z-z)<2.4) return false;
-    return true;
+    return !this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&Math.hypot(q.x-x,q.z-z)<2.4);
   }
   passable(x,z,h=0){return this.map.clear(x,z,h);}
   finish(now){
@@ -99,12 +121,30 @@ export class Arena {
     this.result={match:this.match,rows,leaders};
     if(this.mode==='ffa') this.onResult(this.result);
   }
-  damage(p,amount,now,attacker){
+  damage(p,amount,now,attacker,hit){
+    if(!p.hp)return;
+    if(hit){
+      const forward=Math.sin(p.h)*hit.x+Math.cos(p.h)*hit.z;
+      const side=Math.cos(p.h)*hit.x-Math.sin(p.h)*hit.z;
+      const force=clamp(amount/18,.3,2.3);
+      p.aimKick=clamp(p.aimKick+force*(Math.abs(side)<.15?.35*Math.sign(forward||1):side)*.12,-.38,.38);
+      p.pitchKick=clamp(p.pitchKick+force*(forward||.35)*.045,-.16,.16);
+      p.bodyPitchV+=forward*force*.8;
+      p.rollV+=side*force*1.2+Math.sign(forward||1)*force*.25;
+      p.stability=0;
+    }
     p.hp=Math.max(0,p.hp-amount);
     if(!p.hp){
-      p.reviveAt=now+3000; p.fire=false;
+      p.death=now;
+      p.fire=false;p.vx=p.vz=p.yV=p.speed=p.spin=0;
+      this.wrecks.push({id:randomUUID(),pilot:p.id,slot:p.slot,team:p.team,x:p.x,y:p.y,z:p.z,h:p.h,yaw:p.yaw,pitch:p.pitch,
+        bodyPitch:p.bodyPitch,roll:p.roll,weapon:p.weapon,lastMain:p.lastMain,death:now});
+      this.recordImpact({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck',wreck:this.wrecks.at(-1).id},now);
       if(attacker&&attacker!==p)attacker.kills++;
     }
+  }
+  recordImpact(impact,now){
+    this.impacts.push({...impact,id:++this.impactId,time:now});
   }
   moveTank(p,now,dt){
     const map=this.map;
@@ -116,7 +156,7 @@ export class Arena {
       const {count,hardSum}=map.ram(x,z,p.h,speed*.6);
       if(count){
         const slow=Math.pow(.5,dt*count*.8);
-        p.vx*=slow;p.vz*=slow;this.damage(p,hardSum*.005,now);
+        p.vx*=slow;p.vz*=slow;this.damage(p,hardSum*.005*COLLISION_DAMAGE,now);
       }
     }
     if(!p.hp) return;
@@ -131,11 +171,12 @@ export class Arena {
         if(impact>2.5){
           p.bodyPitchV-=impact*.09*(nx*nfx+nz*nfz);
           p.rollV-=impact*.07*(nx*nfz-nz*nfx);
-          if(impact>4) this.damage(p,(impact-4)*.8,now);
+          if(impact>4) this.damage(p,(impact-4)*.8*COLLISION_DAMAGE,now);
         }
       }
       x=clamp(p.x+p.vx*dt,1.6,map.size-1.6);z=clamp(p.z+p.vz*dt,1.6,map.size-1.6);
     }
+    if(!p.hp)return;
     if(this.passable(x,z,p.h)&&this.clearOfTanks(p,x,z)){p.x=x;p.z=z;}
     else if(this.passable(x,p.z,p.h)&&this.clearOfTanks(p,x,p.z)){p.x=x;p.vz*=-.12;}
     else if(this.passable(p.x,z,p.h)&&this.clearOfTanks(p,p.x,z)){p.z=z;p.vx*=-.12;}
@@ -160,33 +201,28 @@ export class Arena {
     p.air=p.y>y+.05;
     p.wet=y<-.28&&this.map.meta.water.some(([x0,z0,x1,z1])=>p.x>=x0&&p.x<=x1&&p.z>=z0&&p.z<=z1);
   }
-  friendly(p,q){return p.id===q.id||(this.mode==='teams'&&p.team===q.team);}
-  visible(p,q){
-    if(!p||!p.hp||this.friendly(p,q)) return true;
-    return withinView(p.yaw,q.x-p.x,q.z-p.z)&&this.map.sight(p.x,p.y+1.45,p.z,q.x,q.y+1.45,q.z);
+  sees(p,x,z,except,bodies=this.sightBodies()){
+    if(!p)return true;
+    return battleVisible(p,x,z,(viewer,angle,range)=>{
+      const y=viewer.y+this.map.meta.pivot[1];
+      const depth=this.map.ray(viewer.x,y,viewer.z,viewer.x+Math.sin(angle)*range,y,viewer.z+Math.cos(angle)*range)??range;
+      return viewBehindBodies(viewer,angle,depth,y,bodies,except);
+    });
   }
-  autoAim(p){
-    let lock=null,best=Infinity;
-    for(const q of this.players.values()){
-      if(!q.hp||this.friendly(p,q)||!this.visible(p,q)) continue;
-      const dx=q.x-p.x,dz=q.z-p.z,range=Math.hypot(dx,dz);
-      const angle=Math.abs(wrapA(Math.atan2(dx,dz)-p.aimYaw));
-      if(range>LOCK_RANGE||angle>aimHalfAngle(range)) continue;
-      const score=angle/aimHalfAngle(range)+range/LOCK_RANGE*.15;
-      if(score<best){best=score;lock=q;}
-    }
-    return lock;
+  sightBodies(){
+    return [...this.players.values()].filter(p=>p.hp).concat(this.wrecks.filter(w=>this.now<w.death+WRECK_SOLID));
   }
+  visible(p,q,bodies){return p===q||(!p||Number.isFinite(p.x))&&this.sees(p,q.x,q.z,q.id,bodies);}
   aimAndFire(p,now,dt){
-    const target=this.autoAim(p);
-    p.lock=target?.id??null;
-    const range=target?distance(p,target):p.range;
-    const yaw=target?Math.atan2(target.x-p.x,target.z-p.z):p.aimYaw;
-    const weapon=BATTLE_WEAPONS[p.weapon], pivot=p.y+this.map.meta.pivot[1];
+    const yaw=p.aimYaw,range=p.range;
+    const weapon=BATTLE_WEAPONS[p.weapon],pivot=p.y+(p.weapon===2?2.4:this.map.meta.pivot[1]);
     const x=p.x+Math.sin(yaw)*range,z=p.z+Math.cos(yaw)*range;
-    const y=target?target.y+1.25:this.map.height(x,z);
-    p.yaw=turretYaw(p.yaw,yaw,p.weapon===0?3.4:2.4,dt);
-    p.pitch=gunPitch(p.pitch,solvePitch(0,pivot,0,0,y,Math.max(.01,range),weapon),-.32,dt);
+    const y=p.aimHeight??this.map.height(x,z);
+    p.aimKick*=Math.exp(-dt*6);p.pitchKick*=Math.exp(-dt*6);
+    p.yaw=turretYaw(p.yaw,yaw+p.aimKick,p.weapon===0?3.4:2.4,dt);
+    p.pitch=gunPitch(p.pitch,solvePitch(0,pivot,0,0,y,Math.max(.01,range),weapon)+p.pitchKick,-.32,dt);
+    const stopped=Math.hypot(p.vx,p.vz)<.35&&!p.air&&!p.move&&!p.joy&&!p.turn;
+    p.stability=stopped?Math.min(1,p.stability+dt*(p.hb?5:2.8)):0;
 
     const firing=p.fire&&now>=p.swapUntil;
     p.spin=clamp(p.spin+(firing&&!p.hot&&p.weapon===0?2.4:-1.2)*dt,0,1);
@@ -205,12 +241,12 @@ export class Arena {
     }
     if(p.salvo&&p.ammo[2]&&now>=p.salvoAt){
       p.salvo--;p.ammo[2]--;p.salvoAt=now+110;
-      this.fire(p,BATTLE_WEAPONS[2],now,2,{x,y,z,lock:target?.id});
+      this.fire(p,BATTLE_WEAPONS[2],now,2);
     }
   }
-  fire(p,w,now,weapon,target){
-    const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),forward=Math.cos(p.pitch),up=Math.sin(p.pitch);
-    const dir={x:sin*forward,y:up,z:cos*forward};
+  fire(p,w,now,weapon){
+    const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),up=Math.sin(p.pitch);
+    const dir=spreadShot(p.yaw,p.pitch,shotSpread(p,weapon));
     const pivot=this.map.meta.pivot;
     const muzzle=this.map.meta.muzzles[weapon===0?0:1];
     const reach=weapon===2?1:muzzle[2];
@@ -219,60 +255,68 @@ export class Arena {
       const muzzleY=p.y+pivot[1], hit=this.map.ray(p.x,muzzleY,p.z,x,y,z);
       if(hit!==null){
         const t=hit/(Math.hypot(x-p.x,y-muzzleY,z-p.z)||1);
-        this.map.impact(p.x+(x-p.x)*t,muzzleY+(y-muzzleY)*t,p.z+(z-p.z)*t,w.radius);
+        const px=p.x+(x-p.x)*t,py=muzzleY+(y-muzzleY)*t,pz=p.z+(z-p.z)*t;
+        const {nx,ny,nz,x:cx,y:cy,z:cz}=this.map.trace;
+        this.recordImpact({x:px,y:py,z:pz,weapon,nx,ny,nz,kind:this.map.hardness(this.map.get(cx,cy,cz))>=2?'hard':'soft'},now);
+        this.map.impact(px,py,pz,w.radius);
         return;
       }
     }
-    if(w.spread)spreadDirection(dir,w.spread);
     if(weapon===1){
       p.vx-=dir.x*1.4;p.vz-=dir.z*1.4;p.bodyPitchV-=1.7*Math.cos(p.yaw-p.h);p.rollV-=1.7*Math.sin(p.yaw-p.h)*.8;
     }
-    const shot={id:randomUUID(),owner:p.id,team:p.team,weapon,x,y,z,vx:dir.x*w.speed,vy:dir.y*w.speed+(weapon===2?1.5:0),
-      vz:dir.z*w.speed,end:now+w.life*1000};
-    if(target){
-      const loft=rocketLoft(x,y,z,target.x,target.y,target.z,this.map.sight.bind(this.map),this.map.top.bind(this.map));
-      Object.assign(shot,{tx:target.x,ty:target.y,tz:target.z,sp:w.speed,lock:target.lock});
-      if(loft){
-        const speed=Math.cos(loft.ang)*w.speed;
-        Object.assign(shot,{loft:loft.wp,lofted:true,vx:loft.hx*speed,vy:Math.sin(loft.ang)*w.speed,vz:loft.hz*speed,end:now+6500});
-      }
-    }
+    const shot={id:randomUUID(),owner:p.id,team:p.team,weapon,x,y,z,vx:dir.x*w.speed,vy:dir.y*w.speed,
+      vz:dir.z*w.speed,speed:w.speed,end:now+w.life*1000};
     this.shots.push(shot);
   }
   projectile(s,now,dt){
     if(now>=s.end) return false;
     const w=BATTLE_WEAPONS[s.weapon];
     if(s.weapon===2){
-      const lock=this.players.get(s.lock);
-      s.life=(s.end-now)*.001;
-      steerRocket(s,dt,lock?.hp?lock:null);
+      const speed=Math.min(44,s.speed+70*dt), gain=speed/s.speed;
+      s.vx*=gain;s.vy*=gain;s.vz*=gain;s.speed=speed;
     }else applyGravity(s,w.g,dt);
     const map=this.map,dx=s.vx*dt,dy=s.vy*dt,dz=s.vz*dt,len=Math.hypot(dx,dy,dz);
     if(!len)return true;
     const ux=dx/len,uy=dy/len,uz=dz/len;
     const voxel=map.ray(s.x,s.y,s.z,s.x+dx,s.y+dy,s.z+dz);
-    let hit=voxel??Infinity,target=null;
+    let hit=voxel??Infinity,target=null,wreck=null;
+    let kind=voxel!==null&&map.hardness(map.get(map.trace.x,map.trace.y,map.trace.z))>=2?'hard':'soft';
+    let {nx,ny,nz}=map.trace;
     const stride=len/Math.ceil(len/(map.step*.65));
     for(let d=stride;d<=len+1e-7&&d<hit;d+=stride){
-      if(s.y+uy*d<=map.height(s.x+ux*d,s.z+uz*d)){ hit=d; break; }
+      if(s.y+uy*d<=map.height(s.x+ux*d,s.z+uz*d)){ hit=d; kind='ground'; nx=0;ny=1;nz=0;break; }
     }
     for(const q of this.players.values()){
       if(!q.hp||q.id===s.owner||(this.mode==='teams'&&q.team===s.team))continue;
       const distance=segSphere(s.x,s.y,s.z,ux,uy,uz,len,q.x,q.y+1.25,q.z,1.45);
       if(distance>=0&&distance<hit){hit=distance;target=q;}
     }
+    for(const q of this.wrecks){
+      if(now>=q.death+WRECK_SOLID)continue;
+      const distance=segSphere(s.x,s.y,s.z,ux,uy,uz,len,q.x,q.y+1.15,q.z,1.45);
+      if(distance>=0&&distance<hit){hit=distance;target=null;wreck=q;kind='hard';nx=-ux;ny=-uy;nz=-uz;}
+    }
     if(target){
-      this.damage(target,w.damage,now,this.scores.get(s.owner));
-      if(s.weapon===0)return false;
-      target.vx+=ux*1.4;target.vz+=uz*1.4;
+      this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz});
+      if(target.hp&&s.weapon!==0){target.vx+=ux*1.4;target.vz+=uz*1.4;}
+      kind='hard';nx=-ux;ny=-uy;nz=-uz;
     }
     const advance=hit===voxel?hit+1e-5:Math.min(hit,len);
     s.x+=ux*advance;s.y+=uy*advance;s.z+=uz*advance;
-    if(hit<=len){map.impact(s.x,Math.max(.05,s.y),s.z,w.radius);return false;}
+    if(hit<=len){
+      if(kind==='ground')s.y=map.height(s.x,s.z);
+      this.recordImpact({x:s.x,y:s.y,z:s.z,weapon:s.weapon,kind,nx,ny,nz,tank:target?.id,wreck:wreck?.id},now);
+      if(!target||s.weapon!==0)map.impact(s.x,s.y,s.z,w.radius);
+      return false;
+    }
     return s.x>=0&&s.x<map.size&&s.z>=0&&s.z<map.size;
   }
   tick(now,dt){
     if(!this.players.size) return;
+    this.now=now;
+    this.wrecks=this.wrecks.filter(w=>now<w.death+WRECK_SOLID+WRECK_SINK);
+    this.impacts=this.impacts.filter(e=>now-e.time<550);
     if(this.phase==='result'){
       if(now>=this.deadline){
         this.districtIndex=(this.districtIndex+1)%BATTLE_MAPS.length;
@@ -284,7 +328,7 @@ export class Arena {
     }
     if(this.deadline&&now>=this.deadline){this.finish(now);return;}
     for(const p of this.players.values()){
-      if(!p.hp){if(now>=p.reviveAt)this.spawn(p);continue;}
+      if(!p.hp){if(p.requested&&now>=(p.spawnRetry||0))this.spawn(p);continue;}
       if(now-p.inputAt>600){p.move=p.turn=0;p.joy=null;p.hb=p.fire=false;}
       this.moveTank(p,now,dt);
       if(p.hp)this.aimAndFire(p,now,dt);
@@ -292,17 +336,22 @@ export class Arena {
     this.shots=this.shots.filter(s=>this.projectile(s,now,dt));
   }
   snapshot(now,viewer){
-    const own=this.players.get(viewer);
+    const own=this.players.get(viewer),bodies=this.sightBodies();
     return {mode:this.mode,match:this.match,district:this.district,time:now,phase:this.phase,
       left:Math.max(0,this.deadline-now),result:this.result,panes:[...this.map.panes],
       players:[...this.players.values()].map(p=>{
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
-        return this.visible(own,p)?{id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}:{id,name,team,kills,hidden:true};
+        const stats={id,name,team,kills};
+        if(!Number.isFinite(x)||(!hp&&p!==own)||!this.visible(own,p,bodies))return {...stats,hidden:true};
+        return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
+          ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
-      pilot:own&&{weapon:own.weapon,ammo:own.ammo,lock:own.lock,heat:own.heat,hot:own.hot,spin:own.spin,
-        reload:Math.max(0,own.nextShot[own.weapon]-now),swap:Math.max(0,own.swapUntil-now),salvo:own.salvo},
-      shots:this.shots.filter(s=>!own||s.owner===viewer||
-        (withinView(own.yaw,s.x-own.x,s.z-own.z)&&this.map.sight(own.x,own.y+1.45,own.z,s.x,s.y,s.z)))
+      pilot:own&&{weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,
+        requested:own.requested,stability:own.stability,
+        reload:Math.max(0,own.nextShot?.[own.weapon]-now)||0,swap:Math.max(0,own.swapUntil-now)||0,salvo:own.salvo},
+      wrecks:this.wrecks.filter(w=>w.pilot===viewer||this.visible(own,w,bodies)),
+      impacts:this.impacts.filter(e=>(!own||Number.isFinite(own.x))&&this.sees(own,e.x,e.z,e.kind==='wreck'?e.wreck:undefined,bodies)),
+      shots:this.shots.filter(s=>!own||Number.isFinite(own.x)&&this.sees(own,s.x,s.z,undefined,bodies))
         .map(({id,owner,x,y,z,vx,vy,vz,weapon})=>({id,owner,x,y,z,vx,vy,vz,weapon}))};
   }
 }

@@ -781,18 +781,14 @@ body.garage #radio{display:none}
 .arenaSelect h1,.arenaSelect p{margin:0}
 .arenaSelect p,.arenaSelect label{font:600 12px var(--f-mono);color:var(--dim)}
 .arenaSelect label{display:grid;gap:5px}
-.arenaSelect input,.arenaSelect select{box-sizing:border-box;width:100%;min-width:0;background:#0a1325;border:1px solid var(--line);color:var(--ink);font:600 16px var(--f-mono);padding:8px 10px}
-.arenaSelect input:focus,.arenaSelect select:focus{border-color:var(--acc)}
+.arenaSelect input{box-sizing:border-box;width:100%;min-width:0;background:#0a1325;border:1px solid var(--line);color:var(--ink);font:600 16px var(--f-mono);padding:8px 10px}
+.arenaSelect input:focus{border-color:var(--acc)}
 .arenaMode{display:flex;justify-content:space-between}
 .arenaMode small{color:var(--dim);font-family:var(--f-mono)}
 #netArena .arenaView{position:absolute;inset:52px 0 0;touch-action:none}
 #netArena .arenaView>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .arenaSight{z-index:1;pointer-events:none}
 .arenaPilotHud{position:absolute;inset:0;z-index:2;pointer-events:none}
-.arenaPilotHud>.tl{top:60px;z-index:2}
-#netArena .arenaPilotHud .hp,#netArena .arenaPilotHud #lock .lh{display:block!important}
-.arenaPilotHud #wdrum{pointer-events:auto}
-#netArena .arenaPilotHud #wdIn .am{display:inline}
 #netArena .arenaPilotHud .bc{display:flex}
 #netArena .arenaPilotHud #hz{display:block}
 .arenaPilotHud .bc>.gauge:last-child{display:none}
@@ -805,3 +801,17 @@ body.arena-driving #bSwap.one{visibility:visible;pointer-events:auto}
 body.arena-driving #bFire.safe{border-color:var(--acc);color:var(--acc)}
 body.arena-driving #bFire.on{color:#0a1322}
 #netArena button{cursor:pointer;touch-action:none}
+.arenaTankLabels{position:absolute;inset:0;z-index:2;pointer-events:none}
+.arenaTankReadout{position:absolute;top:0;left:0;display:grid;gap:2px;font:700 12px var(--f-disp);white-space:nowrap;text-shadow:0 1px 6px #000;color:#ffc94a}
+.arenaTankReadout span{display:flex;align-items:center;gap:3px}
+.arenaTankReadout span:first-child{color:var(--armor-color)}
+.arenaTankReadout svg{width:12px;height:12px}
+.arenaTankReadout small{font-size:9px;opacity:.75}
+.arenaDefeat{position:absolute;inset:52px 0 0;z-index:3;display:grid;place-items:center;background:rgba(8,11,19,.44);text-align:center}
+.arenaDefeatBody{display:grid;justify-items:center;gap:12px;padding:20px;animation:arenaDefeatIn .25s ease-out both}
+.arenaDefeat .bcn{color:var(--warn)}
+.arenaRespawnWait progress{width:160px;max-width:65vw;height:6px;accent-color:var(--acc)}
+.arenaRespawn{animation:arenaRespawnPulse 2.2s ease-in-out infinite}
+@keyframes arenaDefeatIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes arenaRespawnPulse{50%{opacity:.48}}
+@media (prefers-reduced-motion:reduce){.arenaDefeatBody,.arenaRespawn{animation:none}}

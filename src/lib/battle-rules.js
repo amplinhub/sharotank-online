@@ -3,22 +3,53 @@ import {clamp,wrapA,CANNON,CANNON_DAMAGE,BASE_RELOAD} from './drive.js';
 export const BATTLE_MAPS = ['cem','junk','auto'];
 export const BATTLE_MAP_NAMES = {cem:'Кладбище',junk:'Свалка',auto:'Парковка'};
 export const BATTLE_MODES = ['ffa','teams'];
-export const BATTLE_PROTOCOL = 2;
+export const BATTLE_PROTOCOL = 3;
 export const BATTLE_STEP = .25;
-export const VIEW_HALF_ANGLE = Math.PI/4;
-export const VIEW_NEAR = 7;
-export const LOCK_RANGE = 70;
+export const VIEW_HALF_ANGLE = 50*Math.PI/180;
+export const VIEW_NEAR = 4;
+export const VIEW_RANGE = 88;
+export const RESPAWN_DELAY = 2000;
+export const WRECK_SOLID = 5000;
+export const WRECK_SINK = 900;
+export const SPAWN_SEPARATION = 20;
+export const COLLISION_DAMAGE = .4;
 export const BASE_MINIGUN = {name:'Миниган',code:'GAU-6M',speed:95,g:0,spread:.011,rate:16,radius:.33,power:.55,spin:true,heat:.03};
 export const BATTLE_WEAPONS = [
   {...BASE_MINIGUN,id:'mg',damage:4,capacity:600,life:1.2},
   {...CANNON,id:'cn',name:'Пушка',damage:CANNON_DAMAGE,capacity:30,radius:1.7,reload:BASE_RELOAD,life:3.5},
   {id:'rk',name:'Ракеты',speed:16,g:0,damage:30,capacity:24,radius:1.15,reload:3.4,count:4,life:4},
 ];
-export function aimHalfAngle(distance) {
-  return (20-15*clamp((distance-12)/48,0,1))*Math.PI/360;
-}
 export function withinView(yaw,dx,dz) {
-  return Math.hypot(dx,dz)<=VIEW_NEAR || Math.abs(wrapA(Math.atan2(dx,dz)-yaw))<=VIEW_HALF_ANGLE;
+  const range=Math.hypot(dx,dz);
+  return range<=VIEW_NEAR || (range<=VIEW_RANGE && Math.abs(wrapA(Math.atan2(dx,dz)-yaw))<=VIEW_HALF_ANGLE);
+}
+export function battleVisible(p,x,z,depth){
+  const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+  return d<.05 || withinView(p.yaw,dx,dz)&&depth(p,Math.atan2(dx,dz),d)>=d-.08;
+}
+export function viewBehindBodies(p,angle,depth,height,bodies,except){
+  const dx=Math.sin(angle),dz=Math.cos(angle);
+  for(const body of bodies){
+    if(body.id===p.id||body.id===except||!Number.isFinite(body.x))continue;
+    const ox=body.x-p.x,oz=body.z-p.z,oy=body.y+(Number.isFinite(body.death)?1.15:1.25)-height;
+    const center=ox*dx+oz*dz;
+    if(center<=0||ox*ox+oz*oz<.01)continue;
+    const offset=ox*ox+oz*oz+oy*oy-center*center;
+    if(offset>=1.45**2)continue;
+    depth=Math.min(depth,Math.max(0,center-Math.sqrt(1.45**2-offset)));
+  }
+  return depth;
+}
+export function shotSpread(p,weapon){
+  const base=[.014,.004,.018][weapon];
+  const tilt=Math.hypot(p.roll,p.bodyPitch*.45);
+  return base+Math.min(.24,tilt*.72)+(1-p.stability)*.055;
+}
+export function spreadShot(yaw,pitch,angle,random=Math.random){
+  const a=Math.acos(1-random()*(1-Math.cos(angle))), spin=random()*2*Math.PI;
+  const forward=Math.cos(a), side=Math.sin(a)*Math.cos(spin), up=Math.sin(a)*Math.sin(spin);
+  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
+  return {x:(forward*cp-up*sp)*sy+side*cy,y:forward*sp+up*cp,z:(forward*cp-up*sp)*cy-side*sy};
 }
 export function hitsPane(pane,x,z){
   return pane.v&&Math.abs(x-pane.x)<pane.hw+1.45&&Math.abs(z-pane.z)<pane.hd+1.45;
