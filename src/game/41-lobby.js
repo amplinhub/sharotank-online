@@ -15,7 +15,7 @@ window.__lb=LB;
 function makeArenaTank(color,quality){
   return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:1,skin:{...TANK_SKIN,turret:color}});
 }
-if(!matchView) setupArena({getQuality:()=>Q,touch:TCH,resetTouch:resetTouchInput,restoreWeaponUI:updateWeaponUI});
+if(!matchView) setupArena({getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput});
 
 function lbSec(id,msg){ for(const s of ['lbMenu','lbRoom','lbMsg']) $('#'+s).hidden=s!==id; if(msg!==undefined) $('#lbMsgTx').textContent=msg; }
 function lbRender(){

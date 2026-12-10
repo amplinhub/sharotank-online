@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {MatchMotion} from '../../src/net/match-motion.js';
 import {Arena,modes} from '../../server/arena.mjs';
 import {BattleMap} from '../../server/battle-map.mjs';
-import {BATTLE_MAPS,aimHalfAngle} from '../../src/lib/battle-rules.js';
+import {BATTLE_MAPS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,shotSpread,spreadShot} from '../../src/lib/battle-rules.js';
 
 const input=(arena,overrides={})=>({t:'input',match:arena.match,move:0,turn:0,yaw:0,range:24,...overrides});
 
@@ -62,6 +62,16 @@ export const tests=[
     assert.equal(map.cells[top],0);
     assert.equal(map.cells[fixed],32);
   }},
+  {name:'столкновение с твёрдой стеной останавливает танк с уменьшенным уроном',browser:false,run(){
+    const arena=new Arena('ffa');arena.join('a','А',0);
+    const p=arena.players.get('a'),map=arena.map;
+    map.cells.fill(0);
+    Object.assign(p,{x:20,z:20,y:0,h:Math.PI/2,vx:12,vz:0});
+    for(let y=0;y<12;y++)for(let z=74;z<87;z++)map.cells[map.index(87,y,z)]=32;
+    arena.moveTank(p,33,.033);
+    assert.ok(p.hp>97&&p.hp<98);
+    assert.ok(p.x<=20&&p.vx<0);
+  }},
   {name:'две комнаты, четыре места и совместное продолжение раунда',browser:false,run(){
     assert.deepEqual(modes,['ffa','teams']);
     const arena=new Arena('teams');
@@ -100,35 +110,105 @@ export const tests=[
       }
     }
   }},
-  {name:'автозахват сужается с дистанцией и учитывает укрытия и команды',browser:false,run(){
-    const arena=new Arena('teams');arena.join('a','А',0);arena.join('b','Б',0);arena.join('c','В',0);
+  {name:'обзор 100° и ближний радиус 4 м обрезаются препятствием на высоте пушки',browser:false,run(){
+    const arena=new Arena('teams');arena.join('a','А',0);arena.join('b','Б',0);
     arena.map.cells.fill(0);
-    const [p,q,ally]=arena.players.values(),near=9*Math.PI/180,far=3*Math.PI/180;
+    const [p,q]=arena.players.values(),angle=48*Math.PI/180;
     Object.assign(p,{x:40,y:0,z:40,h:0,yaw:0,aimYaw:0});
-    Object.assign(ally,{x:40,y:0,z:44});
-    Object.assign(q,{x:40+Math.sin(near)*10,y:0,z:40+Math.cos(near)*10});
-    assert.equal(arena.autoAim(p),q);assert.ok(aimHalfAngle(10)>aimHalfAngle(70));
-    for(let y=0;y<8;y++)for(let x=160;x<=168;x++)arena.map.cells[arena.map.index(x,y,180)]=32;
-    assert.equal(arena.autoAim(p),null);
-    assert.equal(arena.snapshot(33,'a').players[1].hidden,true);
-    arena.map.cells.fill(0);
-    Object.assign(q,{x:40+Math.sin(far)*65,z:40+Math.cos(far)*65});
-    assert.equal(arena.autoAim(p),null);
-    Object.assign(q,{x:40,z:34});
+    Object.assign(q,{x:40+Math.sin(angle)*10,y:0,z:40+Math.cos(angle)*10});
     assert.ok(arena.visible(p,q));
-    Object.assign(q,{x:40,z:30});
+    Object.assign(q,{x:40,y:0,z:43});
+    const {map}=arena;
+    for(let y=0;y<16;y++)for(let x=156;x<=164;x++)map.cells[map.index(x,y,166)]=32;
     assert.equal(arena.visible(p,q),false);
+    assert.equal(arena.snapshot(33,'a').players[1].hidden,true);
+    arena.recordImpact({x:q.x,y:0,z:q.z,kind:'ground',weapon:1},33);
+    assert.equal(arena.snapshot(33,'a').impacts.length,0);
+    map.cells.fill(0);
+    for(let x=156;x<=164;x++)map.cells[map.index(x,0,166)]=32;
+    assert.ok(arena.visible(p,q));
+    arena.join('c','В',100);
+    const hull=arena.players.get('c');
+    Object.assign(hull,{x:40,y:0,z:41.5});
+    assert.equal(arena.visible(p,q),false);
+    Object.assign(hull,{x:70,z:70});
+    map.cells.fill(0);
+    Object.assign(q,{x:40,z:36.5});
+    assert.ok(arena.visible(p,q));
+    Object.assign(q,{x:40,z:35});
+    assert.equal(arena.visible(p,q),false);
+  }},
+  {name:'разброс растёт при движении и крене, а снаряды укладываются в конус',browser:false,run(){
+    const base={roll:0,bodyPitch:0,stability:1};
+    const fixed=shotSpread(base,1), moving=shotSpread({...base,stability:0},1), tilted=shotSpread({...base,roll:.25},1);
+    assert.ok(fixed<moving&&moving<tilted);
+    let n=0;
+    const edge=spreadShot(0,0,tilted,()=>++n===1?1:.25);
+    assert.ok(Math.abs(Math.acos(edge.z)-tilted)<1e-10);
+    const arena=new Arena('ffa');arena.join('a','А',0);arena.map.cells.fill(0);
+    const p=arena.players.get('a');
+    Object.assign(p,{yaw:0,aimYaw:.2,bodyPitch:0,roll:0,aimKick:0,stability:0});
+    arena.aimAndFire(p,33,.033);
+    assert.ok(p.yaw>0&&p.yaw<.2);
+    arena.damage(p,18,40,null,{x:Math.cos(p.h),z:-Math.sin(p.h)});
+    assert.ok(Math.abs(p.rollV)>.5&&Math.abs(p.aimKick)>.05);
+    assert.equal(p.stability,0);
+  }},
+  {name:'попадания в грунт и в твёрдые поверхности дают видимые события',browser:false,run(){
+    const arena=new Arena('ffa');arena.join('a','А',0);
+    const {map}=arena;map.cells.fill(0);map.terrain=new Float32Array(map.terrain.length);
+    Object.assign(arena.players.get('a'),{x:16,y:0,z:16,yaw:0});
+    for(const weapon of [0,1,2]){
+      const shot={x:16,y:.2,z:18,vx:0,vy:-16,vz:0,weapon,speed:16,end:3000};
+      assert.equal(arena.projectile(shot,100,.033),false);
+      assert.deepEqual([arena.impacts.at(-1).kind,arena.impacts.at(-1).weapon,arena.impacts.at(-1).y],['ground',weapon,0]);
+    }
+    const hardness=map.meta.hardness.findIndex(n=>n>=3);
+    map.cells[map.index(64,4,80)]=hardness;
+    assert.equal(arena.projectile({x:16.1,y:1.1,z:19,vx:0,vy:0,vz:95,weapon:0,speed:95,end:1000},133,.033),false);
+    assert.equal(arena.impacts.at(-1).kind,'hard');
+    assert.equal(arena.snapshot(133,'a').impacts.length,4);
+  }},
+  {name:'свободное случайное появление в FFA вне обзора и вдали от танка',browser:false,run(){
+    const arena=new Arena('ffa');
+    arena.join('a','А',0);arena.join('b','Б',0);
+    const [a,b]=arena.players.values();
+    const points=new Set();
+    for(let i=0;i<6;i++){
+      assert.ok(arena.spawn(b));
+      assert.ok(arena.passable(b.x,b.z,b.h));
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=SPAWN_SEPARATION);
+      assert.equal(arena.sees(a,b.x,b.z),false);
+      points.add([b.x,b.z].join('/'));
+    }
+    assert.ok(points.size>1);
   }},
   {name:'снаряд попадает в противника, урон и возрождение на сервере',browser:false,run(){
     const arena=new Arena('ffa');arena.join('a','А',0);arena.join('b','Б',0);arena.map.cells.fill(0);arena.map.terrain=new Float32Array(arena.map.terrain.length);
     const [p,q]=arena.players.values();
     Object.assign(p,{x:40,z:32,y:0,h:0,yaw:0});
     Object.assign(q,{x:40,z:44,y:0,h:Math.PI});
-    for(let now=33;now<3500;now+=33){
-      arena.input('a',input(arena,{weapon:1,range:12,fire:true}),now);
+    for(let now=33;now<5400&&q.hp;now+=33){
+      arena.input('a',input(arena,{weapon:1,range:12,height:1.25,fire:true}),now);
       arena.tick(now,.033);
     }
     assert.equal(p.kills,1);assert.equal(q.hp,0);
-    arena.tick(6500,.033);assert.equal(q.hp,100);
+    const wreck=arena.wrecks[0], death=q.death;
+    assert.ok(wreck&&arena.impacts.some(e=>e.kind==='wreck'));
+    assert.equal(arena.clearOfTanks(p,wreck.x,wreck.z),false);
+    arena.input(q.id,{t:'respawn',match:arena.match},death+RESPAWN_DELAY-1);
+    arena.tick(death+RESPAWN_DELAY,.033);assert.equal(q.hp,0);
+    arena.input(q.id,{t:'respawn',match:arena.match},death+RESPAWN_DELAY);
+    arena.tick(death+RESPAWN_DELAY+1,.033);assert.equal(q.hp,100);
+    assert.equal(arena.wrecks[0].id,wreck.id);
+    assert.equal(arena.clearOfTanks(p,wreck.x,wreck.z),false);
+    assert.equal(arena.projectile({owner:p.id,x:wreck.x-2,y:wreck.y+1.15,z:wreck.z,vx:95,vy:0,vz:0,weapon:0,speed:95,end:death+4500},
+      death+4000,.033),false);
+    assert.equal(arena.impacts.at(-1).wreck,wreck.id);
+    arena.tick(death+WRECK_SOLID,.033);
+    assert.equal(arena.clearOfTanks(p,wreck.x,wreck.z),true);
+    assert.equal(arena.wrecks.length,1);
+    arena.tick(death+WRECK_SOLID+WRECK_SINK,.033);assert.equal(arena.wrecks.length,0);
+
   }}
 ];

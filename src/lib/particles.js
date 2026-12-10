@@ -52,10 +52,10 @@ export let LINES=null; // создаётся в bindParticles (нужна сце
 const SPK={n:0,max:0}; const SK=['px','py','pz','vx','vy','vz','life','ml','r','g','b'];
 export function spkInit(max){ SPK.n=0; SPK.max=max; for(const k of SK) SPK[k]=new Float32Array(max); }
 export function spark(x,y,z,vx,vy,vz,r,g,b,life){ const s=SPK; if(s.n>=s.max) return; const i=s.n++; s.px[i]=x;s.py[i]=y;s.pz[i]=z;s.vx[i]=vx;s.vy[i]=vy;s.vz[i]=vz;s.r[i]=r;s.g[i]=g;s.b[i]=b;s.life[i]=s.ml[i]=life; }
-export function spkUpdate(dt){ const s=SPK; let i=0; while(i<s.n){ s.life[i]-=dt; if(s.life[i]<=0){ const l=--s.n; if(i!==l) for(const k of SK) s[k][i]=s[k][l]; continue; }
+export function spkUpdate(dt,visible){ const s=SPK; let i=0; while(i<s.n){ s.life[i]-=dt; if(s.life[i]<=0){ const l=--s.n; if(i!==l) for(const k of SK) s[k][i]=s[k][l]; continue; }
     s.vy[i]-=16*dt; const dr=Math.pow(0.35,dt); s.vx[i]*=dr; s.vy[i]*=dr; s.vz[i]*=dr; s.px[i]+=s.vx[i]*dt; s.py[i]+=s.vy[i]*dt; s.pz[i]+=s.vz[i]*dt;
     if(s.py[i]<0.02){ s.py[i]=0.02; s.vy[i]*=-0.4; s.vx[i]*=0.6; s.vz[i]*=0.6; }
-    const f=s.life[i]/s.ml[i], k=0.028; LINES.push(s.px[i],s.py[i],s.pz[i],s.px[i]-s.vx[i]*k,s.py[i]-s.vy[i]*k,s.pz[i]-s.vz[i]*k,s.r[i]*f,s.g[i]*f,s.b[i]*f,0.15); i++; } }
+    const f=s.life[i]/s.ml[i], k=0.028; if(!visible||visible(s.px[i],s.pz[i])) LINES.push(s.px[i],s.py[i],s.pz[i],s.px[i]-s.vx[i]*k,s.py[i]-s.vy[i]*k,s.pz[i]-s.vz[i]*k,s.r[i]*f,s.g[i]*f,s.b[i]*f,0.15); i++; } }
 export class Puffs{ constructor(max,additive){ this.max=max; this.n=0; for(const k of ['px','py','pz','vx','vy','vz','sz','gr','life','ml','a0','r','g','b']) this[k]=new Float32Array(max);
     this.pos=new Float32Array(max*3); this.size=new Float32Array(max); this.alpha=new Float32Array(max); this.colr=new Float32Array(max*3);
     const g=new THREE.BufferGeometry(); this.aP=new THREE.BufferAttribute(this.pos,3).setUsage(THREE.DynamicDrawUsage); this.aS=new THREE.BufferAttribute(this.size,1).setUsage(THREE.DynamicDrawUsage);
@@ -67,18 +67,18 @@ export class Puffs{ constructor(max,additive){ this.max=max; this.n=0; for(const
     this.mesh=new THREE.Points(g,this.mat); this.mesh.frustumCulled=false; E.scene.add(this.mesh); }
   spawn(x,y,z,vx,vy,vz,sz,gr,life,a0,r,g,b){ let i; if(this.n<this.max) i=this.n++; else i=(Math.random()*this.max)|0;
     this.px[i]=x;this.py[i]=y;this.pz[i]=z;this.vx[i]=vx;this.vy[i]=vy;this.vz[i]=vz;this.sz[i]=sz;this.gr[i]=gr;this.life[i]=this.ml[i]=life;this.a0[i]=a0;this.r[i]=r;this.g[i]=g;this.b[i]=b; }
-  update(dt){ let i=0; const K=['px','py','pz','vx','vy','vz','sz','gr','life','ml','a0','r','g','b'];
+  update(dt,visible){ let i=0; const K=['px','py','pz','vx','vy','vz','sz','gr','life','ml','a0','r','g','b'];
     while(i<this.n){ this.life[i]-=dt; if(this.life[i]<=0){ const l=--this.n; if(i!==l) for(const k of K) this[k][i]=this[k][l]; continue; }
       const dr=Math.pow(0.25,dt); this.vx[i]*=dr; this.vy[i]*=dr; this.vz[i]*=dr; this.px[i]+=this.vx[i]*dt; this.py[i]+=this.vy[i]*dt; this.pz[i]+=this.vz[i]*dt; this.sz[i]+=this.gr[i]*dt;
-      const f=this.life[i]/this.ml[i]; this.pos[i*3]=this.px[i]; this.pos[i*3+1]=this.py[i]; this.pos[i*3+2]=this.pz[i]; this.size[i]=this.sz[i]; this.alpha[i]=this.a0[i]*f*f;
+      const f=this.life[i]/this.ml[i]; this.pos[i*3]=this.px[i]; this.pos[i*3+1]=this.py[i]; this.pos[i*3+2]=this.pz[i]; this.size[i]=this.sz[i]; this.alpha[i]=!visible||visible(this.px[i],this.pz[i])?this.a0[i]*f*f:0;
       this.colr[i*3]=this.r[i]; this.colr[i*3+1]=this.g[i]; this.colr[i*3+2]=this.b[i]; i++; }
     this.geo.setDrawRange(0,this.n); this.aP.needsUpdate=this.aS.needsUpdate=this.aA.needsUpdate=this.aC.needsUpdate=true; } }
 export let SMOKE=null, FIRE=null;
 export function setSmoke(smoke, fire){ SMOKE=smoke; FIRE=fire; } // вызывает загрузка локации (21)
 export const flashPools=[];
 function flashInit(){ for(let i=0;i<5;i++){ const m=new THREE.Mesh(E.poolGeo,new THREE.MeshBasicMaterial({map:E.TEX_SOFT,color:0xffaa33,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:0})); m.visible=false; E.scene.add(m); flashPools.push({m,t:0,ml:0.01,s:1}); } }
-let fpi=0; export function groundFlash(x,z,r,colArr,life){ const f=flashPools[fpi=(fpi+1)%flashPools.length]; f.m.position.set(x,0.06,z); f.m.material.color.setRGB(colArr[0],colArr[1],colArr[2]); f.t=f.ml=life; f.s=r; f.m.visible=true; }
-export function flashUpdate(dt){ for(const f of flashPools){ if(f.t<=0) continue; f.t-=dt; const k=Math.max(0,f.t/f.ml); f.m.material.opacity=0.9*k; f.m.scale.setScalar(f.s*(1.4-0.4*k)); if(f.t<=0) f.m.visible=false; } }
+let fpi=0; export function groundFlash(x,z,r,colArr,life,y=.06){ const f=flashPools[fpi=(fpi+1)%flashPools.length]; f.m.position.set(x,y,z); f.m.material.color.setRGB(colArr[0],colArr[1],colArr[2]); f.t=f.ml=life; f.s=r; f.m.visible=true; }
+export function flashUpdate(dt,visible){ for(const f of flashPools){ if(f.t<=0) continue; f.t-=dt; const k=Math.max(0,f.t/f.ml); f.m.material.opacity=0.9*k; f.m.scale.setScalar(f.s*(1.4-0.4*k)); f.m.visible=f.t>0&&(!visible||visible(f.m.position.x,f.m.position.z)); } }
 export function splashSmall(x,z){ const w=E.mix3(E.pal().glass,[1,1,1],0.3); for(let k=0;k<3;k++) spark(x,0,z,(rnd()-0.5)*3,2+rnd()*3,(rnd()-0.5)*3,w[0],w[1],w[2],0.4); }
 export function splashBig(x,z,k){ const w=E.mix3(E.pal().glass,[1,1,1],0.3); for(let n=0;n<40*k;n++){ const a=rnd()*TAU, s=2+rnd()*7*k; spark(x,0,z,Math.cos(a)*s,5+rnd()*9*k,Math.sin(a)*s,w[0],w[1],w[2],0.6+rnd()*0.6); }
   for(let n=0;n<10*k;n++) SMOKE.spawn(x+(rnd()-0.5)*2*k,0.3,z+(rnd()-0.5)*2*k,(rnd()-0.5)*2,2+rnd()*3,(rnd()-0.5)*2,1.2*k,2,0.9,0.55,w[0]*0.85,w[1]*0.9,w[2]); }

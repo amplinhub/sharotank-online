@@ -94,10 +94,10 @@ function vehInstAll(){ for(const im of VINST) scene.remove(im); VINST.length=0; 
   for(const v of VEHS) vehLod(v); }
 function vehLod(v){ for(const p of v.parts){ if(!p.inst) continue; p.inst.setMatrixAt(p.idx,(!p.dead&&p.tier<=CAR_LOD)?p.mtx:_zero); p.inst.instanceMatrix.needsUpdate=true; } }
 function vehGib(p,vx,vy,vz,w){ const m=new THREE.Mesh(p.geo,p.mat); p.mtx.decompose(m.position,m.quaternion,m.scale); scene.add(m); EXTRAS.push(m); GIBS.push(gibOf(m,vx,vy,vz,w)); }
-function vehsCheck(throwParts=true){ for(const v of VEHS){ if(!v.built) continue; let ch=false;
-    if(v.car&&v.car.dead&&!v.thrown){ v.thrown=true; for(const p of v.parts){ if(p.dead) continue; p.dead=true; if(throwParts&&p.tier<=CAR_LOD&&rnd()<0.65) vehGib(p,(p.px-v.x)*4+(rnd()-0.5)*6,5+rnd()*6,(p.pz-v.z)*4+(rnd()-0.5)*6,14); } vehLod(v); continue; }
+function vehsCheck(throwParts=true){ const canThrow=p=>typeof throwParts==='function'?throwParts(p.px,p.pz):throwParts; for(const v of VEHS){ if(!v.built) continue; let ch=false;
+    if(v.car&&v.car.dead&&!v.thrown){ v.thrown=true; for(const p of v.parts){ if(p.dead) continue; p.dead=true; if(p.tier<=CAR_LOD&&canThrow(p)&&rnd()<0.65) vehGib(p,(p.px-v.x)*4+(rnd()-0.5)*6,5+rnd()*6,(p.pz-v.z)*4+(rnd()-0.5)*6,14); } vehLod(v); continue; }
     for(const p of v.parts){ if(p.dead) continue; let ok=false; for(let dy=-1;dy<=1&&!ok;dy++) for(let dz=-1;dz<=1&&!ok;dz++) for(let dx=-1;dx<=1;dx++) if(get(p.ax+dx,p.ay+dy,p.az+dz)){ ok=true; break; }
-      if(!ok){ p.dead=true; ch=true; if(throwParts&&p.tier<=CAR_LOD&&rnd()<0.7) vehGib(p,(rnd()-0.5)*5,3+rnd()*4,(rnd()-0.5)*5,10); } }
+      if(!ok){ p.dead=true; ch=true; if(p.tier<=CAR_LOD&&canThrow(p)&&rnd()<0.7) vehGib(p,(rnd()-0.5)*5,3+rnd()*4,(rnd()-0.5)*5,10); } }
     if(ch) vehLod(v); } }
 
 /* blob shadows: one instanced draw for everything */

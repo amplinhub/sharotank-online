@@ -47,11 +47,42 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
 
 loadPalette(0);
 if(matchView){
-  window.openMatchWorld=(quality='low')=>{
+  window.openMatchWorld=(quality='high')=>{
     LOC_ID=matchDistrict; LOC=LOCS[LOC_ID]; buildGameTank();
     rebuild(quality,BATTLE_STEP); tank.root.visible=false;
     const original=grid.slice(), changed=new Set(), shells=new Map();
     const initialLamps=LAMPS.map(l=>l.alive);
+    const viewTrace={}, muzzleHeight=tank.gun.getWorldPosition(piv).y, decals=[];
+    const decalGeometry=new THREE.PlaneGeometry(.24,.24);
+    const decalMaterial=new THREE.MeshBasicMaterial({color:0x111014,transparent:true,opacity:.64,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    const decalZ=new THREE.Vector3(0,0,1), decalNormal=new THREE.Vector3(), decalPose=new THREE.Vector3();
+    const clearDecal=mark=>scene.remove(mark.mesh);
+    function addBulletDecal(event,anchor){
+      const {x,y,z,nx,ny,nz}=event;
+      if(!Number.isFinite(nx)||!Number.isFinite(ny)||!Number.isFinite(nz)) return;
+      const mesh=new THREE.Mesh(decalGeometry,decalMaterial);
+      if(decals.length>=160)clearDecal(decals.shift());
+      const normal=new THREE.Vector3(nx,ny,nz).normalize();
+      mesh.position.set(x,y,z).addScaledVector(normal,.018);
+      mesh.quaternion.setFromUnitVectors(decalZ,normal);
+      if(anchor){
+        anchor.updateWorldMatrix(true,false);
+        anchor.worldToLocal(mesh.position);
+        anchor.getWorldQuaternion(_q).invert();
+        normal.applyQuaternion(_q);
+      }
+      decals.push({mesh,anchor,normal,point:mesh.position.clone()});
+      scene.add(mesh);
+    }
+    function voxelPlace(i){
+      return [(i%NX+.5)*VS,(Math.floor(i/(NX*NZ))+.5)*VS,(Math.floor(i/NX)%NZ+.5)*VS];
+    }
+    function layer(){
+      const R=ringTex(512), mesh=ringMesh(R.t);
+      mesh.name='match-ring';
+      return {R,mesh};
+    }
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
     return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
@@ -60,6 +91,52 @@ if(matchView){
         mergeStatic(model.root);
         model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
         return model;
+      },
+      aimPoint(origin,dir){
+        if(!raycast(origin.x,origin.y,origin.z,dir.x,dir.y,dir.z,240))return null;
+        return {x:origin.x+dir.x*RH.t,y:origin.y+dir.y*RH.t,z:origin.z+dir.z*RH.t};
+      },
+      sightHeight:p=>p.y+muzzleHeight,
+      viewDepth(p,angle,range){
+        const dx=Math.sin(angle),dz=Math.cos(angle);
+        return castGrid(get,VS,NY,p.x,p.y+muzzleHeight,p.z,dx,0,dz,range,viewTrace)?viewTrace.t:range;
+      },
+      makeRings(root){
+        const armor=layer(),ammo=layer(),label=root.ownerDocument.createElement('div');
+        label.className='arenaTankReadout';
+        root.append(label);
+        return {armor,ammo,label,key:'',ghost:null};
+      },
+      disposeRings(rings){
+        for(const {mesh,R} of [rings.armor,rings.ammo]){
+          scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();R.t.dispose();
+        }
+        rings.label.remove();
+      },
+      drawRings(rings,p,own,enemy,dt,project){
+        const {armor,ammo,label}=rings;
+        const weapon=BATTLE_WEAPONS[p.weapon], have=p.ammunition??0, frac=p.hp*.01;
+        const rr=own?3.35:2.75, size=rr/RING_K, y=ringY(p.x,p.z,rr*.8)+.1;
+        const col=enemy?'#ff3b30':armCol(frac);
+        rings.ghost=rings.ghost===null?frac:Math.max(frac,rings.ghost-dt*.5);
+        const key=[Math.round(frac*300),Math.round(rings.ghost*300),p.weapon,have,col].join('|');
+        if(rings.key!==key){
+          rings.key=key;
+          drawSegs(armor.R,frac,rings.ghost,col,rings.ghost-frac,null,own);
+          drawAmmo(ammo.R,have/weapon.capacity,Math.PI/2-.12,p.weapon?weapon.capacity:1,'#ffc94a');
+          label.style.setProperty('--armor-color',col);
+          label.innerHTML=`<span>${ARM_ICO}${Math.ceil(p.hp)}<small>/100</small></span><span>${AM_ICO[weapon.id]}${have}<small>/${weapon.capacity}</small></span>`;
+          label.setAttribute('aria-label',`Броня ${Math.ceil(p.hp)} из 100. ${weapon.name}, ${have} из ${weapon.capacity}`);
+        }
+        armor.mesh.scale.set(size,1,size);armor.mesh.position.set(p.x,y,p.z);armor.mesh.material.opacity=.72;
+        ammo.mesh.scale.set(size,1,size);ammo.mesh.position.set(p.x,y+.015,p.z);ammo.mesh.material.opacity=.85;
+        const screen=project(p.x+rr*Math.cos(.5),y,p.z+rr*Math.sin(.5));
+        label.hidden=!screen;
+        if(screen)label.style.transform=`translate(${screen[0]}px,${screen[1]}px) translate(-50%,0)`;
+      },
+      disposeEffects(){
+        for(const mark of decals)clearDecal(mark);
+        decalGeometry.dispose();decalMaterial.dispose();
       },
       collisionGrid:()=>({size:[NX,NY,NZ],step:VS,cells:grid,terrain:HM,water:LOC.water,bases:LOC.arena.bases,pads:LOC.arena.pads,foot:SAMP,hardness:MD.map(m=>m?.hard||0),
         panes:ARENA.panes.map(({x,y,z,v,hw,hd})=>({x,y,z,v,hw,hd})),
@@ -75,27 +152,43 @@ if(matchView){
         for(const v of VEHS){ for(const p of v.parts) p.dead=false; vehLod(v); }
         LAMPS.forEach((lamp,i)=>{lamp.alive=initialLamps[i];}); lampMatrices(); lightsRefresh();
         DEB.n=SMOKE.n=FIRE.n=0;
+        spkInit(QUALITY[Q].sparks);
+        for(const f of flashPools){f.t=0;f.m.visible=false;}
+        for(const mark of decals.splice(0))clearDecal(mark);
         if(marks.length){ marks.length=0; drawGround(); }
         for(const p of ARENA.panes) p.m.visible=true;
       },
       breakPanes(indices,animate){
         for(const i of indices){
           const p=ARENA.panes[i];
-          if(p?.m.visible){ if(animate) paneBreak(p); else p.m.visible=false; }
+          if(p?.m.visible){ if(animate&&(typeof animate!=='function'||animate(p.x,p.z))) paneBreak(p); else p.m.visible=false; }
         }
       },
       updateVoxels(indices,showEffects=false,rammed=[],falls=[],chips=[]){
-        for(const group of falls) detach(group);
+        const observable=(x,z)=>showEffects&&(typeof showEffects!=='function'||showEffects(x,z));
+        for(const group of falls){
+          const [x,,z]=voxelPlace(group[0]);
+          if(observable(x,z))detach(group);
+          else for(const index of group)indices.push(index);
+        }
         const fromRam=new Set(rammed), fromBullet=new Set(chips),fragments=[],ramFragments=[],bulletFragments=[];
         for(const i of indices){
           const material=grid[i];
           if(!material) continue;
           const x=i%NX, y=Math.floor(i/(NX*NZ)), z=Math.floor(i/NX)%NZ;
-          if(showEffects) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
+          if(observable((x+.5)*VS,(z+.5)*VS)) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
           grid[i]=0; markDirty(x,y,z);
         }
         for(const ci of dirty){buildChunk(ci);changed.add(ci);}
-        if(dirty.size){ vehsCheck(showEffects); checkLamps(); lightsRefresh(); }
+        if(dirty.size){
+          vehsCheck(showEffects);checkLamps();lightsRefresh();
+          for(let i=decals.length-1;i>=0;i--){
+            const mark=decals[i];
+            if(mark.anchor)continue;
+            const {x,y,z}=decalPose.copy(mark.point).addScaledVector(mark.normal,-.075);
+            if(!get(Math.floor(x/VS),Math.floor(y/VS),Math.floor(z/VS))){clearDecal(mark);decals.splice(i,1);}
+          }
+        }
         dirty.clear();
         const impacts=[];
         for(const [rem,kind] of [[fragments,'shell'],[ramFragments,'ram'],[bulletFragments,'bullet']]){
@@ -105,21 +198,32 @@ if(matchView){
           const scale=VS*4/rem.length;
           x*=scale; y*=scale; z*=scale;
           throwImpactDebris(rem,x,y,z,kind,1,0,0);
-          if(kind==='shell'){
-            groundFlash(x,z,6,P.glow2,.35);
-            const color=P.glow2;
-            FIRE.spawn(x,y+.4,z,0,0,0,4,5,.18,.9,color[0],color[1],color[2]);
-            for(let i=0;i<7;i++) SMOKE.spawn(x,y,z,(rnd()-.5)*4,1+rnd()*2,(rnd()-.5)*4,1.6,1.5,1.6,.5,...P.dark);
-          }
           impacts.push({x,z,kind});
         }
         return impacts;
+      },
+      impactFx(event,anchor){
+        const {x,y,z,kind,weapon}=event;
+        if(!weapon){
+          if(kind==='ground')addMark({t:0,x,z,r:.24});
+          else addBulletDecal(event,anchor);
+          FIRE.spawn(x,y+.025,z,0,.18,0,.21,1,.10,.85,1,.75,.36);
+          SMOKE.spawn(x,y+.03,z,0,.6,0,.28,.8,.34,.34,...P.dark);
+          if(kind==='hard')hitSpark(x,y,z,-event.nx,-event.nz,8);
+          return;
+        }
+        if(kind==='ground'||kind==='wreck')addMark({t:0,x,z,r:kind==='wreck'?1.7:weapon===1?.82:.65});
+        const scale=kind==='wreck'?1.6:1;
+        groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
+        sparkBurst(x,y,z,Math.round(18*scale));
+        FIRE.spawn(x,y+.15,z,0,0,0,3.4*scale,6,.24,.96,...P.glow2);
+        for(let i=0;i<12;i++)SMOKE.spawn(x,y+.15,z,(rnd()-.5)*5,1+rnd()*3,(rnd()-.5)*5,1.3*scale,1.5,1.9,.53,...P.dark);
       },
       muzzle(shot){
         if(shot.weapon!==0) groundFlash(shot.x,shot.z,5,P.glow2,.18);
         FIRE.spawn(shot.x,shot.y,shot.z,0,0,0,shot.weapon===0?.65:2.4,3,.09,1,1,.85,.5);
       },
-      effects(dt,shots){
+      effects(dt,shots,visible){
         LINES.begin();
         const activeShells=new Set();
         for(const shot of shots){
@@ -134,8 +238,16 @@ if(matchView){
           drawProjectile({...shot,mesh},kind,shot.vx*dt,shot.vy*dt,shot.vz*dt);
         }
         for(const [id,mesh] of shells) if(!activeShells.has(id)){ freeProj({mesh}); shells.delete(id); }
-        debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt);
-        flashUpdate(dt); LINES.end();
+        for(let i=decals.length-1;i>=0;i--){
+          const mark=decals[i];
+          if(!mark.anchor)continue;
+          if(!mark.anchor.parent){clearDecal(mark);decals.splice(i,1);continue;}
+          mark.anchor.localToWorld(mark.mesh.position.copy(mark.point));
+          mark.anchor.getWorldQuaternion(_q);
+          mark.mesh.quaternion.setFromUnitVectors(decalZ,decalPose.copy(mark.normal).applyQuaternion(_q));
+        }
+        debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);
+        flashUpdate(dt,visible); LINES.end();
         if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; }
       },
       follow(player,opponents,dt,width,height){

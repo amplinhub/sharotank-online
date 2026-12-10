@@ -216,15 +216,25 @@
   <fieldset class="card arenaSelect">
     <div class="drvH"><h1>Сетевые бои</h1></div>
     <label>Имя пилота <input maxlength="20" placeholder="Пилот"></label>
-    <label>Графика <select class="arenaQuality">
-      <option value="">Как в игре</option><option value="low">Низкая</option><option value="med">Средняя</option><option value="high">Высокая</option>
-    </select></label>
     <button class="drvMe arenaMode" data-mode="ffa"><span>Каждый за себя</span><small>0/4</small></button>
     <button class="drvMe arenaMode" data-mode="teams"><span>Командный бой</span><small>0/4</small></button>
     <p>Кладбище → Свалка → Парковка</p>
   </fieldset>
   <div class="arenaView" hidden><canvas class="arenaSight" hidden aria-hidden="true"></canvas></div>
-  <div class="arenaPilotHud" hidden><div class="tl"></div></div>
+  <div class="arenaTankLabels"></div>
+  <div class="arenaPilotHud" hidden></div>
+  <div class="arenaDefeat" hidden>
+    <div class="arenaDefeatBody">
+      <div class="bcn" aria-hidden="true">击毁</div>
+      <div class="bru" role="status">Танк подбит</div>
+      <div class="arenaRespawnWait">
+        <div class="bsub">Возрождение</div>
+        <progress max="2000" value="0" aria-label="До возрождения"></progress>
+      </div>
+      <button type="button" class="go arenaRespawn" hidden>Возродиться</button>
+      <div class="bsub arenaSpawnWait" hidden>Поиск безопасной позиции…</div>
+    </div>
+  </div>
   <output></output>
   <button class="arenaPlay go" hidden>Занять свободное место</button>
 </section>
