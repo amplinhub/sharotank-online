@@ -25,7 +25,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
   const shotSounds=[()=>sfxMg('gau'),sfxCannon,sfxRocket];
   let worldFrame,world,frame,socket,state,id,openedFromMenu;
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
-  let aim=0,range=24,aimHeight,firePointer=null,aimPointer=null,weapon=0,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
+  let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=0,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
 
   function remove(obj){
     world.scene.remove(obj.mesh);
@@ -43,7 +43,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     worldFrame?.remove();worldFrame=world=null;
     sight.hidden=true;width=height=0;lastRender=0;
   }
-  function resetInput(){keys.clear();firePointer=aimPointer=null;engine.load=0;resetTouch();}
+  function resetInput(){keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
   function clear(){
     if(socket){socket.onopen=socket.onclose=socket.onmessage=null;socket.close();socket=null;}
     clearWorld();motion.clear();resetInput();hud.hide();
@@ -218,7 +218,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     const joy=touch.mActive&&!horizontal&&!turn
       ?{x:touch.mx,y:touch.my,magnitude:Math.min(1,(Math.hypot(touch.mx,touch.my)-.2)/.6)}:null;
     engine.load=joy?.magnitude||Math.abs(horizontal);
-    if(touch.active&&aimPointer===null){aim=Math.atan2(touch.sx,touch.sy);range=5+touch.amag*24;aimHeight=undefined;}
+    if(touch.active&&!aimDrag){aim=Math.atan2(touch.sx,touch.sy);range=5+touch.amag*24;aimHeight=undefined;}
     socket.send(JSON.stringify({t:'input',match:state.match,move:horizontal,turn,joy,hb:keys.has('Space'),yaw:aim,range,height:aimHeight,weapon,
       fire:keys.has('KeyF')||firePointer!==null||Boolean(touch.fire)}));
   }
@@ -337,11 +337,20 @@ export function setupArena({getPilotName,touch,resetTouch}){
     }
   },true);
   view.addEventListener('wheel',e=>{e.preventDefault();if(Math.abs(e.deltaY)>4)selectWeapon(weapon+Math.sign(e.deltaY));},{passive:false});
-  function pointerAim(e){
+  function pointerAim(e,deltaX=0,deltaY=0){
     const me=state?.players.find(p=>p.id===id);
     if(!me?.hp||!world)return;
     const b=view.getBoundingClientRect();
-    ray.setFromCamera({x:2*(e.clientX-b.left)/b.width-1,y:1-2*(e.clientY-b.top)/b.height},world.camera);
+    let x=2*(e.clientX-b.left)/b.width-1,y=1-2*(e.clientY-b.top)/b.height;
+    if(e.pointerType==='touch'){
+      // Apply the swipe to the current target in screen space, wherever the touch started.
+      const tx=me.x+Math.sin(aim)*range,tz=me.z+Math.cos(aim)*range;
+      vector.set(tx,aimHeight??world.groundH(tx,tz),tz).project(world.camera);
+      x=vector.x+2*deltaX/b.width;
+      y=vector.y-2*deltaY/b.height;
+      if(vector.z>1||!Number.isFinite(x)||!Number.isFinite(y))return;
+    }
+    ray.setFromCamera({x,y},world.camera);
     plane.constant=-me.y;
     const point=world.aimPoint(ray.ray.origin,ray.ray.direction)||ray.ray.intersectPlane(plane,vector);
     if(point){
@@ -351,18 +360,25 @@ export function setupArena({getPilotName,touch,resetTouch}){
     }
   }
   view.onpointermove=e=>{
-    if(e.pointerType!=='touch'||e.pointerId===aimPointer)pointerAim(e);
+    if(e.pointerType!=='touch'){pointerAim(e);return;}
+    if(e.pointerId!==aimDrag?.id)return;
+    const deltaX=e.clientX-aimDrag.x,deltaY=e.clientY-aimDrag.y;
+    aimDrag.x=e.clientX;aimDrag.y=e.clientY;
+    if(deltaX||deltaY)pointerAim(e,deltaX,deltaY);
   };
   view.onpointerdown=e=>{
     if(e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
-      if(aimPointer!==null)return;
-      aimPointer=e.pointerId;
-    }else firePointer=e.pointerId;
-    pointerAim(e);view.setPointerCapture(e.pointerId);
+      if(aimDrag)return;
+      aimDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+    }else{
+      firePointer=e.pointerId;
+      pointerAim(e);
+    }
+    view.setPointerCapture(e.pointerId);
   };
   view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
     if(e.pointerId===firePointer)firePointer=null;
-    if(e.pointerId===aimPointer)aimPointer=null;
+    if(e.pointerId===aimDrag?.id)aimDrag=null;
   };
 }

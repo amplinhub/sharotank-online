@@ -130,20 +130,31 @@ export const tests=[{name:'постоянные комнаты через мен
     assert.equal(lastInput.move,0);
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     const bounds=await p.locator('.arenaView').boundingBox();
-    const y=bounds.y+bounds.height*.42;
-    const awaitYaw=async previous=>{
+    const awaitInput=async predicate=>{
       const deadline=Date.now()+4000;
-      while(Math.abs((lastInput?.yaw??previous)-previous)<=.2&&Date.now()<deadline) await p.waitForTimeout(50);
-      assert.ok(Math.abs(lastInput.yaw-previous)>.2);
-      return lastInput.yaw;
+      while(!predicate(lastInput)&&Date.now()<deadline) await p.waitForTimeout(50);
+      assert.ok(predicate(lastInput),'Ожидаемая команда управления не получена');
     };
+    const screenPoint=(u,v)=>({x:bounds.x+bounds.width*u,y:bounds.y+bounds.height*v});
+    const aimOf=({yaw,range,height,fire})=>({yaw,range,height,fire});
+    const unchangedAfter=async (type,touchPoints)=>{
+      const previous=lastInput;
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+      await awaitInput(input=>input!==previous);
+      assert.deepEqual(aimOf(lastInput),aimOf(previous));
+    };
+    const start=screenPoint(.22,.42), right=screenPoint(.46,.42), up=screenPoint(.46,.31);
+    await unchangedAfter('touchStart',[start]);
     const initialYaw=lastInput.yaw;
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:bounds.width*.22,y}]});
-    const tappedYaw=await awaitYaw(initialYaw);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[right]});
+    await awaitInput(input=>Math.abs(input.yaw-initialYaw)>.05);
+    const horizontalRange=lastInput.range;
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[up]});
+    await awaitInput(input=>Math.abs(input.range-horizontalRange)>.1);
     assert.equal(lastInput.fire,false);
-    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:bounds.width*.78,y}]});
-    await awaitYaw(tappedYaw);
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await unchangedAfter('touchStart',[screenPoint(.79,.65)]);
+    await unchangedAfter('touchEnd',[]);
     const fire=await p.locator('#bFire').boundingBox();
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fire.x+fire.width/2,y:fire.y+fire.height/2}]});
     const fireDeadline=Date.now()+4000;
