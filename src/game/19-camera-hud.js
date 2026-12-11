@@ -34,7 +34,9 @@ function hudUpdate(dt){ const a=toScreen(AIM.x,AIM.y,AIM.z); ret.style.transform
   if(gainT>0){ gainT-=dt; if(gainT<=0){ gainAcc=0; $('#scrapGain').classList.remove('on'); } }
   const lockEl=$('#lock'), LK=AIM.lockE; if(LK&&!LK.dead&&!LOC.safe){ const y=(LK.y||0)+(LK.hy||0), sp=toScreen(LK.x,y,LK.z), sr=toScreen(LK.x+(LK.hr||0.5),y,LK.z), sz=clamp(Math.abs(sr[0]-sp[0])*2.6,36,170);
     lockEl.hidden=false; lockEl.classList.toggle('man',AIM.manual===LK); lockEl.style.transform=`translate(${sp[0]}px,${sp[1]}px)`; lockEl.style.width=lockEl.style.height=sz+'px'; lockEl.style.margin=`${-sz/2}px 0 0 ${-sz/2}px`; $('#lockHp').style.width=clamp(LK.hp/(LK.maxHp||8)*100,0,100)+'%'; const ln=ENAME[LK.type||'drone']; if(lockEl.dataset.n!==ln){ lockEl.dataset.n=ln; $('#lockN').textContent=ln; } } else lockEl.hidden=true;
-  const hm=$('#hqMark'); if(LOC_ID==='camp'&&!MS.active&&!mcOpen&&!GAR.open&&!transit&&!(TUT.on&&TUT.step<3)){ const q=toScreen(HQ_MARK.x,HQ_MARK.y,HQ_MARK.z); hm.hidden=!q[2]; hm.style.transform=`translate(${q[0]}px,${q[1]}px)`; } else hm.hidden=true;
+  const hm=$('#hqMark'); if(LOC_ID==='camp'&&!MS.active&&!mcOpen&&!GAR.open&&!transit&&!(TUT.on&&TUT.step<3)){ const garage=needsHangarTraining(), label=garage?'АНГАР':'ШТАБ';
+    const title=hm.querySelector('small'); if(title.textContent!==label) title.textContent=label;
+    const q=garage?toScreen(15,6,CAMP_GARAGE.z1):toScreen(HQ_MARK.x,HQ_MARK.y,HQ_MARK.z); hm.hidden=!q[2]; hm.style.transform=`translate(${q[0]}px,${q[1]}px)`; } else hm.hidden=true;
   hudT-=dt; if(hudT>0) return; hudT=0.1;
   spdEl.textContent=Math.round(Math.abs(TK.vF)*3.6); errEl.textContent=err>50?'—':err.toFixed(1); dstEl.textContent=(destroyed*VS*VS*VS).toFixed(1);
   const st=tilt<0.8; stabEl.textContent=st?'Стаб ●':`Крен ${tilt.toFixed(1)}°`; stabEl.classList.toggle('bad',!st); hzg.style.color=st?'var(--acc)':'var(--warn)';

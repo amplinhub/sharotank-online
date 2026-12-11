@@ -12,6 +12,7 @@ function throwImpactDebris(rem,px,py,pz,kind,power,dx,dz){
     debSpawn(cx,cy,cz,vx,vy,vz,col[0],col[1],col[2],VS*(0.55+0.4*rnd())); }
   return {glass,metal,firstM};
 }
+const BLASTS=createBlastEffects(THREE,renderer,scene);
 function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
 function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
   const wet=py<0.6&&inWater(px,pz);
@@ -23,14 +24,13 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(
     if(wet){ splashBig(px,pz,Math.min(1.6,radius/1.5)); }
     else {
       for(let k=0;k<55;k++){ const a=rnd()*TAU, e=rnd()*1.2, s=8+16*rnd(); spark(px,py+0.1,pz,Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+3,Math.sin(a)*Math.cos(e)*s,hot[0],hot[1],hot[2],0.4+0.7*rnd()); }
-      for(let k=0;k<8;k++) FIRE.spawn(px+(rnd()-0.5)*1.2,py+rnd()*0.8,pz+(rnd()-0.5)*1.2,(rnd()-0.5)*4,2+rnd()*3,(rnd()-0.5)*4,1.6+rnd()*1.8,3,0.35+rnd()*0.25,0.9,G2[0],G2[1]*0.9,G2[2]);
-      FIRE.spawn(px,py+0.5,pz,0,0,0,7,6,0.16,1,1,0.92,0.7); }
-    const sm=firstM?voxelColor(firstM,0,0,0,[0,0,0]):P.mid; const smc=mix3(P.dark,P.bg,0.35);
-    for(let k=0;k<14;k++) SMOKE.spawn(px+(rnd()-0.5)*2,py+rnd()*1.5,pz+(rnd()-0.5)*2,(rnd()-0.5)*3,1+rnd()*2.5,(rnd()-0.5)*3,2+rnd()*2,1.6,2.2+rnd()*2.2,0.6,smc[0],smc[1],smc[2]);
+      BLASTS.spawn(px,py+0.12,pz,radius*0.85);
+    }
+    const sm=firstM?voxelColor(firstM,0,0,0,[0,0,0]):P.mid;
     for(let k=0;k<6;k++) SMOKE.spawn(px,py,pz,(rnd()-0.5)*8,rnd()*3,(rnd()-0.5)*8,1.2,1.2,1.2,0.5,sm[0]*0.8+0.1,sm[1]*0.8+0.1,sm[2]*0.8+0.1);
     if(!wet){ groundFlash(px,pz,radius*6,G2,0.45); if(py<1.6){ craterAt(px,pz,radius*(carK?1.0:0.72),(0.1+0.08*power)*(carK||1)); addMark({t:0,x:px,z:pz,r:radius*1.25+rnd()*0.4}); } }
     shake=Math.min(1,shake+0.5*Math.max(0.2,1-Math.hypot(px-TK.x,pz-TK.z)/40)); sfxBoom(1);
-    if(!wet&&radius>=1.1) shockwave(px,pz,radius*4.5,mix3(P.glow2,[1,1,1],0.35)); screenFlash(Math.max(0,0.22*radius/2-Math.hypot(px-TK.x,pz-TK.z)/90),false);
+    screenFlash(Math.max(0,0.22*radius/2-Math.hypot(px-TK.x,pz-TK.z)/90),false);
   } else {
     if(wet){ splashSmall(px,pz); }
     else { const sc=metal?[1,0.9,0.6]:mix3(P.glow,[1,1,1],0.3);

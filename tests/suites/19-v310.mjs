@@ -66,10 +66,10 @@ const fireAt = (c, x, y, z, o = {}) => c.js(([x, y, z, o]) => { const D = __dbg,
   D.proj.push({ x: sx, y, z: sz, vx: -Math.cos(a) * sp, vy: 0, vz: -Math.sin(a) * sp, w, life: 1, enemy: !!o.enemy, mesh: new THREE.Mesh() }); }, [x, y, z, o]);
 
 tests.push(
-  { name: 'story: 20 missions, «Колокол тишины» untouched, new kinds train/ford/tower, voices on the radio', timeout: 60, async run(ctx) {
+  { name: 'story: 20 missions, revised HQ briefs, train/ford/tower, voices on the radio', timeout: 60, async run(ctx) {
     const a = await client({ name: 'st-voices' }); ctx.clients.push(a);
     const r = await a.js(() => { const D = __dbg, S = D.STORY; return { n: S.length, k: S.map(m => m.k).join(','), bell: S[18].title, bellBrief: S[18].brief.startsWith('Это предпоследний рубеж'), posts: S.filter(m => m.post).length }; });
-    assert(r.n === 20 && r.k.includes('train') && r.k.includes('ford') && r.k.includes('tower') && r.bell === 'Колокол тишины' && r.bellBrief && r.posts >= 14, 'story: ' + JSON.stringify(r));
+    assert(r.n === 20 && r.k.includes('train') && r.k.includes('ford') && r.k.includes('tower') && r.bell === 'Колокол' && r.bellBrief && r.posts >= 14, 'story: ' + JSON.stringify(r));
     await a.js(() => { __dbg.radioSay('ПРОВЕРКА СВЯЗИ.', 'liu'); });
     const v = await a.until(() => { const b = document.querySelector('#radio'); return !b.hidden && b.dataset.w === 'liu' && b.querySelector('.who').textContent; }, null, { timeout: 6000 });
     assert(v && /Лю/.test(v), 'Liu plate: ' + v);
@@ -78,6 +78,7 @@ tests.push(
     // the first mission done → Mei speaks after it
     await a.js(() => { const D = __dbg; D.MS.i = 0; D.MS.active = true; D.forceWin(); });
     assert(await a.until(() => document.querySelector('#radio').dataset.w === 'mei', null, { timeout: 15000 }), 'Mei did not speak after mission 1');
+    assert(await a.until(() => document.querySelector('#radioTx').textContent.includes('будем знакомиться с твоей машиной.'), null, { timeout: 15000 }), 'Mei did not use the revised line');
   } },
   { name: 'Mei in the garage: greets, advises an upgrade for the next mission, reacts to a purchase', timeout: 60, async run(ctx) {
     const a = await client({ name: 'st-mei' }); ctx.clients.push(a);
@@ -105,6 +106,17 @@ tests.push(
     await go(a, 1, 'nw', 'E'); assert(await arrived(a, 'nw'), 'no station');
     const s0 = await a.until(() => __dbg.TRAIN.g && { ph: __dbg.TRAIN.phase, en: __dbg.ENEMIES.filter(e => !e.dead && !e.wave).length }, null, { timeout: 8000 });
     assert(s0 && s0.ph === 0 && s0.en === 0, 'train/zone, no district robots: ' + JSON.stringify(s0));
+    const collisions=await a.js(()=>{
+      const D=__dbg, m=D.STORY[1], {ring}=D.TRAIN;
+      const onRoad=m.x-m.rad>=36&&m.x+m.rad<=44&&m.z-m.rad>=36&&ring.position.x===m.x;
+      const drive=(z,h,vz)=>{
+        Object.assign(D.TK,{x:42,z,h,vx:0,vz,vF:9,prevVF:9});
+        for(let i=0;i<28;i++) D.tankStep(1/60,{throttle:1,steer:0,hb:false,joy:null,fire:false});
+        return D.TK.z;
+      };
+      return {onRoad,north:drive(22.8,0,9),south:drive(30,Math.PI,-9)};
+    });
+    assert(collisions.onRoad&&collisions.north<24.6&&collisions.south>27.4,'train or road collision: '+JSON.stringify(collisions));
     await a.js(() => { const D = __dbg, m = D.STORY[1]; D.TK.x = m.x; D.TK.z = m.z; D.TK.vx = D.TK.vz = 0; });
     assert(await a.until(() => __dbg.TRAIN.phase >= 1 && !document.querySelector('#bigCall').hidden && document.querySelector('#bigCall').textContent === 'ЗАЩИЩАЙ ПОЕЗД', null, { timeout: 5000 }), 'no big call');
     const w = await a.until(() => { const L = __dbg.ENEMIES.filter(e => !e.dead && e.wave); return L.length >= 3 && L.map(e => Math.round(e.z)); }, null, { timeout: 15000 });

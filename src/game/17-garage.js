@@ -258,7 +258,9 @@ function openGarage0(mode){ if(GAR.open||TK.dead) return; sNz(0.5,'bandpass',700
   TK.vx=TK.vz=TK.vF=0; mouse.down=false; GAR.view=(wcur<2?wcur:lastMain)===1?'cn':'mg'; GAR.ang=0.75; GAR.idle=0; garRebuildModel(); setGarView(); renderGarage(); sfxWrench(); $('#gMeiAv').innerHTML=RAV.mei; $('#gMei').hidden=true; meiGarageOpen(); }
 function closeGarage(){ if(!GAR.open||FADE.busy) return; FADE.busy=true; fadeOn(); setTimeout(()=>{ FADE.busy=false; closeGarage0(); fadeOff(); },180); }
 function garOccReset(){ for(const [o] of GOCC.fade) if(o.userData.occM){ o.material=o.userData.occM0; o.userData.occM.dispose(); o.userData.occM=null; } GOCC.fade.clear(); }
-function closeGarage0(){ if(!GAR.open) return; garOccReset(); sNz(0.4,'bandpass',1000,0.8,0.06,0.05); sO(90,170,0.3,0.05,'sine'); GAR.open=false; document.body.classList.remove('garage'); $('#garage').hidden=true;
+function closeGarage0(){ if(!GAR.open) return; garOccReset(); sNz(0.4,'bandpass',1000,0.8,0.06,0.05); sO(90,170,0.3,0.05,'sine'); GAR.open=false;
+  if(GAR.mode==='gar'&&LOC_ID==='camp'&&needsHangarTraining()){ MS.camp.hangarTraining=2; objUI(); radioSay('Теперь заезжай в штаб за следующим заданием.','mei'); }
+  document.body.classList.remove('garage'); $('#garage').hidden=true;
   const DR=GAR.mode==='park'?{x:27.5,z:63.3,h:Math.PI/2}:CAMP_DOOR; STL.on=false; buildGameTank(); updateWeaponUI(); Object.assign(TK,{x:DR.x,z:DR.z,h:DR.h,tYaw:DR.h,vx:0,vz:0,vF:0,prevVF:0,aL:0}); save(); canvas.focus(); }
 const RAILW={g:0,speed:999}, RAIL_L=[70,82,94,106], isRail=()=>chs().abil==='rail';
 function ammoCur(l){ const c=chs(), a=[]; if(c.mgs.length) a.push(`${AMMO_CAP.mg[l]} пат`); if(c.w.includes(1)) a.push(`${AMMO_CAP.cn[l]} ${isRail()?'зарядов':'сн'}`); if(c.w.includes(2)&&UP.rk) a.push(`${AMMO_CAP.rk[l]} рак`); if(c.abil==='mlrs') a.push(`${AMMO_CAP.sv[l]} залпа РСЗО`); return a.join(' · '); }

@@ -155,16 +155,31 @@ function pagoda(cx,cz,tiers){ tiers=tiers||6; box(cx-5.6,0,cz-5.6,cx+5.6,0.35,cz
     hw-=0.45; y+=0.35; }
   cyl(cx,cz,0.22,y,y+3,M.METAL); for(let k=0;k<3;k++) sphere(cx,y+0.6+k*0.7,cz,0.42-k*0.07,M.LANT);
   LAMPS.push({x:cx,y:y+1.2,z:cz,r:3,col:'neon',size:4,pool:false}); }
-/* v20: high bridges — deck underside >= 3.2 m so any tank drives under; solid piers on the banks */
-const BR_H=3.9;
-function bridgeCore(ax,mid,L,w0,w1,w2){ /* ax: 0 = deck runs along Z (bridge at x=w0..), 1 = along X; w0 centre of cross axis */
-  const a=c(w0-1.5), b=c(w0+1.5), f=c(mid-L), g=c(mid+L), pw=Math.max(2,Math.round(0.9/VS));
-  for(let u=f;u<g;u++){ const t=((u+0.5)*VS-mid)/L, top=BR_H+0.8*(1-t*t), bot=top-0.6, pier=(u<f+pw||u>=g-pw);
-    for(let v=a;v<b;v++){ const edge=(v===a||v===b-1); const yt=c(top+(edge?0.55:0));
-      for(let y=pier?0:c(bot);y<=yt;y++){ const wall=(edge&&y*VS>top)||(pier&&y*VS<top-0.6&&(v===a||v===b-1)); const X=ax?u:v, Z=ax?v:u; put(X,y,Z,wall?M.WALL:M.MID); } } }
-  for(const e of [-1,1]) for(const sd of [-1,1]){ const u=mid+e*(L-0.45), v=w0+sd*1.35, X=ax?u:v, Z=ax?v:u; lantern(X,BR_H+0.55+0.65,Z,false,true); } }
-function archBridge(x,z0,z1){ const mid=(z0+z1)/2; bridgeCore(0,mid,(z1-z0)/2+1.6,x); }
-function archBridgeX(x0,x1,z){ const mid=(x0+x1)/2; bridgeCore(1,mid,(x1-x0)/2+1.6,z); }
+/* Paifang on the dry side of the canal, parallel to the bank. */
+function canalArch(x,z,alongX){
+  const archBox=(a,b,d,y0,y1,mat)=>lbox(x,z,alongX,a,b,-d,d,y0,y1,mat);
+  for(const side of [-1,1]){
+    const post=side*2.05;
+    archBox(post-0.43,post+0.43,0.46,0,0.48,M.MID);
+    archBox(post-0.26,post+0.26,0.27,0.48,4.45,M.CRED);
+    archBox(post-0.38,post+0.38,0.38,3.65,4.5,M.AWN);
+    const a=side*1.27;
+    const lx=alongX?x+a:x, lz=alongX?z:z+a;
+    lantern(lx,3.02,lz,true);
+    archBox(a-0.08,a+0.08,0.08,3.65,3.96,M.WOOD);
+  }
+  // Stepped curved opening below the beam and a tiled roof with curled ends.
+  archBox(-2.6,2.6,0.42,3.95,4.55,M.CRED);
+  archBox(-0.8,0.8,0.47,3.91,4.47,M.NEON);
+  archBox(-0.69,0.69,0.51,3.99,4.39,M.WOOD);
+  for(let i=0;i<3;i++) for(const side of [-1,1]){
+    const a=side*(1.12+i*0.29);
+    archBox(a-0.17,a+0.17,0.3,3.82-i*0.24,4.12,M.CRED);
+  }
+  const hx=alongX?3.14:0.92, hz=alongX?0.92:3.14;
+  roof(x-hx,z-hz,x+hx,z+hz,4.4,0.65,alongX,M.TILE,0.88);
+  archBox(-2.76,2.76,0.1,5.01,5.22,M.TILE);
+}
 function boat(x,z,ax){ lbox(x,z,ax,-2.6,2.6,-0.75,0.75,0,0.35,M.WOOD); lbox(x,z,ax,-2.6,2.6,-0.85,-0.65,0.35,0.7,M.WOOD); lbox(x,z,ax,-2.6,2.6,0.65,0.85,0.35,0.7,M.WOOD);
   lbox(x,z,ax,2.4,3.0,-0.35,0.35,0.2,0.8,M.WOOD); lbox(x,z,ax,-3.0,-2.4,-0.35,0.35,0.2,0.8,M.WOOD);
   lbox(x,z,ax,-1.3,0.9,-0.85,0.85,1.45,1.65,M.TILE); for(const a of [-1.2,0.8]) for(const s of [-0.75,0.75]) lbox(x,z,ax,a-0.06,a+0.06,s-0.06,s+0.06,0.35,1.45,M.WOOD);
@@ -326,7 +341,8 @@ function genWater(R){
   [2,9.6,17.2,24.8,47.2].forEach((x,i)=>house(x,46,6.6,5,3.3,0,80+i,i%2===0)); house(66,46,6,5,3.2,0,88); house(73,46,6,5,3.4,0,89,true);
   [9,17,25,47.5].forEach((x,i)=>house(x,59.5,6.8,5.5,3.3,0,90+i,i%2===1)); house(66,60,6,6,3.2,0,97); house(73,60,6,6,3.5,0,98,true);
   pagoda(71.5,17);
-  archBridge(30,52,58); archBridgeX(58,64,16); archBridgeX(58,64,70);
+  for(const z of [51.4,58.9]) canalArch(30,z,true);
+  for(const x of [56.8,65.2]) for(const z of [16,70]) canalArch(x,z,false);
   boat(20,55,true); boat(53,55.2,true); boat(61,64,false); boat(61,24,false); boat(72,54.8,true);
   for(const [x,z] of [[56.4,8],[65.6,27],[56.4,64],[65.6,74],[6,69],[22,70],[50,72]]) willow(x,z,R);
   for(const [dx,dz] of [[-2,-2],[2,-2],[-2,2],[2,2]]) box(30+dx-0.18,0,72+dz-0.18,30+dx+0.18,2.8,72+dz+0.18,M.AWN);

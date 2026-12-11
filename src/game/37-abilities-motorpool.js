@@ -45,7 +45,7 @@ function winOut(){ const w=$('#win'); if(w.hidden||w.classList.contains('out')) 
 let winEnd=0, winTO=0; function winUpdate(dt){ if(winT>0){ winT-=dt; if(performance.now()>=winEnd){ winT=0; winOut(); } } }
 for(const ev of ['pointerdown','touchstart','click']) $('#win').addEventListener(ev,e=>{ if(!e.target.closest('.wbx')) return; e.stopPropagation(); if(ev==='click'||ev==='pointerdown') winOut(); },{passive:true});
 /* ---- defeat: sad jingle, desaturated screen, the general on the radio ---- */
-function onTankLost(){ SHD.on=false; meiTankLost(); { const b=BOSS.e; if(b&&!b.dead&&b.type==='hornet'){ MS.ease=MS.ease||{}; MS.ease.hornet=1; save(); } } sfxLose(); canvas.classList.add('lost'); setTimeout(()=>radioSay(['Водитель, ты подбит! Тягач уже выехал, эвакуируем тебя в лагерь.','Машина горит! Держись, водитель, вытащим тебя в лагерь.','Подбит, но жив — это главное. Механики в лагере тебя подлатают.'][(rnd()*3)|0]),900); }
+function onTankLost(){ SHD.on=false; meiTankLost(); { const b=BOSS.e; if(b&&!b.dead&&b.type==='hornet'){ MS.ease=MS.ease||{}; MS.ease.hornet=1; save(); } } sfxLose(); canvas.classList.add('lost'); setTimeout(()=>radioSay(['Водитель, ты подбит! Тягач уже выехал, эвакуируем тебя в лагерь.','Машина горит! Держись, водитель, вытащим тебя в лагерь.','Танк подбит. Механики в лагере тебя подлатают.'][(rnd()*3)|0]),900); }
 function v11Update(dt){ mgMotorUpdate(); winUpdate(dt); if(!TK.dead&&canvas.classList.contains('lost')) canvas.classList.remove('lost'); }
 
 /* ================= v12: tank abilities · motor pool (автопарк) ================= */

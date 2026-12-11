@@ -361,7 +361,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       spawnWait.hidden=!state.pilot.requested&&!roundEnded;
       setText(spawnWait,roundEnded?'Ожидание следующего раунда':'Поиск безопасной позиции…');
     }
-    renderer.render(scene,camera);
+    world.render(dt);
   }
   function selectWeapon(index){
     if(ui.blocked()||!state?.players.some(p=>p.id===id&&p.hp))return;
