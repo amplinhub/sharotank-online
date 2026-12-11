@@ -9,7 +9,7 @@ npm run dev                       # http://localhost:5173
 npm test                          # автотесты
 npm run build                     # dist/ + dist-single/index.html
 ```
-Правила разработки — `CLAUDE.md`.
+Рабочий процесс проекта ChatGPT — [AGENTS.md](AGENTS.md). Технические правила существующего кода — [CLAUDE.md](CLAUDE.md).
 
 ## Постоянные комнаты
 

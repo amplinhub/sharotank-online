@@ -9,15 +9,36 @@ import { ROOT, launch, close } from './harness.mjs';
 
 const argv = process.argv.slice(2);
 const quick = argv.includes('--quick');
-const only = (argv.find(a => a.startsWith('--only=')) || '').slice(7);
-if (!argv.includes('--no-build')) execSync('npx vite build --mode single --logLevel warn', { cwd: ROOT, stdio: 'inherit' });
+const onlyArgs = argv.filter(arg => arg === '--only' || arg.startsWith('--only='));
+const only = onlyArgs[0]?.slice(7).trim();
+if (onlyArgs.length > 1 || (onlyArgs.length && !only)) {
+  console.error('Usage: node tests/run.mjs [--quick] [--only=<suite-prefix>] [--no-build]');
+  process.exit(2);
+}
 
 const dir = path.join(ROOT, 'tests', 'suites');
-const files = fs.readdirSync(dir).filter(f => f.endsWith('.mjs')).sort().filter(f => !only || f.startsWith(only));
+const available = fs.readdirSync(dir).filter(file => file.endsWith('.mjs')).sort();
+const files = available.filter(file => !only || file.startsWith(only));
+if (files.length === 0) {
+  console.error(only ? `No test suites match --only=${only}.` : 'No test suites found.');
+  console.error('Available suites: ' + available.map(file => path.basename(file, '.mjs')).join(', '));
+  process.exit(2);
+}
+
 const results = [];
-let needBrowser = false;
 const suites = [];
-for (const f of files) { const m = await import(pathToFileURL(path.join(dir, f)).href); suites.push([f.replace('.mjs', ''), m.tests]); if (m.tests.some(t => t.browser !== false)) needBrowser = true; }
+for (const file of files) {
+  const { tests } = await import(pathToFileURL(path.join(dir, file)).href);
+  suites.push([path.basename(file, '.mjs'), tests]);
+}
+const selected = suites.flatMap(([, tests]) => tests).filter(test => !quick || !test.slow);
+if (selected.length === 0) {
+  console.error('No tests selected. Remove --quick or choose another suite.');
+  process.exit(2);
+}
+
+if (!argv.includes('--no-build')) execSync('npx vite build --mode single --logLevel warn', { cwd: ROOT, stdio: 'inherit' });
+const needBrowser = selected.some(test => test.browser !== false);
 if (needBrowser) await launch();
 
 for (const [suite, tests] of suites) for (const t of tests) {
