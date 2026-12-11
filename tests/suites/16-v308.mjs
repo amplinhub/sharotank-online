@@ -20,10 +20,11 @@ export const tests = [
     await toLoc(c, 'north', 'S'); await clearRobots(c);
     const st = await c.js(() => { const D = __dbg; const e = D.spawnEnemy('lamp', 40, 50); e.state = 'disguise'; e.speedW = 0; window.__l = e; return !!e; });
     assert(st, 'no lamp'); await c.wait(1200);
-    const hit = await c.js(async () => { const D = __dbg, e = window.__l; const L = e.legs.find(l => l.alive && l.foot); const fx = L.foot.x, fz = L.foot.z;
+    const hit = await c.js(() => { const D = __dbg, e = window.__l; const L = e.legs.find(l => l.alive && l.foot); const fx = L.foot.x, fz = L.foot.z;
       const dx = fx - e.x, dz = fz - e.z, l = Math.hypot(dx, dz) || 1; const a = Math.atan2(dx / l, dz / l) + Math.PI / 2; const sx = fx - Math.sin(a) * 6, sz = fz - Math.cos(a) * 6;
       Object.assign(D.TK, { x: sx, z: sz, h: a, tYaw: a, vF: 7, vx: Math.sin(a) * 7, vz: Math.cos(a) * 7 });
-      for (let i = 0; i < 90 && !e.dead; i++){ D.tankStep(1 / 60, { throttle: 1, steer: 0, hb: false, joy: null, fire: false }); await new Promise(r => setTimeout(r, 16)); }
+      // Advance the tank alone so a random sidestep cannot move the foot before impact.
+      for (let i = 0; i < 90 && !e.dead; i++) D.tankStep(1 / 60, { throttle: 1, steer: 0, hb: false, joy: null, fire: false });
       return { dead: e.dead, foot: [fx, fz], tk: [D.TK.x, D.TK.z] }; });
     assert(hit.dead, 'ramming the leg did nothing: ' + JSON.stringify(hit));
   } },
