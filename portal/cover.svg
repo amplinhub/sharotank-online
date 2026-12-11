@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f6f1e9"/><stop offset=".52" stop-color="#f2ebe0"/><stop offset="1" stop-color="#e8daca"/>
+    </linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#ecab90"/><stop offset=".56" stop-color="#cd6b51"/><stop offset="1" stop-color="#b6533e"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="0" y1="0" x2="1" y2=".6">
+      <stop stop-color="#76352c"/><stop offset="1" stop-color="#ac5440"/>
+    </linearGradient>
+    <linearGradient id="apricot" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffd8b7"/><stop offset="1" stop-color="#e6a17d"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#e5e5d7"/><stop offset="1" stop-color="#9bada0"/>
+    </linearGradient>
+    <linearGradient id="olive" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#83968c"/><stop offset="1" stop-color="#536b65"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffdcb4" stop-opacity=".88"/><stop offset="1" stop-color="#f7bd91" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="points" width="17" height="17" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#805942" opacity=".21"/>
+    </pattern>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".66" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h1200v640H0z"/>
+  <ellipse cx="900" cy="190" rx="298" ry="250" fill="url(#light)"/>
+  <g fill="none" stroke="#bd8e72" stroke-opacity=".42" stroke-width="1.25">
+    <circle cx="901" cy="267" r="217"/><circle cx="901" cy="267" r="241"/>
+    <path d="M901 18v498M652 267h498" stroke-dasharray="3 10"/>
+  </g>
+  <path fill="url(#points)" d="M565 318h220v225H565zM1071 57h91v109h-91z"/>
+  <circle cx="964" cy="154" r="64" fill="url(#apricot)"/>
+  <path d="M515 531h685v109H393z" fill="#e7d9c9"/>
+  <path d="m691 574 251-79h158l100 43v86H649z" fill="#a86f5636"/>
+  <path d="M720 507V269a160 160 0 0 1 320 0v229l-60 50z" fill="#ca795f"/>
+  <path d="M771 548V281a135 135 0 0 1 270 0v267h-80V293a55 55 0 0 0-110 0v255z" fill="url(#warm)"/>
+  <path d="M746 532V275a135 135 0 0 1 270 0v257h-80V287a55 55 0 0 0-110 0v245z" fill="url(#warm)"/>
+  <path d="M826 532V287a55 55 0 0 1 80-49c-30-13-61 13-61 48v246z" fill="url(#inner)"/>
+  <path d="m936 532 25 16h80l-25-16z" fill="#8e4237"/>
+  <path d="M821 532h204l175 52v56H663z" fill="#efe2cf"/>
+  <path d="m822 533 100-40 129 39-101 36z" fill="#f5e6cd"/>
+  <path d="m950 568 101-36v20l-101 36z" fill="#d69877"/>
+  <path d="m822 533 128 35v20l-128-35z" fill="#e8b899"/>
+  <path d="m761 555 61-22 128 35-64 25z" fill="#f7e7cf"/>
+  <path d="m886 593 64-25v20l-64 25z" fill="#d59d7e"/>
+  <path d="m761 555 125 38v20l-125-38z" fill="#e4b390"/>
+  <path d="m1060 500 58-23 49 18-61 23z" fill="#dce0d2"/>
+  <path d="m1060 500 46 18v70l-46-18z" fill="url(#olive)"/>
+  <path d="m1106 518 61-23v70l-61 23z" fill="url(#stone)"/>
+  <path d="M688 492v-64l41-19 51 18v64l-41 19z" fill="url(#stone)"/>
+  <path d="m688 428 50 18 42-19-51-18z" fill="#edeee0"/>
+  <path d="m738 446 42-19v64l-41 19z" fill="url(#olive)"/>
+  <g fill="none" stroke="#a3614b" stroke-width="1.4" opacity=".65">
+    <path d="M688 531h-95m45-13h-31m440-408h54m-28 7v-14m-412 142v27m-14-14h27"/>
+    <circle cx="1123" cy="405" r="6"/><circle cx="711" cy="364" r="4"/>
+  </g>
+  <path d="M0 0h1200v640H0z" fill="#706250" filter="url(#grain)" opacity=".12" style="mix-blend-mode:multiply"/>
+</svg>
