@@ -97,24 +97,34 @@ if(matchView){
         return {x:origin.x+dir.x*RH.t,y:origin.y+dir.y*RH.t,z:origin.z+dir.z*RH.t};
       },
       sightHeight:p=>p.y+muzzleHeight,
-      viewDepth(p,angle,range){
+      viewDepth(p,angle,range,face){
         const dx=Math.sin(angle),dz=Math.cos(angle);
-        return castGrid(get,VS,NY,p.x,p.y+muzzleHeight,p.z,dx,0,dz,range,viewTrace)?viewTrace.t:range;
+        if(!castGrid(get,VS,NY,p.x,p.y+muzzleHeight,p.z,dx,0,dz,range,viewTrace))return range;
+        if(face){
+          const {x,y,z}=viewTrace;
+          let bottom=y,top=y+1;
+          while(get(x,bottom-1,z))bottom--;
+          while(get(x,top,z))top++;
+          face.bottom=bottom*VS;
+          face.top=top*VS;
+        }
+        return viewTrace.t;
       },
       makeRings(root){
-        const armor=layer(),ammo=layer(),label=root.ownerDocument.createElement('div');
+        const armor=layer(),ammo=layer(),label=root.ownerDocument.createElement('div'),name=root.ownerDocument.createElement('div');
         label.className='arenaTankReadout';
-        root.append(label);
-        return {armor,ammo,label,key:'',ghost:null};
+        name.className='arenaTankName';name.hidden=true;
+        root.append(label,name);
+        return {armor,ammo,label,name,key:'',ghost:null};
       },
       disposeRings(rings){
         for(const {mesh,R} of [rings.armor,rings.ammo]){
           scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();R.t.dispose();
         }
-        rings.label.remove();
+        rings.label.remove();rings.name.remove();
       },
       drawRings(rings,p,own,enemy,dt,project){
-        const {armor,ammo,label}=rings;
+        const {armor,ammo,label,name}=rings;
         const weapon=BATTLE_WEAPONS[p.weapon], have=p.ammunition??0, frac=p.hp*.01;
         const rr=own?3.35:2.75, size=rr/RING_K, y=ringY(p.x,p.z,rr*.8)+.1;
         const col=enemy?'#ff3b30':armCol(frac);
@@ -133,6 +143,12 @@ if(matchView){
         const screen=project(p.x+rr*Math.cos(.5),y,p.z+rr*Math.sin(.5));
         label.hidden=!screen;
         if(screen)label.style.transform=`translate(${screen[0]}px,${screen[1]}px) translate(-50%,0)`;
+        const above=enemy&&project(p.x,p.y+3.8,p.z);
+        name.hidden=!above;
+        if(above){
+          if(name.textContent!==p.name)name.textContent=p.name;
+          name.style.transform=`translate(${above[0]}px,${above[1]}px) translate(-50%,-100%)`;
+        }
       },
       disposeEffects(){
         for(const mark of decals)clearDecal(mark);
@@ -218,6 +234,10 @@ if(matchView){
         sparkBurst(x,y,z,Math.round(18*scale));
         FIRE.spawn(x,y+.15,z,0,0,0,3.4*scale,6,.24,.96,...P.glow2);
         for(let i=0;i<12;i++)SMOKE.spawn(x,y+.15,z,(rnd()-.5)*5,1+rnd()*3,(rnd()-.5)*5,1.3*scale,1.5,1.9,.53,...P.dark);
+      },
+      wreckSmoke(x,y,z){
+        const sm=mix3(P.dark,P.bg,.15);
+        SMOKE.spawn(x+(rnd()-.5)*.8,y+1.35,z+(rnd()-.5)*.8,(rnd()-.5)*.7,2+rnd(),(rnd()-.5)*.7,.78,1.6,2.2,.68,...sm);
       },
       muzzle(shot){
         if(shot.weapon!==0) groundFlash(shot.x,shot.z,5,P.glow2,.18);

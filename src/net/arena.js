@@ -3,7 +3,7 @@ import {BATTLE_MAP_NAMES,BATTLE_MODES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,
 import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxThud,sfxTick} from '../lib/sound.js';
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
-import {drawMatchSight} from './match-sight.js';
+import {drawMatchSight,drawDamageArcs} from './match-sight.js';
 
 const colors=[0x48aaff,0xf46d66,0xffc048,0x77db90];
 const matchOrigin=import.meta.env.VITE_MATCH_ORIGIN || location.origin;
@@ -18,7 +18,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
   const defeat=panel.querySelector('.arenaDefeat'),respawn=defeat.querySelector('.arenaRespawn');
   const reviveProgress=defeat.querySelector('progress'),waiting=defeat.querySelector('.arenaRespawnWait');
   const spawnWait=defeat.querySelector('.arenaSpawnWait'),defeatTitle=defeat.querySelector('.bru');
-  const assets=new Map(),keys=new Set(),motion=new MatchMotion();
+  const assets=new Map(),explodedWrecks=new Set(),keys=new Set(),motion=new MatchMotion();
   const engine={vF:0,load:0},baseTank={tank:'base',engine:0};
   const vector=new THREE.Vector3(),ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const muzzle=new THREE.Vector3();
@@ -26,6 +26,8 @@ export function setupArena({getPilotName,touch,resetTouch}){
   let worldFrame,world,frame,socket,state,id,openedFromMenu;
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
   let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=0,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
+  let touchTarget=null;
+  let damageArcs=[],lastDamage=0;
 
   function remove(obj){
     world.scene.remove(obj.mesh);
@@ -47,7 +49,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
   function clear(){
     if(socket){socket.onopen=socket.onclose=socket.onmessage=null;socket.close();socket=null;}
     clearWorld();motion.clear();resetInput();hud.hide();
-    state=id=null;knownShots.clear();pending=[];fallen.clear();catchup=true;
+    state=id=null;knownShots.clear();explodedWrecks.clear();touchTarget=null;damageArcs=[];lastDamage=0;pending=[];fallen.clear();catchup=true;
     rtt=null;sentPing=sent=0;ping.hidden=true;ping.textContent='Пинг —';
     engineUpdate(.1,false,engine,baseTank);
     view.hidden=play.hidden=defeat.hidden=true;scores.textContent='';
@@ -111,14 +113,23 @@ export function setupArena({getPilotName,touch,resetTouch}){
   function receive(msg){
     const previous=state,newRound=previous?.match!==msg.match,changeMap=previous?.district!==msg.district;
     const oldSelf=previous?.players.find(p=>p.id===id);
-    state=msg;motion.push(msg,performance.now());
+    const received=performance.now();
+    state=msg;motion.push(msg,received);
     const self=msg.players.find(p=>p.id===id),listener=self||msg.players.find(p=>!p.hidden);
     if(newRound){
-      knownShots.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
+      knownShots.clear();explodedWrecks.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
+      damageArcs=[];lastDamage=0;
       if(changeMap)clearWorld();
       else world?.resetMap();
     }
-    if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;weapon=msg.pilot.weapon;}
+    if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
+    for(const hit of msg.pilot?.hits??[]){
+      if(hit.id<=lastDamage)continue;
+      lastDamage=hit.id;
+      const duration=hit.weapon===0?115:380;
+      const started=received-Math.max(0,msg.time-hit.time);
+      if(received-started<duration)damageArcs.push({...hit,started,duration});
+    }
     if(msg.removed?.length){
       const batch={...msg,audible:!catchup&&msg.removed.length<2048};
       if(world)applyVoxels(batch,listener);
@@ -136,9 +147,9 @@ export function setupArena({getPilotName,touch,resetTouch}){
     if(world&&!newRound){
       const canSee=visibility(self);
       for(const hit of msg.impacts){
-        if(hit.id<=lastImpact||msg.time-hit.time>=300||!canSee(hit.x,hit.z,hit.kind==='wreck'?hit.wreck:undefined))continue;
+        if(hit.kind==='wreck'||hit.id<=lastImpact||msg.time-hit.time>=300||!canSee(hit.x,hit.z))continue;
         world.impactFx(hit,assets.get(hit.wreck?'w'+hit.wreck:'p'+hit.tank)?.mesh);
-        playSoundAt(listener,hit.x,hit.z,hit.weapon?()=>sfxBoom(hit.kind==='wreck'?1.4:1):hit.kind==='hard'?sfxClang:sfxTick);
+        playSoundAt(listener,hit.x,hit.z,hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
       }
     }
     if(msg.impacts.length)lastImpact=Math.max(lastImpact,msg.impacts.at(-1).id);
@@ -158,7 +169,12 @@ export function setupArena({getPilotName,touch,resetTouch}){
   }
   function depthFor(players){
     const bodies=players.filter(p=>p.hp).concat(state.wrecks.filter(w=>state.time<w.death+WRECK_SOLID));
-    return (p,angle,range,except)=>viewBehindBodies(p,angle,world.viewDepth(p,angle,range),world.sightHeight(p),bodies,except);
+    return (p,angle,range,except,face)=>{
+      const terrain=world.viewDepth(p,angle,range,face);
+      const depth=viewBehindBodies(p,angle,terrain,world.sightHeight(p),bodies,except);
+      if(face&&depth<terrain)face.top=undefined;
+      return depth;
+    };
   }
   function visibility(pilot,depth=depthFor(state.players)){
     return (x,z,except)=>!pilot||battleVisible(pilot,x,z,(p,a,r)=>depth(p,a,r,except));
@@ -218,7 +234,11 @@ export function setupArena({getPilotName,touch,resetTouch}){
     const joy=touch.mActive&&!horizontal&&!turn
       ?{x:touch.mx,y:touch.my,magnitude:Math.min(1,(Math.hypot(touch.mx,touch.my)-.2)/.6)}:null;
     engine.load=joy?.magnitude||Math.abs(horizontal);
-    if(touch.active&&!aimDrag){aim=Math.atan2(touch.sx,touch.sy);range=5+touch.amag*24;aimHeight=undefined;}
+    if(touch.active&&!aimDrag){
+      touchTarget=null;aim=Math.atan2(touch.sx,touch.sy);range=5+touch.amag*24;aimHeight=undefined;
+    }else if(touchTarget?.moved){
+      aimAt(touchTarget.x,touchTarget.y,state.players.find(p=>p.id===id));
+    }
     socket.send(JSON.stringify({t:'input',match:state.match,move:horizontal,turn,joy,hb:keys.has('Space'),yaw:aim,range,height:aimHeight,weapon,
       fire:keys.has('KeyF')||firePointer!==null||Boolean(touch.fire)}));
   }
@@ -264,7 +284,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
           }
         }
         scene.add(tank.root);
-        return {tank,mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0};
+        return {tank,mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
       });
       const {tank,mesh,rings}=obj;
       const sink=wreck?Math.max(0,Math.min(1,(state.time-p.death-WRECK_SOLID)/WRECK_SINK)):0;
@@ -274,7 +294,20 @@ export function setupArena({getPilotName,touch,resetTouch}){
       tank.turret.rotation.y=p.yaw-p.h;tank.gun.rotation.x=-p.pitch;
       tank.mg.visible=p.lastMain===0;tank.cn.visible=p.lastMain===1;
       if(tank.rk)tank.rk.visible=p.weapon===2;
-      if(wreck)return;
+      if(wreck){
+        if(!explodedWrecks.has(p.id)){
+          explodedWrecks.add(p.id);
+          if(state.time-p.death<750){
+            world.impactFx({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck'});
+            playSoundAt(self||focus,p.x,p.z,()=>sfxBoom(1.4));
+          }
+        }
+        if(sink<.35&&now>=obj.nextSmoke){
+          obj.nextSmoke=now+95;
+          world.wreckSmoke(p.x,mesh.position.y,p.z);
+        }
+        return;
+      }
       obj.wheel+=(p.vx*Math.sin(p.h)+p.vz*Math.cos(p.h))*dt/.56;
       for(const spin of tank.spins)spin.rotation.x=obj.wheel;
       for(let i=0;i<2;i++)tank.wheels[i].rotation.y=p.steer;
@@ -297,7 +330,12 @@ export function setupArena({getPilotName,touch,resetTouch}){
     const depth=depthFor(visible);
     world.effects(dt,motion.sample('shots',state.shots,drawTime),visibility(self,world.viewDepth));
     drawMatchSight(sight,self,world.groundH,depth,project,w,h,bore);
-    hud.render(now,self,state.pilot,range,bore,screen);
+    if(damageArcs.length){
+      damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
+      if(self)drawDamageArcs(sight.getContext('2d'),self,damageArcs,now,project);
+    }
+    const desired=touchTarget&&[(touchTarget.x+1)*w/2+view.offsetLeft,(1-touchTarget.y)*h/2+view.offsetTop];
+    hud.render(now,self,state.pilot,range,bore,screen,desired);
     if(!defeat.hidden){
       const death=state.pilot.death;
       setText(defeatTitle,death===null?'Выход на арену':'Танк подбит');
@@ -337,19 +375,8 @@ export function setupArena({getPilotName,touch,resetTouch}){
     }
   },true);
   view.addEventListener('wheel',e=>{e.preventDefault();if(Math.abs(e.deltaY)>4)selectWeapon(weapon+Math.sign(e.deltaY));},{passive:false});
-  function pointerAim(e,deltaX=0,deltaY=0){
-    const me=state?.players.find(p=>p.id===id);
+  function aimAt(x,y,me){
     if(!me?.hp||!world)return;
-    const b=view.getBoundingClientRect();
-    let x=2*(e.clientX-b.left)/b.width-1,y=1-2*(e.clientY-b.top)/b.height;
-    if(e.pointerType==='touch'){
-      // Apply the swipe to the current target in screen space, wherever the touch started.
-      const tx=me.x+Math.sin(aim)*range,tz=me.z+Math.cos(aim)*range;
-      vector.set(tx,aimHeight??world.groundH(tx,tz),tz).project(world.camera);
-      x=vector.x+2*deltaX/b.width;
-      y=vector.y-2*deltaY/b.height;
-      if(vector.z>1||!Number.isFinite(x)||!Number.isFinite(y))return;
-    }
     ray.setFromCamera({x,y},world.camera);
     plane.constant=-me.y;
     const point=world.aimPoint(ray.ray.origin,ray.ray.direction)||ray.ray.intersectPlane(plane,vector);
@@ -359,21 +386,36 @@ export function setupArena({getPilotName,touch,resetTouch}){
       aimHeight=point.y;
     }
   }
+  function mouseAim(e){
+    touchTarget=null;
+    const b=view.getBoundingClientRect();
+    aimAt(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height,state?.players.find(p=>p.id===id));
+  }
+  const boundAxis=value=>Math.max(-1,Math.min(1,value));
   view.onpointermove=e=>{
-    if(e.pointerType!=='touch'){pointerAim(e);return;}
-    if(e.pointerId!==aimDrag?.id)return;
+    if(e.pointerType!=='touch'){if(!aimDrag)mouseAim(e);return;}
+    if(e.pointerId!==aimDrag?.id||!touchTarget)return;
     const deltaX=e.clientX-aimDrag.x,deltaY=e.clientY-aimDrag.y;
     aimDrag.x=e.clientX;aimDrag.y=e.clientY;
-    if(deltaX||deltaY)pointerAim(e,deltaX,deltaY);
+    if(!deltaX&&!deltaY)return;
+    touchTarget.x=boundAxis(touchTarget.x+4*deltaX/view.clientWidth);
+    touchTarget.y=boundAxis(touchTarget.y-4*deltaY/view.clientHeight);
+    touchTarget.moved=true;
   };
   view.onpointerdown=e=>{
     if(e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
-      if(aimDrag)return;
+      const me=state?.players.find(p=>p.id===id);
+      if(aimDrag||!world||!me?.hp)return;
+      if(!touchTarget){
+        const tx=me.x+Math.sin(aim)*range,tz=me.z+Math.cos(aim)*range;
+        vector.set(tx,aimHeight??world.groundH(tx,tz),tz).project(world.camera);
+        touchTarget={x:boundAxis(vector.x),y:boundAxis(vector.y),moved:false};
+      }
       aimDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
     }else{
       firePointer=e.pointerId;
-      pointerAim(e);
+      mouseAim(e);
     }
     view.setPointerCapture(e.pointerId);
   };

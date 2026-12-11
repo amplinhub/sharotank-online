@@ -15,20 +15,35 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
   for(let row=1;row<height;row+=4)ctx.fillRect(0,row,width,1);
 
   function cut(start,span,range,steps){
+    const faces=[],face={};
     ctx.beginPath();
     ctx.moveTo(...origin);
     for(let i=0;i<=steps;i++){
       const angle=start+span*i/steps;
-      const depth=depthAt(pilot,angle,range);
+      face.top=undefined;
+      const depth=depthAt(pilot,angle,range,undefined,face);
       const dx=Math.sin(angle),dz=Math.cos(angle);
-      let rangeOnScreen=depth,point=ground(x+dx*depth,z+dz*depth);
+      const tx=x+dx*depth,tz=z+dz*depth;
+      let rangeOnScreen=depth,point=ground(tx,tz);
       while(!point&&rangeOnScreen>.2){
         rangeOnScreen*=.75;
         point=ground(x+dx*rangeOnScreen,z+dz*rangeOnScreen);
       }
       if(point)ctx.lineTo(...point);
+      const foot=face.top!==undefined&&project(tx,Math.max(face.bottom,groundHeight(tx,tz)+.07),tz);
+      const top=foot&&project(tx,face.top,tz);
+      faces.push(top?{foot,top,depth}:null);
     }
     ctx.closePath();ctx.fill();
+    // The ground sector stops at the obstacle, but its exposed vertical face is visible too.
+    ctx.beginPath();
+    for(let i=1;i<faces.length;i++){
+      const a=faces[i-1],b=faces[i];
+      if(!a||!b||Math.abs(a.depth-b.depth)>.5+2*Math.min(a.depth,b.depth)*span/steps)continue;
+      ctx.moveTo(...a.foot);ctx.lineTo(...b.foot);
+      ctx.lineTo(...b.top);ctx.lineTo(...a.top);ctx.closePath();
+    }
+    ctx.fill();
   }
   ctx.globalCompositeOperation='destination-out';
   ctx.fillStyle='#000';
@@ -48,4 +63,28 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
     if(!start||!end)continue;
     ctx.beginPath();ctx.moveTo(...start);ctx.lineTo(...end);ctx.stroke();
   }
+}
+
+export function drawDamageArcs(ctx,pilot,hits,now,project){
+  const radius=4.25;
+  ctx.save();
+  ctx.strokeStyle='#ff3535';
+  ctx.lineCap='round';
+  for(const hit of hits){
+    const fraction=Math.max(0,(now-hit.started)/hit.duration);
+    if(fraction>=1)continue;
+    const strength=Math.min(1,Math.sqrt(hit.amount/45));
+    ctx.globalAlpha=(hit.weapon===0?.16*Math.min(1,Math.sqrt(hit.amount/4)):strength)*(1-fraction)**2;
+    ctx.lineWidth=hit.weapon===0?2:2+2.5*strength;
+    ctx.beginPath();
+    let continuous=false;
+    for(let i=0;i<=16;i++){
+      const angle=hit.yaw+Math.PI/2*(i/16-.5);
+      const point=project(pilot.x+Math.sin(angle)*radius,pilot.y+.18,pilot.z+Math.cos(angle)*radius);
+      if(point)ctx[continuous?'lineTo':'moveTo'](...point);
+      continuous=Boolean(point);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 }

@@ -37,13 +37,19 @@ export const tests=[{name:'постоянные комнаты через мен
         let death;
         Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(handler){
           descriptor.set.call(this,handler&&function(event){
-            if(!window.testDefeat)return handler.call(this,event);
+            if(!window.testDefeat&&!window.testOpponent)return handler.call(this,event);
             const msg=JSON.parse(event.data);
             const self=msg.players?.find(p=>p.name==='Первый');
             if(!self||!msg.pilot)return handler.call(this,event);
-            death??=msg.time;
-            msg.wrecks=[{...self,id:'test-wreck',pilot:self.id,death}];
-            self.hp=0;msg.pilot.death=death;
+            if(window.testOpponent){
+              const other=msg.players.findIndex(p=>p.name==='Второй');
+              if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,hidden:window.testOpponent==='hidden'};
+            }
+            if(window.testDefeat){
+              death??=msg.time;
+              msg.wrecks=[{...self,id:'test-wreck',pilot:self.id,death}];
+              self.hp=0;msg.pilot.death=death;
+            }
             handler.call(this,new MessageEvent('message',{data:JSON.stringify(msg)}));
           });
         }});
@@ -55,6 +61,13 @@ export const tests=[{name:'постоянные комнаты через мен
         open=(quality)=>{
           const world=factory(quality);
           window.testMatchWorld=world;
+          const impact=world.impactFx,smoke=world.wreckSmoke;
+          window.testWreck={bursts:0,smoke:0};
+          world.impactFx=(event,anchor)=>{
+            if(event.kind==='wreck')window.testWreck.bursts++;
+            return impact(event,anchor);
+          };
+          world.wreckSmoke=(...position)=>{window.testWreck.smoke++;return smoke(...position);};
           const makeModel=world.makeModel;
           world.makeModel=color=>{
             const model=makeModel(color);
@@ -118,6 +131,11 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForSelector('.arenaTankReadout[aria-label*="Пушка"]');
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
+    await p.evaluate(()=>{window.testOpponent='visible';});
+    await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
+    await p.evaluate(()=>{window.testOpponent='hidden';});
+    await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor({state:'hidden'});
+    await p.evaluate(()=>{window.testOpponent=null;});
     const player=()=>lastSnapshot.players.find(v=>v.name==='Первый');
     const original=player();
     const touch=await p.context().newCDPSession(p);
@@ -143,18 +161,40 @@ export const tests=[{name:'постоянные комнаты через мен
       await awaitInput(input=>input!==previous);
       assert.deepEqual(aimOf(lastInput),aimOf(previous));
     };
-    const start=screenPoint(.22,.42), right=screenPoint(.46,.42), up=screenPoint(.46,.31);
+    const start=screenPoint(.5,.42);
     await unchangedAfter('touchStart',[start]);
+    const target=p.locator('.arenaAimTarget');
+    const center=async ()=>target.evaluate(node=>{
+      const matrix=new DOMMatrix(node.style.transform);
+      return {x:matrix.e,y:matrix.f};
+    });
+    const waitForTarget=async (x,y)=>p.waitForFunction(({x,y})=>{
+      const matrix=new DOMMatrix(document.querySelector('.arenaAimTarget').style.transform);
+      return Math.abs(matrix.e-x)<1.5&&Math.abs(matrix.f-y)<1.5;
+    },{x,y},{timeout:4000});
+    await target.waitFor();
+    const initial=await center();
+    const dx=initial.x<bounds.x+bounds.width/2?46:-46;
+    const dy=initial.y<bounds.y+bounds.height/2?40:-40;
+    const right={x:start.x+dx,y:start.y},up={x:right.x,y:right.y+dy};
     const initialYaw=lastInput.yaw;
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[right]});
     await awaitInput(input=>Math.abs(input.yaw-initialYaw)>.05);
-    const horizontalRange=lastInput.range;
+    await p.waitForFunction(()=>!document.querySelector('.arenaAimTarget').classList.contains('arenaAimLocked'));
+    const actual=p.locator('.arenaPilotHud #ret');
+    await actual.waitFor();
+    assert.equal(await actual.evaluate(node=>getComputedStyle(node).opacity),'0.55');
+    await waitForTarget(initial.x+2*dx,initial.y);
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[up]});
-    await awaitInput(input=>Math.abs(input.range-horizontalRange)>.1);
+    await waitForTarget(initial.x+2*dx,initial.y+2*dy);
+    const dragged=await center();
     assert.equal(lastInput.fire,false);
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await unchangedAfter('touchStart',[screenPoint(.79,.65)]);
-    await unchangedAfter('touchEnd',[]);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[screenPoint(.79,.25)]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const previous=lastInput;
+    await awaitInput(input=>input!==previous);
+    assert.deepEqual(await center(),dragged);
     const fire=await p.locator('#bFire').boundingBox();
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fire.x+fire.width/2,y:fire.y+fire.height/2}]});
     const fireDeadline=Date.now()+4000;
@@ -184,10 +224,13 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Кладбище'));
     await p.evaluate(()=>{window.testDefeat=true;});
     await p.waitForSelector('.arenaDefeat .bru');
+    const defeatWorld=p.frames().find(f=>f.url().endsWith('#match-cem'));
+    await defeatWorld.waitForFunction(()=>window.testWreck.bursts===1&&window.testWreck.smoke>=2);
     assert.equal(await p.locator('.arenaDefeat .bru').textContent(),'Танк подбит');
     assert.equal(await p.locator('.arenaRespawnWait progress').isVisible(),true);
     assert.equal(await p.locator('.arenaRespawn').isVisible(),false);
     await p.waitForSelector('.arenaRespawn:not([hidden])');
+    assert.equal(await defeatWorld.evaluate(()=>window.testWreck.bursts),1);
     assert.equal(await p.locator('.arenaRespawnWait').isVisible(),false);
     await p.tap('.arenaRespawn');
     await p.waitForTimeout(150);
