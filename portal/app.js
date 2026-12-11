@@ -17,7 +17,8 @@ const leaderStatus = $('leader-status');
 const refresh = $('refresh');
 const profileKey = 'amplinhub.portal.profile.v1';
 const refreshInterval = 60_000;
-const isPhone = matchMedia('(pointer: coarse) and (hover: none)');
+const isPhone = () => matchMedia('(pointer: coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && matchMedia('(any-pointer: coarse), (max-width: 768px)').matches);
 const gameUrl = new URL('../game.html?portal=1', document.baseURI);
 const presetTanks = new Map([
   ['base', 'Шаротанк 5T-L'], ['ten', 'ЛТ-7 «Тень»'], ['krep', 'ТТ-14 «Крепость»'],
@@ -107,7 +108,7 @@ function startGame(openProfile = false) {
     }
   }
   if (!frame) loadGame();
-  if (isPhone.matches && !isFullscreen()) enterFullscreen();
+  if (isPhone() && !isFullscreen()) enterFullscreen();
   else game.scrollIntoView({ block: 'nearest' });
 }
 
@@ -198,7 +199,7 @@ for (const tab of tabs) {
     selectTab(selection, true);
   });
 }
-if (isPhone.matches) selectTab($('tab-phone'));
+if (isPhone()) selectTab($('tab-phone'));
 
 function skeleton() {
   rows.setAttribute('aria-busy', 'true');
