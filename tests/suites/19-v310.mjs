@@ -66,10 +66,10 @@ const fireAt = (c, x, y, z, o = {}) => c.js(([x, y, z, o]) => { const D = __dbg,
   D.proj.push({ x: sx, y, z: sz, vx: -Math.cos(a) * sp, vy: 0, vz: -Math.sin(a) * sp, w, life: 1, enemy: !!o.enemy, mesh: new THREE.Mesh() }); }, [x, y, z, o]);
 
 tests.push(
-  { name: 'story: 20 missions, «Колокол тишины» untouched, new kinds train/ford/tower, voices on the radio', timeout: 60, async run(ctx) {
+  { name: 'story: 20 missions, revised HQ briefs, train/ford/tower, voices on the radio', timeout: 60, async run(ctx) {
     const a = await client({ name: 'st-voices' }); ctx.clients.push(a);
     const r = await a.js(() => { const D = __dbg, S = D.STORY; return { n: S.length, k: S.map(m => m.k).join(','), bell: S[18].title, bellBrief: S[18].brief.startsWith('Это предпоследний рубеж'), posts: S.filter(m => m.post).length }; });
-    assert(r.n === 20 && r.k.includes('train') && r.k.includes('ford') && r.k.includes('tower') && r.bell === 'Колокол тишины' && r.bellBrief && r.posts >= 14, 'story: ' + JSON.stringify(r));
+    assert(r.n === 20 && r.k.includes('train') && r.k.includes('ford') && r.k.includes('tower') && r.bell === 'Колокол' && r.bellBrief && r.posts >= 14, 'story: ' + JSON.stringify(r));
     await a.js(() => { __dbg.radioSay('ПРОВЕРКА СВЯЗИ.', 'liu'); });
     const v = await a.until(() => { const b = document.querySelector('#radio'); return !b.hidden && b.dataset.w === 'liu' && b.querySelector('.who').textContent; }, null, { timeout: 6000 });
     assert(v && /Лю/.test(v), 'Liu plate: ' + v);
@@ -78,6 +78,7 @@ tests.push(
     // the first mission done → Mei speaks after it
     await a.js(() => { const D = __dbg; D.MS.i = 0; D.MS.active = true; D.forceWin(); });
     assert(await a.until(() => document.querySelector('#radio').dataset.w === 'mei', null, { timeout: 15000 }), 'Mei did not speak after mission 1');
+    assert(await a.until(() => document.querySelector('#radioTx').textContent.includes('будем знакомиться с твоей машиной.'), null, { timeout: 15000 }), 'Mei did not use the revised line');
   } },
   { name: 'Mei in the garage: greets, advises an upgrade for the next mission, reacts to a purchase', timeout: 60, async run(ctx) {
     const a = await client({ name: 'st-mei' }); ctx.clients.push(a);
