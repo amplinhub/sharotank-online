@@ -3,6 +3,9 @@ import {BATTLE_WEAPONS} from '../lib/battle-rules.js';
 export function createMatchHud(panel){
   const host=panel.querySelector('.arenaPilotHud');
   const requested=host.querySelector('.arenaAimTarget');
+  const weaponSlot=host.querySelector('.arenaWeapon .k'),weaponName=host.querySelector('.arenaWeaponName');
+  const ammo=host.querySelector('.arenaWeapon .am'),weaponState=host.querySelector('.arenaWeaponState');
+  const weaponBar=host.querySelector('.arenaWeapon .bar i'),weaponLights=host.querySelectorAll('.arenaWeapon .chm i');
   const el=id=>document.getElementById(id);
   const ret=el('ret'),nodes=[ret,document.querySelector('.bc')];
   const anchors=new Map();
@@ -49,6 +52,15 @@ export function createMatchHud(panel){
     text(el('stab'),tilt>=.8?`Крен ${tilt.toFixed(1)}°`:pilot.stability>=.99?'Стаб ●':'Стаб ○');
     el('stab').classList.toggle('bad',tilt>=.8);
     text(el('spd'),String(Math.round(Math.hypot(self.vx,self.vz)*3.6)));
+    const index=pilot.weapon,selected=BATTLE_WEAPONS[index],count=pilot.ammo?.[index]??0;
+    const remaining=Math.max(pilot.reload??0,pilot.swap??0);
+    const progress=pilot.hot?1-pilot.heat:remaining?1-remaining/Math.max(350,(selected.reload??0)*1000):1;
+    text(weaponSlot,String(index+1).padStart(2,'0'));text(weaponName,selected.name);text(ammo,String(count));
+    ammo.classList.toggle('low',count<selected.capacity*.2);
+    weaponLights.forEach((light,i)=>light.classList.toggle('on',i===index));
+    text(weaponState,pilot.hot?'Перегрев':!count?'Пусто':remaining?`${(remaining/1000).toFixed(1)} с`:'Готов');
+    weaponState.classList.toggle('bad',pilot.hot||!count);
+    weaponBar.style.width=`${Math.max(0,Math.min(1,progress))*100}%`;
   }
   return {hide,render};
 }

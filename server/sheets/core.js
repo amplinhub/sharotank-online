@@ -70,6 +70,19 @@ function shHandle(db, p, now, hash) {
   var a = p.a || '';
   if (a === 'ping') return { ok: true, ver: SH_VER };
 
+  if (a === 'matchTicket' || a === 'matchProfile') {
+    if (!/^[a-f0-9-]{36}$/.test(p.connection || '') || !/^[a-f0-9]{64}$/.test(p.ticket || '')) return shErr('bad');
+    var key = 'match:' + hash(p.connection + ':' + p.ticket);
+    if (a === 'matchProfile') {
+      var cached = db.cacheGet(key, now);
+      return cached ? JSON.parse(cached) : shErr('auth');
+    }
+    var pilot = shAuth(db, p, now, hash);
+    if (typeof pilot === 'string') return shErr(pilot);
+    db.cachePut(key, JSON.stringify({ok:true,nick:pilot.nick,av:shAv(pilot.av)}), 120, now);
+    return {ok:true};
+  }
+
   if (a === 'reg') {
     if (!shNickOk(p.nick)) return shErr('nick'); if (!shPinOk(p.pin)) return shErr('pin');
     if (shByNick(db, p.nick)) return shErr('nick_taken');

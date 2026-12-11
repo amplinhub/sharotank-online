@@ -17,7 +17,7 @@ export async function sheetsCall(a, params = {}, timeout = 20000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeout);
   /* v31.0: a long request (cloud save) goes as POST with a form body — still a «simple» CORS request, Apps Script reads it in doPost(e.parameter) */
   let init = { signal: ctl.signal, redirect: 'follow' };
-  if (u.toString().length > 1800) { const b = new URLSearchParams(u.search); u.search = ''; init = Object.assign(init, { method: 'POST', body: b }); }
+  if (a === 'matchTicket' || u.toString().length > 1800) { const b = new URLSearchParams(u.search); u.search = ''; init = Object.assign(init, { method: 'POST', body: b }); }
   try { const r = await fetch(u.toString(), init); const j = await r.json(); return j && typeof j === 'object' ? j : { ok: false, err: 'bad' }; }
   catch (_) { return { ok: false, err: 'net' }; }
   finally { clearTimeout(t); }

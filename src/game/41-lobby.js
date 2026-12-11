@@ -15,7 +15,13 @@ window.__lb=LB;
 function makeArenaTank(color,quality){
   return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:1,skin:{...TANK_SKIN,turret:color}});
 }
-if(!matchView) setupArena({getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput});
+if(!matchView) setupArena({getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput,social:{
+  account:()=>DRV.nick,friend:nick=>DRV.friends.includes(nick),setFriend:(nick,on)=>drvMatchFriend(nick,on),
+  open:nick=>drvMatchOpen(nick),close:()=>drvClose(),avatar:index=>avSvg(index),
+  ticket:connection=>drvMatchTicket(connection),
+  tankIcon:'<svg class="arenaGuestIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6v13M19 6v13M7 14h10M12 10V3"/><circle cx="12" cy="12" r="4"/></svg>',
+  ammoIcons:[AM_ICO.mg,AM_ICO.cn,AM_ICO.rk],ammoNames:['Миниган','Пушка','Ракеты']
+}});
 
 function lbSec(id,msg){ for(const s of ['lbMenu','lbRoom','lbMsg']) $('#'+s).hidden=s!==id; if(msg!==undefined) $('#lbMsgTx').textContent=msg; }
 function lbRender(){

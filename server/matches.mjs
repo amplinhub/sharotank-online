@@ -9,6 +9,7 @@ import { Arena, modes } from './arena.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 const pagesOrigin=process.env.MATCH_PAGES_ORIGIN;
+const profileUrl=process.env.MATCH_PROFILE_URL?new URL(process.env.MATCH_PROFILE_URL):null;
 const records=process.env.MATCH_RESULTS_DIR || fileURLToPath(new URL('../test-results/matches/',import.meta.url));
 await mkdir(records,{recursive:true});
 async function save(result) {
@@ -63,9 +64,18 @@ sockets.on('connection',(ws,req)=>{
       const name=String(m.name||'').trim().slice(0,20)||('Пилот '+id.slice(0,4));
       room.join(id,name,Date.now());
       ws.room=room; ws.playerId=id; ws.pilotName=name;
-      ws.send(JSON.stringify({t:'joined',id,drive:'campaign'}));
+      ws.send(JSON.stringify({t:'joined',id,drive:'campaign',profiles:Boolean(profileUrl)}));
+    } else if(room && m.t==='profile' && profileUrl && !ws.profileCheck && typeof m.ticket==='string' && /^[a-f0-9]{64}$/.test(m.ticket)){
+      ws.profileCheck=true;
+      const body=new URLSearchParams({a:'matchProfile',connection:id,ticket:m.ticket});
+      fetch(profileUrl,{method:'POST',body,signal:AbortSignal.timeout(6000)}).then(r=>r.json()).then(p=>{
+        if(!p.ok||typeof p.nick!=='string'||!Number.isInteger(p.av)||p.av<0||p.av>8)return;
+        ws.matchProfile={nick:p.nick,av:p.av};
+        const player=room.players.get(id);
+        if(player)player.profile=ws.matchProfile;
+      }).catch(()=>{});
     } else if (room && m.t==='play' && !room.players.has(id)) {
-      room.join(id,ws.pilotName,Date.now());
+      room.join(id,ws.pilotName,Date.now(),ws.matchProfile);
     } else if (room) room.input(id,m,Date.now());
   });
   ws.on('close',()=>room?.leave(id));

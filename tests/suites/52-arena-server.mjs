@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -9,11 +10,17 @@ import {BATTLE_PROTOCOL} from '../../src/lib/battle-rules.js';
 import WebSocket from 'ws';
 import { chromium } from 'playwright';
 import { ROOT } from '../harness.mjs';
+import { startSheets } from '../net/sheets-mock.mjs';
 
 export const tests=[{name:'постоянные комнаты через меню, два клиента и зритель',browser:false,timeout:120,async run(){
   const records=await mkdtemp(path.join(tmpdir(),'sharotank-match-'));
+  const sheets=await startSheets();
+  async function profileCall(params){
+    return (await fetch(sheets.url+'?'+new URLSearchParams(params))).json();
+  }
+  for(const [nick,av] of [['Первый',2],['Второй',5]])assert.equal((await profileCall({a:'reg',nick,pin:'1234',av})).ok,true);
   const proc=spawn(process.execPath,['server/matches.mjs'],{cwd:ROOT,windowsHide:true,
-    env:{...process.env,MATCH_HOST:'127.0.0.1',MATCH_PORT:'0',MATCH_RESULTS_DIR:records,MATCH_PAGES_ORIGIN:'https://amplinhub.github.io'}});
+    env:{...process.env,MATCH_HOST:'127.0.0.1',MATCH_PORT:'0',MATCH_RESULTS_DIR:records,MATCH_PAGES_ORIGIN:'https://amplinhub.github.io',MATCH_PROFILE_URL:sheets.url}});
   const sockets=[];
   let browser;
   try {
@@ -32,15 +39,18 @@ export const tests=[{name:'постоянные комнаты через мен
     let lastSnapshot,lastInput,respawnRequest;
     await p.addInitScript(()=>{
       if(!location.hash){
-        localStorage.setItem('sharotank_drv_v2',JSON.stringify({nick:'Первый'}));
+        localStorage.setItem('sharotank_drv_v2',JSON.stringify({nick:'Первый',pin:'1234',av:2}));
         const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
         let death;
         Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(handler){
           descriptor.set.call(this,handler&&function(event){
-            if(!window.testDefeat&&!window.testOpponent)return handler.call(this,event);
+            if(!window.testDefeat&&!window.testOpponent&&!window.testKillFeed)return handler.call(this,event);
             const msg=JSON.parse(event.data);
             const self=msg.players?.find(p=>p.name==='Первый');
             if(!self||!msg.pilot)return handler.call(this,event);
+            if(window.testKillFeed){
+              msg.killFeed=[{id:990,time:msg.time,victim:'Третий',killer:'Второй',weapon:1},{id:991,time:msg.time,victim:'Четвёртый'}];
+            }
             if(window.testOpponent){
               const other=msg.players.findIndex(p=>p.name==='Второй');
               if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,hidden:window.testOpponent==='hidden'};
@@ -90,10 +100,11 @@ export const tests=[{name:'постоянные комнаты через мен
       });
     });
     p.on('pageerror',e=>errors.push(String(e)));
-    await p.goto(origin); await p.tap('#bMatches');
+    await p.goto(origin+'/?sheets='+encodeURIComponent(sheets.url)); await p.tap('#bMatches');
     assert.equal(await p.locator('#netArena input').inputValue(),'Первый');
     assert.equal(await p.locator('.arenaQuality').count(),0);
     await p.tap('[data-mode="ffa"]'); await p.waitForSelector('.arenaView .arenaScene');
+    assert.equal((await p.locator('.arenaView').boundingBox()).y,0);
     const west=p.frames().find(f=>f.url().endsWith('#match-cem'));
     await west.waitForFunction(()=>window.testTurretDrawn);
     const metrics=await west.evaluate(()=>{
@@ -129,8 +140,34 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForFunction(()=>/мс/.test(document.querySelector('.arenaPing').textContent));
     await p.tap('#bSwap');
     await p.waitForSelector('.arenaTankReadout[aria-label*="Пушка"]');
+    await p.waitForFunction(()=>document.querySelector('.arenaWeaponName')?.textContent==='Пушка');
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
+    const ticket=randomBytes(32).toString('hex');
+    assert.equal((await profileCall({a:'matchTicket',connection:second.id,ticket,nick:'Второй',pin:'1234'})).ok,true);
+    assert.equal((await profileCall({a:'matchProfile',connection:randomBytes(18).toString('hex'),ticket})).ok,false);
+    second.ws.send(JSON.stringify({t:'profile',ticket}));
+    await p.evaluate(()=>{window.testKillFeed=true;});
+    await p.locator('.arenaKillFeed li').filter({hasText:'Четвёртый'}).waitFor();
+    assert.equal(await p.locator('.arenaKillFeed li').filter({hasText:'Третий'}).locator('svg').count(),1);
+    await p.evaluate(()=>{window.testKillFeed=false;});
+    await p.tap('.arenaMenuToggle');
+    await p.tap('.arenaPlayers');
+    const rival=p.locator('.arenaRoster tr').filter({hasText:'Второй'});
+    await rival.getByRole('button',{name:'В друзья'}).waitFor();
+    assert.equal(await rival.locator('td').last().textContent(),'0/0');
+    await rival.getByRole('button',{name:'Второй',exact:true}).tap();
+    await p.locator('#netArena .dmenu').getByRole('button',{name:'Чат'}).tap();
+    await p.locator('#drvTxt').waitFor();
+    const sameMatch=lastInput.match;
+    await p.keyboard.down('KeyW');
+    await p.waitForTimeout(200);
+    await p.keyboard.up('KeyW');
+    assert.deepEqual([lastInput.match,lastInput.move,lastInput.fire],[sameMatch,0,false]);
+    assert.ok((await profileCall({a:'card',nick:'Первый',pin:'1234',who:'Второй'})).friend);
+    await p.tap('#drvClose');
+    await p.locator('#drivers').waitFor({state:'hidden'});
+    await p.locator('.arenaKillFeed li').first().waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testOpponent='visible';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
     await p.evaluate(()=>{window.testOpponent='hidden';});
@@ -210,7 +247,7 @@ export const tests=[{name:'постоянные комнаты через мен
     const [state]=await once(viewer.ws,'message');
     const snap=JSON.parse(state);
     assert.equal(snap.players.length,4);assert.ok(!snap.players.some(v=>v.id===viewer.id));
-    await p.click('.arenaExit');
+    await p.tap('.arenaMenuToggle');await p.tap('.arenaExit');
     let current;
     do {current=JSON.parse((await once(second.ws,'message'))[0]);} while(current.players.length===4);
     assert.equal(current.match,snap.match);assert.equal(current.phase,'playing');
@@ -235,10 +272,11 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.tap('.arenaRespawn');
     await p.waitForTimeout(150);
     assert.equal(respawnRequest?.match,lastSnapshot.match);
-    await p.click('.arenaExit');
+    await p.tap('.arenaMenuToggle');await p.tap('.arenaExit');
     assert.deepEqual(errors,[]);
   } finally {
     for (const ws of sockets) ws.terminate();
     await browser?.close();proc.kill();
+    await sheets.close();
   }
 }}];

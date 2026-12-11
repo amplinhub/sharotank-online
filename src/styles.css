@@ -155,9 +155,9 @@ body.crit #critV{animation:cv .9s ease-in-out infinite alternate}
 .mt svg{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:var(--dim);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:stroke .15s}
 .mt span{display:flex;flex-direction:column;gap:1px;min-width:0}
 .mt small{font-size:8.5px;letter-spacing:.12em;color:var(--dim)}
-#bSnd small::before,#bTouch small::before{content:"выкл"}#bSnd.on small::before,#bTouch.on small::before{content:"вкл"}
+:is(#bSnd,.arenaSound,#bTouch) small::before{content:"выкл"}:is(#bSnd,.arenaSound,#bTouch).on small::before{content:"вкл"}
 .mt.on small{color:var(--acc)}.mt.on svg,#bDrv2 svg,#bHelp svg{stroke:var(--acc)}
-#bSnd .x{display:none}#bSnd:not(.on) .x{display:inline}#bSnd:not(.on) .w{display:none}
+:is(#bSnd,.arenaSound) .x{display:none}:is(#bSnd,.arenaSound):not(.on) .x{display:inline}:is(#bSnd,.arenaSound):not(.on) .w{display:none}
 .where{font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
 .where.safe{color:var(--acc)}
 
@@ -774,10 +774,31 @@ body.garage #radio{display:none}
 
 .offline #bMatches,.solo #bMatches {display:none}
 #netArena{position:fixed;inset:0;z-index:1000;background:rgba(6,12,26,.9);color:var(--ink)}
-#netArena header{position:absolute;inset:0 0 auto;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:4;padding:6px 14px;background:#0b1423;border-bottom:1px solid var(--line)}
-#netArena h2{font:700 clamp(12px,2vw,18px) var(--f-disp);margin:0}
-.arenaStatus{display:flex;align-items:center;gap:9px;white-space:nowrap}
-.arenaPing{font:600 11px var(--f-mono);color:var(--dim);font-variant-numeric:tabular-nums}
+.arenaTop{z-index:4}
+.arenaTop .trh{pointer-events:none}
+.arenaTop .mbtn,.arenaTop .trm{pointer-events:auto}
+.arenaInfo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 6px;max-width:calc(56vw - 75px);font:600 9px var(--f-mono);text-shadow:0 1px 4px #07101f}
+.arenaInfo h2,.arenaPing{margin:0;font:inherit;white-space:nowrap}
+.arenaTop .trm{position:relative;z-index:2}
+.arenaMenuToggle[aria-expanded="true"]{border-color:var(--acc);color:var(--ink)}
+.arenaRoster{margin-top:8px;max-height:45dvh;overflow:auto}
+.arenaRoster table{border-collapse:collapse;width:100%;text-align:left;font:600 12px var(--f-mono)}
+.arenaRoster th,.arenaRoster td{padding:4px;border-bottom:1px solid var(--line)}
+.arenaRoster th:last-child,.arenaRoster td:last-child{text-align:right;white-space:nowrap}
+.arenaPilotName{display:block;color:var(--ink);max-width:100%;overflow-wrap:anywhere;text-align:left}
+button.arenaPilotName:hover,button.arenaPilotName:focus-visible{color:var(--acc)}
+.arenaAvatar{width:30px;color:var(--dim)}
+.arenaAvatar svg{width:28px;height:28px;vertical-align:middle}
+.arenaGuestIcon{stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round}
+.arenaRoster p{color:var(--warn);font-size:11px}
+.arenaKillFeed{position:absolute;right:0;top:35px;display:grid;justify-items:end;gap:3px;list-style:none;margin:0;padding:0;width:max-content;max-width:min(85vw,340px);font:600 11px var(--f-mono);pointer-events:none}
+.arenaKillFeed li{display:flex;align-items:center;gap:5px;max-width:100%;padding:3px 5px;background:var(--panel);animation:arenaKillFade 5.4s linear forwards}
+.arenaKillFeed li span:not(.arenaKillIcon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arenaKillIcon{flex:none;color:var(--acc)}
+.arenaKillIcon svg{width:14px;height:14px;vertical-align:middle}
+@keyframes arenaKillFade{0%,92.59%{opacity:1}100%{opacity:0}}
+body:has(#netArena:not([hidden])) :is(#drivers,#drvReply,#drvNotes){z-index:1010}
+body.arena-ui-blocked .pad{visibility:hidden}
 #netArena .arenaSelect{box-sizing:border-box;position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);min-inline-size:0;width:min(460px,94vw);max-height:calc(100dvh - 70px);gap:10px;padding:16px;overscroll-behavior:contain}
 .arenaSelect h1,.arenaSelect p{margin:0}
 .arenaSelect p,.arenaSelect label{font:600 12px var(--f-mono);color:var(--dim)}
@@ -786,7 +807,7 @@ body.garage #radio{display:none}
 .arenaSelect input:focus{border-color:var(--acc)}
 .arenaMode{display:flex;justify-content:space-between}
 .arenaMode small{color:var(--dim);font-family:var(--f-mono)}
-#netArena .arenaView{position:absolute;inset:52px 0 0;touch-action:none}
+#netArena .arenaView{position:absolute;inset:0;touch-action:none}
 #netArena .arenaView>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .arenaSight{z-index:1;pointer-events:none}
 .arenaPilotHud{position:absolute;inset:0;z-index:2;pointer-events:none}
@@ -798,8 +819,9 @@ body.garage #radio{display:none}
 #netArena .arenaPilotHud .bc{display:flex}
 #netArena .arenaPilotHud #hz{display:block}
 .arenaPilotHud .bc>.gauge:last-child{display:none}
-#netArena output{position:absolute;top:60px;right:10px;max-width:48%;white-space:pre-line;text-align:right;background:var(--panel);padding:4px 6px;font:11px var(--f-mono);pointer-events:none;z-index:3}
-#netArena output:empty{display:none}
+.arenaWeapon .wbox{pointer-events:none}
+.arenaWeapon .wdrum{cursor:default}
+.arenaWeaponState{min-width:58px;text-align:right;color:var(--acc);white-space:nowrap}
 .arenaPlay{position:absolute;z-index:3;bottom:24px;left:50%;transform:translateX(-50%)}
 body.arena-driving .pad{z-index:1001}
 body.arena-driving #bShield{display:none!important}
@@ -814,7 +836,7 @@ body.arena-driving #bFire.on{color:#0a1322}
 .arenaTankReadout span:first-child{color:var(--armor-color)}
 .arenaTankReadout svg{width:12px;height:12px}
 .arenaTankReadout small{font-size:9px;opacity:.75}
-.arenaDefeat{position:absolute;inset:52px 0 0;z-index:3;display:grid;place-items:center;background:rgba(8,11,19,.44);text-align:center}
+.arenaDefeat{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(8,11,19,.44);text-align:center}
 .arenaDefeatBody{display:grid;justify-items:center;gap:12px;padding:20px;animation:arenaDefeatIn .25s ease-out both}
 .arenaDefeat .bcn{color:var(--warn)}
 .arenaRespawnWait progress{width:160px;max-width:65vw;height:6px;accent-color:var(--acc)}
