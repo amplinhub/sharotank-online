@@ -1,0 +1,56 @@
+name: Release matches to VPS
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Full commit SHA from main'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matches-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: matches-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the requested commit
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          [[ $REVISION =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" HEAD
+      - name: Release and verify matches
+        env:
+          REVISION: ${{ inputs.revision }}
+          SSH_HOST: ${{ vars.MATCHES_SSH_HOST }}
+          SSH_USER: ${{ vars.MATCHES_SSH_USER }}
+          MATCH_ORIGIN: ${{ vars.MATCHES_ORIGIN }}
+          SSH_KEY: ${{ secrets.MATCHES_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.MATCHES_SSH_KNOWN_HOSTS }}
+        run: |
+          [[ $SSH_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ $SSH_USER =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ $MATCH_ORIGIN =~ ^https://[a-zA-Z0-9.-]+$ ]]
+          test -n "$SSH_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -i "$ssh_dir/key" -l "$SSH_USER" "$SSH_HOST" \
+            bash -s -- "$REVISION" "$MATCH_ORIGIN" < server/release-matches.sh
