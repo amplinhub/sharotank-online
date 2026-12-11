@@ -50,6 +50,8 @@ function drvTick(dt){ cloudTick(dt); chatTick(dt); const e=BOSS.e;
   if(e&&!e.dead&&!transit&&!LOC.safe){ const f=DRV.fight&&DRV.fight.e===e?DRV.fight:(DRV.fight={e,t:0,hp:TK.hp,lost:0,max:maxHP()}); f.t+=dt; if(TK.hp<f.hp) f.lost+=f.hp-TK.hp; f.hp=TK.hp; }
   if(LOC.safe&&DRV.dbg) DRV.dbg=false;
   if(DRV.ls&&(DRV.lsT=(DRV.lsT||0)-dt)<=0){ DRV.lsT=5; drvSave(); }
+  drvOnlineTick(dt); }
+function drvOnlineTick(dt){
   if(!drvOn()||!DRV.nick||document.hidden) return;
   DRV.beatT=(DRV.beatT==null?DRV_BEAT:DRV.beatT)-dt;
   if((DRV.syncT-=dt)<=0&&(DRV.dirty||DRV.beatT<=0)){ DRV.syncT=DRV_SYNC; DRV.beatT=DRV_BEAT; drvSync(); }
@@ -103,10 +105,35 @@ function drvOpen(){ const D=$('#drivers'); clearTimeout(DRVUI.closeT); D.classLi
   if(!DRV.nick){ $('#drvReg').hidden=false; $('#drvMain').hidden=true; drvRegRender(); return; }
   $('#drvReg').hidden=true; $('#drvMain').hidden=false; if(DRVUI.view==='card') DRVUI.view=DRVUI.tab; drvRender();
   if(Date.now()-DRV.cache.topT>45000) DRV.topT=0; if(Date.now()-(DRV.cache.newsT||0)>60000) DRV.newsT=0; }
-function drvClose(){ const D=$('#drivers'); drvMenuClose(); D.classList.add('out'); drvTkStop(); clearTimeout(DRVUI.closeT); DRVUI.closeT=setTimeout(()=>{ D.hidden=true; D.classList.remove('out'); },190); }
+function drvClose(){ const D=$('#drivers'); DRVUI.matchChat=''; drvMenuClose(); D.classList.add('out'); drvTkStop(); clearTimeout(DRVUI.closeT); DRVUI.closeT=setTimeout(()=>{ D.hidden=true; D.classList.remove('out'); },190); }
 function drvTab(t){ if(DRVUI.tab===t&&DRVUI.view===t) return; DRVUI.tab=DRVUI.view=t; drvMsg(''); DRVUI.stag=true; drvRender(); drvAnim($('#drvBody')); }
 function drvCardOpen(who){ DRVUI.view='card'; DRVUI.who=who; DRVUI.med=''; DRVUI.caKey=''; DRVUI.txt=''; DRVUI.pane='chat'; DRVUI.seen=new Set(); DRVUI.menu=null; DRV.chatT=12; drvMsg('');
   if(DRV.unread[who]){ delete DRV.unread[who]; drvSave(); } drvRender(); drvAnim($('#drvCard')); if(who!==DRV.nick) drvCardFetch(who); }
+
+async function drvMatchTicket(connection){
+  if(!drvOn()||!DRV.nick||!/^\d{4}$/.test(DRV.pin)||!crypto.getRandomValues)return null;
+  const ticket=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+  const result=await drvCall('matchTicket',{connection,ticket},true);
+  return result.ok?ticket:null;
+}
+async function drvMatchFriend(who,on){
+  const r=await drvCall('friend',{who,on:on?'1':'0'},true);
+  if(!r.ok)return drvErr(r);
+  DRV.friends=r.friends;medalsCheck();drvSave();
+  return '';
+}
+async function drvMatchOpen(who){
+  DRVUI.matchChat=who||'';
+  drvOpen();
+  if(!who||!DRV.nick||!drvOn())return;
+  drvCardOpen(who);
+  if(!DRV.friends.includes(who)){
+    const error=await drvMatchFriend(who,true);
+    if($('#drivers').hidden||DRVUI.matchChat!==who||DRVUI.who!==who)return;
+    if(error){drvMsg(error,true);return;}
+    DRVUI.caKey='';drvCardRender();drvCardFetch(who);
+  }
+}
 
 /* registration / login: one form, one main button */
 function drvRegRender(){ const reg=DRVUI.mode==='reg';
@@ -118,7 +145,8 @@ async function drvAuth(kind){ const nick=$('#drvNick').value.trim(), pin=$('#drv
   const r=await drvCall(kind,{nick,pin,av:DRV.av}); b.disabled=false;
   if(!r.ok) return drvMsg(DRV_ERR[r.err]||'Не получилось',true);
   DRV.nick=r.me.nick; DRV.pin=pin; if(kind==='login') DRV.av=r.me.av|0; drvMerge(r.me); if(kind==='login') cloudLogin(r); else { CLOUD.ready=true; CLOUD.force=true; CLOUD.up=''; cloudKeep(); } DRV.cache.cards={}; DRV.dirty=true; DRV.syncT=0.3; DRV.topT=0; drvSave();
-  drvMsg(kind==='reg'?`Пилот «${DRV.nick}» создан. Запомни PIN — с ним можно войти с другого устройства.`:`С возвращением, ${DRV.nick}!`); drvOpen(); }
+  drvMsg(kind==='reg'?`Пилот «${DRV.nick}» создан. Запомни PIN — с ним можно войти с другого устройства.`:`С возвращением, ${DRV.nick}!`);
+  if(DRVUI.matchChat)drvMatchOpen(DRVUI.matchChat);else drvOpen(); }
 
 /* lists */
 const drvOnline=(x,now)=>x&&x.seen&&((now||Date.now())-x.seen)<360000;

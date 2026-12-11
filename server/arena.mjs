@@ -20,16 +20,16 @@ export class Arena {
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
     this.map=new BattleMap(this.district);
-    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.damageId=0; this.now=0;
+    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.damageId=0; this.killFeed=[]; this.killId=0; this.now=0;
     this.scores=new Map(this.players);
-    for(const p of this.players.values()){p.kills=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
+    for(const p of this.players.values()){p.kills=p.deaths=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
     for(const p of this.players.values()) this.spawn(p);
   }
-  join(id,name,now){
+  join(id,name,now,profile){
     if(this.players.size>=4) return false;
     const used=new Set([...this.players.values()].map(p=>p.slot));
     const slot=[0,1,2,3].find(n=>!used.has(n));
-    const p={id,name,kills:0,slot,team:slot%2};
+    const p={id,name,profile,kills:0,deaths:0,slot,team:slot%2};
     p.hp=0; p.requested=true; this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
     this.start(now);
     return true;
@@ -110,7 +110,7 @@ export class Arena {
   passable(x,z,h=0){return this.map.clear(x,z,h);}
   finish(now){
     this.phase='result';this.deadline=now+RESULT_MS;
-    const rows=[...this.scores.values()].map(({id,name,kills,team})=>({id,name,kills,team}));
+    const rows=[...this.scores.values()].map(({id,name,kills,deaths,team})=>({id,name,kills,deaths,team}));
     const best=Math.max(...rows.map(r=>r.kills));
     let leaders=rows.filter(r=>r.kills===best).map(r=>r.name);
     if(this.mode==='teams'){
@@ -138,11 +138,15 @@ export class Arena {
     p.hp=Math.max(0,p.hp-amount);
     if(!p.hp){
       p.death=now;
+      p.deaths++;
       p.fire=false;p.vx=p.vz=p.yV=p.speed=p.spin=0;
       this.wrecks.push({id:randomUUID(),pilot:p.id,slot:p.slot,team:p.team,x:p.x,y:p.y,z:p.z,h:p.h,yaw:p.yaw,pitch:p.pitch,
         bodyPitch:p.bodyPitch,roll:p.roll,weapon:p.weapon,lastMain:p.lastMain,death:now});
       this.recordImpact({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck',wreck:this.wrecks.at(-1).id},now);
-      if(attacker&&attacker!==p)attacker.kills++;
+      const credited=attacker&&attacker!==p;
+      if(credited)attacker.kills++;
+      this.killFeed.push({id:++this.killId,time:now,victim:p.name,killer:credited?attacker.name:undefined,weapon:credited?hit?.weapon:undefined});
+      if(this.killFeed.length>4)this.killFeed.shift();
     }
   }
   recordImpact(impact,now){
@@ -344,9 +348,10 @@ export class Arena {
     const own=this.players.get(viewer),bodies=this.sightBodies();
     return {mode:this.mode,match:this.match,district:this.district,time:now,phase:this.phase,
       left:Math.max(0,this.deadline-now),result:this.result,panes:[...this.map.panes],
+      killFeed:this.killFeed.filter(e=>now-e.time<5400),
       players:[...this.players.values()].map(p=>{
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
-        const stats={id,name,team,kills};
+        const stats={id,name,team,kills,deaths:p.deaths,profile:p.profile};
         if(!Number.isFinite(x)||(!hp&&p!==own)||!this.visible(own,p,bodies))return {...stats,hidden:true};
         return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};

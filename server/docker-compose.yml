@@ -10,6 +10,7 @@ services:
       MATCH_HOST: 0.0.0.0
       MATCH_PAGES_ORIGIN: https://amplinhub.github.io
       MATCH_RESULTS_DIR: /app/results
+      MATCH_PROFILE_URL: ${MATCH_PROFILE_URL:-}
     volumes:
       - match_results:/app/results
   signaling:

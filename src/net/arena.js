@@ -4,17 +4,19 @@ import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
 import {drawMatchSight,drawDamageArcs} from './match-sight.js';
+import {createMatchMenu} from './match-menu.js';
 
 const colors=[0x48aaff,0xf46d66,0xffc048,0x77db90];
 const matchOrigin=import.meta.env.VITE_MATCH_ORIGIN || location.origin;
 
-export function setupArena({getPilotName,touch,resetTouch}){
+export function setupArena({getPilotName,touch,resetTouch,social}){
   const panel=document.getElementById('netArena');
   const el=id=>document.getElementById(id);
-  const scores=panel.querySelector('output'),status=panel.querySelector('h2'),modes=panel.querySelector('fieldset');
+  const status=panel.querySelector('h2'),modes=panel.querySelector('fieldset');
   const ping=panel.querySelector('.arenaPing'),nameInput=panel.querySelector('input');
   const view=panel.querySelector('.arenaView'),sight=view.querySelector('.arenaSight'),play=panel.querySelector('.arenaPlay');
   const hud=createMatchHud(panel),labelsRoot=panel.querySelector('.arenaTankLabels');
+  const ui=createMatchMenu(panel,social,{exit:()=>exit(true),resetInput});
   const defeat=panel.querySelector('.arenaDefeat'),respawn=defeat.querySelector('.arenaRespawn');
   const reviveProgress=defeat.querySelector('progress'),waiting=defeat.querySelector('.arenaRespawnWait');
   const spawnWait=defeat.querySelector('.arenaSpawnWait'),defeatTitle=defeat.querySelector('.bru');
@@ -52,7 +54,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     state=id=null;knownShots.clear();explodedWrecks.clear();touchTarget=null;damageArcs=[];lastDamage=0;pending=[];fallen.clear();catchup=true;
     rtt=null;sentPing=sent=0;ping.hidden=true;ping.textContent='Пинг —';
     engineUpdate(.1,false,engine,baseTank);
-    view.hidden=play.hidden=defeat.hidden=true;scores.textContent='';
+    view.hidden=play.hidden=defeat.hidden=true;ui.clear();
     document.body.classList.remove('arena-driving');
   }
   function open(e){
@@ -73,9 +75,9 @@ export function setupArena({getPilotName,touch,resetTouch}){
   }
   el('bMatches').addEventListener('click',open);
   el('lbArenas').addEventListener('click',open);
-  panel.querySelector('.arenaExit').onclick=()=>{
-    clear();panel.hidden=true;el(openedFromMenu?'help':'lobby').hidden=false;
-  };
+  function exit(toMain=false){
+    clear();panel.hidden=true;el(toMain||openedFromMenu?'help':'lobby').hidden=false;
+  }
   play.onclick=()=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({t:'play'}));};
   respawn.onclick=()=>{
     if(socket?.readyState===WebSocket.OPEN&&state)socket.send(JSON.stringify({t:'respawn',match:state.match}));
@@ -97,7 +99,14 @@ export function setupArena({getPilotName,touch,resetTouch}){
     };
     socket.onmessage=e=>{
       const msg=JSON.parse(e.data);
-      if(msg.t==='joined'){id=msg.id;return;}
+      if(msg.t==='joined'){
+        id=msg.id;
+        const active=socket;
+        if(msg.profiles)social.ticket(id).then(ticket=>{
+          if(ticket&&socket===active&&active.readyState===WebSocket.OPEN)active.send(JSON.stringify({t:'profile',ticket}));
+        }).catch(()=>{});
+        return;
+      }
       if(msg.t==='pong'){
         const sample=performance.now()-msg.at;
         if(sample>=0){rtt=rtt===null?sample:rtt*.7+sample*.3;ping.textContent='Пинг '+Math.round(rtt)+' мс';}
@@ -119,6 +128,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     if(newRound){
       knownShots.clear();explodedWrecks.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
       damageArcs=[];lastDamage=0;
+      ui.clearFeed();
       if(changeMap)clearWorld();
       else world?.resetMap();
     }
@@ -164,7 +174,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     const phase=msg.result?msg.result.leaders.join(' / '):msg.phase==='waiting'?'Разминка':clock;
     setText(status,BATTLE_MAP_NAMES[msg.district]+' · '+phase+(self?'':' · Зритель'));
     const rows=msg.result?.rows||msg.players;
-    setText(scores,rows.map(p=>(p.id===id?'Ты · ':'')+p.name+(msg.mode==='teams'?(p.team?' · красные':' · синие'):'')+' · '+p.kills).join('\n'));
+    ui.update(rows,id,msg.killFeed,msg.time);
     if(!world&&!worldFrame)initWorld(msg.district);
   }
   function depthFor(players){
@@ -229,6 +239,10 @@ export function setupArena({getPilotName,touch,resetTouch}){
     try{playSound();}finally{sndOff(levels);}
   }
   function sendInput(){
+    if(ui.blocked()){
+      socket.send(JSON.stringify({t:'input',match:state.match,move:0,turn:0,yaw:aim,range,height:aimHeight,weapon,fire:false}));
+      return;
+    }
     const horizontal=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
     const turn=Number(keys.has('KeyA')||keys.has('ArrowLeft'))-Number(keys.has('KeyD')||keys.has('ArrowRight'));
     const joy=touch.mActive&&!horizontal&&!turn
@@ -350,13 +364,14 @@ export function setupArena({getPilotName,touch,resetTouch}){
     renderer.render(scene,camera);
   }
   function selectWeapon(index){
-    if(!state?.players.some(p=>p.id===id&&p.hp))return;
+    if(ui.blocked()||!state?.players.some(p=>p.id===id&&p.hp))return;
     const next=(index+3)%3;
     if(next!==weapon){weapon=next;sfxClick();}
   }
   for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
     if(panel.hidden)return;
-    if(e.key==='Escape'){e.stopImmediatePropagation();if(type==='keydown')panel.querySelector('.arenaExit').click();return;}
+    if(e.key==='Escape'){e.stopImmediatePropagation();if(type==='keydown'&&!ui.escape())exit();return;}
+    if(ui.blocked())return;
     if(e.target.closest?.('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;
     if(/^(Key[EGPRT]|Enter)$/.test(e.code)){e.stopImmediatePropagation();return;}
     if(!/^(Key[WASDFQ]|Digit[123]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code))return;
@@ -393,6 +408,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
   }
   const boundAxis=value=>Math.max(-1,Math.min(1,value));
   view.onpointermove=e=>{
+    if(ui.blocked())return;
     if(e.pointerType!=='touch'){if(!aimDrag)mouseAim(e);return;}
     if(e.pointerId!==aimDrag?.id||!touchTarget)return;
     const deltaX=e.clientX-aimDrag.x,deltaY=e.clientY-aimDrag.y;
@@ -403,7 +419,7 @@ export function setupArena({getPilotName,touch,resetTouch}){
     touchTarget.moved=true;
   };
   view.onpointerdown=e=>{
-    if(e.button!==0||state?.pilot?.death!=null)return;
+    if(ui.blocked()||e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
       const me=state?.players.find(p=>p.id===id);
       if(aimDrag||!world||!me?.hp)return;
