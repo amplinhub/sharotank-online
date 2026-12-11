@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {MatchMotion} from '../../src/net/match-motion.js';
+import {drawDamageArcs,drawMatchSight} from '../../src/net/match-sight.js';
 import {Arena,modes} from '../../server/arena.mjs';
 import {BattleMap} from '../../server/battle-map.mjs';
 import {BATTLE_MAPS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,shotSpread,spreadShot} from '../../src/lib/battle-rules.js';
@@ -7,6 +8,44 @@ import {BATTLE_MAPS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,shotSp
 const input=(arena,overrides={})=>({t:'input',match:arena.match,move:0,turn:0,yaw:0,range:24,...overrides});
 
 export const tests=[
+  {name:'красная четверть окружности отмечает сторону попадания и затухает',browser:false,run(){
+    const strokes=[];
+    let points;
+    const ctx={save(){},restore(){},beginPath(){points=[];},moveTo(x,y){points.push([x,y]);},
+      lineTo(x,y){points.push([x,y]);},stroke(){strokes.push({points,alpha:this.globalAlpha});}};
+    const pilot={x:0,y:0,z:0},project=(x,_y,z)=>[x,z];
+    const cannon={yaw:-Math.PI/2,amount:40,weapon:1,started:0,duration:380};
+    const minigun={...cannon,amount:4,weapon:0,duration:115};
+    drawDamageArcs(ctx,pilot,[cannon,minigun],0,project);
+    drawDamageArcs(ctx,pilot,[cannon,minigun],150,project);
+    assert.equal(strokes.length,3);
+    const [start,bullet,fade]=strokes;
+    assert.ok(start.alpha>fade.alpha&&start.alpha>bullet.alpha&&bullet.alpha<.2);
+    assert.deepEqual(start.points[8],[-4.25,Math.cos(-Math.PI/2)*4.25]);
+    const [first,last]=[start.points[0],start.points.at(-1)];
+    assert.ok(Math.abs(first[0]*last[0]+first[1]*last[1])<1e-9);
+  }},
+  {name:'маска обзора открывает ближнюю грань стены и оставляет тень за ней',browser:false,run(){
+    const paths=[];
+    let subpaths,points;
+    const ctx={clearRect(){},fillRect(){},beginPath(){subpaths=[];},moveTo(x,y){points=[[x,y]];subpaths.push(points);},
+      lineTo(x,y){points.push([x,y]);},closePath(){},fill(){paths.push(...subpaths);}};
+    const depth=(_pilot,angle,range,_except,face)=>{
+      const wallDistance=12/Math.cos(angle);
+      if(Math.abs(angle)>.35||wallDistance>range)return range;
+      face.bottom=0;face.top=5;
+      return wallDistance;
+    };
+    const canvas={getContext:()=>ctx};
+    drawMatchSight(canvas,{x:0,z:0,yaw:0},()=>0,depth,(x,y,z)=>[x,z+y],100,200);
+    assert.ok(paths.length>2);
+    for(const face of paths.slice(2)){
+      assert.equal(face.length,4);
+      assert.ok(face.slice(0,2).every(([,y])=>Math.abs(y-12.07)<1e-6));
+      assert.ok(face.slice(2).every(([,y])=>Math.abs(y-17)<1e-6));
+    }
+    assert.ok(paths[1].some(([x,y])=>Math.abs(x)<1e-6&&Math.abs(y-12.07)<1e-6));
+  }},
   {name:'буфер серверных снимков, угол через π и скрытие без послесвечения',browser:false,run(){
     const motion=new MatchMotion();
     const initial={id:'a',x:6,z:40,h:3.1,yaw:3.1,hp:100,vx:0,vz:0};
@@ -195,6 +234,11 @@ export const tests=[
     assert.equal(p.kills,1);assert.equal(q.hp,0);
     const wreck=arena.wrecks[0], death=q.death;
     assert.ok(wreck&&arena.impacts.some(e=>e.kind==='wreck'));
+    const [hit]=arena.snapshot(death,q.id).pilot.hits;
+    assert.equal(hit.weapon,1);
+    assert.ok(hit.amount>0&&Math.abs(Math.cos(hit.yaw)+1)<.05);
+    assert.equal(arena.snapshot(death,p.id).pilot.hits,undefined);
+    assert.equal(arena.snapshot(death,'spectator').pilot,undefined);
     assert.equal(arena.clearOfTanks(p,wreck.x,wreck.z),false);
     arena.input(q.id,{t:'respawn',match:arena.match},death+RESPAWN_DELAY-1);
     arena.tick(death+RESPAWN_DELAY,.033);assert.equal(q.hp,0);

@@ -168,13 +168,14 @@ body.crit #critV{animation:cv .9s ease-in-out infinite alternate}
 .stab.bad{color:var(--warn)}
 
 /* reticle */
-#ret,#imp{position:fixed;left:0;top:0;pointer-events:none;z-index:4;will-change:transform}
-#ret{width:34px;height:34px;margin:-17px 0 0 -17px}
-#ret i{position:absolute;width:9px;height:9px;border:1.5px solid var(--ink)}
-#ret i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
-#ret i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
-#ret i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
-#ret i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+#ret,#imp,.arenaAimTarget{position:fixed;left:0;top:0;pointer-events:none;z-index:4;will-change:transform}
+:is(#ret,.arenaAimTarget){width:34px;height:34px;margin:-17px 0 0 -17px}
+:is(#ret,.arenaAimTarget) i{position:absolute;width:9px;height:9px;border:var(--reticle-stroke,1.5px) solid var(--ink)}
+.arenaAimTarget{--reticle-stroke:2.5px}
+:is(#ret,.arenaAimTarget) i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
+:is(#ret,.arenaAimTarget) i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+:is(#ret,.arenaAimTarget) i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
+:is(#ret,.arenaAimTarget) i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
 #ret.on i{border-color:var(--acc)}
 #ret.safe{opacity:.35}
 #imp{width:10px;height:10px;margin:-5px 0 0 -5px}
@@ -789,6 +790,11 @@ body.garage #radio{display:none}
 #netArena .arenaView>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .arenaSight{z-index:1;pointer-events:none}
 .arenaPilotHud{position:absolute;inset:0;z-index:2;pointer-events:none}
+.arenaPilotHud #ret.arenaAimActual{opacity:.55}
+@media (prefers-reduced-motion:no-preference){
+  .arenaAimTarget.arenaAimLocked{animation:arenaAimPop .19s ease-out}
+}
+@keyframes arenaAimPop{40%{scale:1.16}to{scale:1}}
 #netArena .arenaPilotHud .bc{display:flex}
 #netArena .arenaPilotHud #hz{display:block}
 .arenaPilotHud .bc>.gauge:last-child{display:none}
@@ -802,6 +808,7 @@ body.arena-driving #bFire.safe{border-color:var(--acc);color:var(--acc)}
 body.arena-driving #bFire.on{color:#0a1322}
 #netArena button{cursor:pointer;touch-action:none}
 .arenaTankLabels{position:absolute;inset:0;z-index:2;pointer-events:none}
+.arenaTankName{position:absolute;top:0;left:0;padding:2px 5px;border-radius:3px;background:#0a1325c9;color:var(--ink);font:600 12px var(--f-disp);white-space:nowrap;text-shadow:0 1px 3px #000}
 .arenaTankReadout{position:absolute;top:0;left:0;display:grid;gap:2px;font:700 12px var(--f-disp);white-space:nowrap;text-shadow:0 1px 6px #000;color:#ffc94a}
 .arenaTankReadout span{display:flex;align-items:center;gap:3px}
 .arenaTankReadout span:first-child{color:var(--armor-color)}

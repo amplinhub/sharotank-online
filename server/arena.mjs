@@ -20,7 +20,7 @@ export class Arena {
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
     this.map=new BattleMap(this.district);
-    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.now=0;
+    this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.damageId=0; this.now=0;
     this.scores=new Map(this.players);
     for(const p of this.players.values()){p.kills=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
     for(const p of this.players.values()) this.spawn(p);
@@ -72,7 +72,7 @@ export class Arena {
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
       weapon:0,lastMain:0,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
-      salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0});
+      salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hits:[]});
     return true;
   }
   start(now){
@@ -124,6 +124,8 @@ export class Arena {
   damage(p,amount,now,attacker,hit){
     if(!p.hp)return;
     if(hit){
+      if(Number.isInteger(hit.weapon)&&Math.hypot(hit.x,hit.z)>1e-6)
+        p.hits.push({id:++this.damageId,time:now,yaw:Math.atan2(-hit.x,-hit.z),amount:Math.min(p.hp,amount),weapon:hit.weapon});
       const forward=Math.sin(p.h)*hit.x+Math.cos(p.h)*hit.z;
       const side=Math.cos(p.h)*hit.x-Math.sin(p.h)*hit.z;
       const force=clamp(amount/18,.3,2.3);
@@ -298,7 +300,7 @@ export class Arena {
       if(distance>=0&&distance<hit){hit=distance;target=null;wreck=q;kind='hard';nx=-ux;ny=-uy;nz=-uz;}
     }
     if(target){
-      this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz});
+      this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
       if(target.hp&&s.weapon!==0){target.vx+=ux*1.4;target.vz+=uz*1.4;}
       kind='hard';nx=-ux;ny=-uy;nz=-uz;
     }
@@ -317,6 +319,9 @@ export class Arena {
     this.now=now;
     this.wrecks=this.wrecks.filter(w=>now<w.death+WRECK_SOLID+WRECK_SINK);
     this.impacts=this.impacts.filter(e=>now-e.time<550);
+    for(const p of this.players.values()){
+      while(p.hits?.length&&now-p.hits[0].time>=550)p.hits.shift();
+    }
     if(this.phase==='result'){
       if(now>=this.deadline){
         this.districtIndex=(this.districtIndex+1)%BATTLE_MAPS.length;
@@ -346,7 +351,7 @@ export class Arena {
         return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
-      pilot:own&&{weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,
+      pilot:own&&{weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
         requested:own.requested,stability:own.stability,
         reload:Math.max(0,own.nextShot?.[own.weapon]-now)||0,swap:Math.max(0,own.swapUntil-now)||0,salvo:own.salvo},
       wrecks:this.wrecks.filter(w=>w.pilot===viewer||this.visible(own,w,bodies)),
