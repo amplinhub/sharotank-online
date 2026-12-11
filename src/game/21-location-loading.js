@@ -24,7 +24,7 @@ function streetDress(id,R){ if(id==='camp'||(LOCS[id]&&LOCS[id].size>80)) return
     n++; return ok; };
   for(const sd of [-1,1]){ const off=40+sd*6.7;
     for(let a=6;a<=74;a+=5.5){ if(Math.abs(a-40)<8.5) continue; tryPut(off,a+R()*0.8,true,sd); tryPut(a+R()*0.8,off,false,sd); } } }
-function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; Q=q; mapResize(LOC.size||80); bossFxClear(); ARENA.piles=[]; ARENA.panes=[]; ARENA.rides=[]; ARENA.lions=null; ARENA.lair=null; ARENA.ring=null; shadowCfg(); const qq=QUALITY[q]; VS=voxelStep; WH=LOC.wh; NX=Math.round(WX/VS); NZ=Math.round(WZ/VS); NY=Math.round(WH/VS); grid=new Uint8Array(NX*NY*NZ);
+function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); Q=q; mapResize(LOC.size||80); bossFxClear(); ARENA.piles=[]; ARENA.panes=[]; ARENA.rides=[]; ARENA.lions=null; ARENA.lair=null; ARENA.ring=null; shadowCfg(); const qq=QUALITY[q]; VS=voxelStep; WH=LOC.wh; NX=Math.round(WX/VS); NZ=Math.round(WZ/VS); NY=Math.round(WH/VS); grid=new Uint8Array(NX*NY*NZ);
   CS=VS===QUALITY.low.vs?24:VS===QUALITY.med.vs?32:40; CX=Math.ceil(NX/CS); CY=Math.ceil(NY/CS); CZ=Math.ceil(NZ/CS);
   if(chunks) for(const ch of chunks){ if(ch.mesh){ scene.remove(ch.mesh); ch.mesh.geometry.dispose(); } if(ch.smesh){ scene.remove(ch.smesh); ch.smesh=null; } }
   chunks=new Array(CX*CY*CZ); for(let i=0;i<chunks.length;i++){ const cy=Math.floor(i/(CX*CZ)), rem=i-cy*CX*CZ, cz=Math.floor(rem/CX), cx=rem-cz*CX;
@@ -59,7 +59,7 @@ function goLocation(id,side,spawn){ if(transit) return; transit=true; const L=LO
     else if(side==='W'){ TK.x=WX-2.3; TK.z=cc(TK.z); } else if(side==='E'){ TK.x=2.3; TK.z=cc(TK.z); } }
     if(!spawn&&sp>0){ TK.vx=Math.sin(vdir)*Math.min(sp,6); TK.vz=Math.cos(vdir)*Math.min(sp,6); }
     Object.assign(TK,{y:0,yV:0,pitch:0,roll:0,pitchV:0,rollV:0,aL:0,prevVF:0,ptgt:undefined,ptP:undefined,ptR:undefined}); camLook.set(TK.x,0,TK.z-2);
-    CAMP_GARAGE.in=false; HQ.in=false;
+    CAMP_GARAGE.in=false; HQ.in=false; if(needsHangarTraining()) objUI();
     if(id==='camp'){ for(const k in LOC_STATE) delete LOC_STATE[k]; refillAmmo(); updateWeaponUI(); }
     $('#load').hidden=true; transit=false; banner(L); sfxArrive(L); save(); fadeOff(); },190); }
 /* v30.1: big location title — air swoosh + a soft chord (calm in the camp, tense in the field) */

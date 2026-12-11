@@ -191,11 +191,37 @@ const XF_PADS=[[54,17,0],[106,17,0],[54,55,0],[106,55,0],[54,143,1],[106,143,1],
 function xfPad(x,z){ box(x-2.7,0,z-2.7,x+2.7,0.14,z+2.7,M.MID); box(x-2.4,0.14,z-2.4,x+2.4,0.2,z+2.4,M.DARK);
   for(const a of [-2.55,2.55]) for(const b of [-2.55,2.55]){ box(x+a-0.14,0.2,z+b-0.14,x+a+0.14,0.95,z+b+0.14,M.RUST); box(x+a-0.15,0.8,z+b-0.15,x+a+0.15,0.92,z+b+0.15,M.LANT); }
   box(x-0.4,0,z+2.7,x+0.4,0.1,z+5.0,M.DARK); }
+function cemeteryGraves(visit){
+  for(let z=17;z<=56;z+=5){
+    if(z>31&&z<41) continue;
+    for(let x=33;x<=127;x+=3){
+      if(Math.abs(x-50)<3.5||Math.abs(x-80)<3.5||Math.abs(x-110)<3.5) continue;
+      if(Math.abs(x-80)<12&&z<30) continue;
+      if(XF_PADS.some(p=>p[2]===0&&Math.hypot(x-p[0],z-p[1])<4.4)) continue;
+      visit(x,z,hash3(x,z,9));
+    }
+  }
+}
+function cemeteryTerrain(){
+  cemeteryGraves((x,z,kind)=>{
+    if(kind<0.035) return;
+    for(const center of [z+0.9,WZ-z-0.9]){
+      for(let j=Math.floor((center-1.5)/HC);j*HC<center+1.5;j++)
+        for(let i=Math.floor((x-1.05)/HC);i*HC<x+1.05;i++){
+          const d=Math.hypot(((i+0.5)*HC-x)/1.05,((j+0.5)*HC-center)/1.5);
+          if(d<1) HM[j*HN+i]=Math.round(3*(1-d*d))*HQS;
+        }
+    }
+  });
+}
 function genCemetery(R){ arenaEdge('E',M.WALL,1.4); const l0=LAMPS.length;
   /* first half (north): walled grave field x 28..132, z 12..60 */
   cemWall(28,12,132,12,[[60,4.4],[100,4.4]],R); cemWall(28,60,132,60,[[46,4.4],[80,5.6,'gate'],[114,4.4]],R);
   cemWall(28,12,28,60.5,[[24,4.4]],R); cemWall(132,12,132,60.5,[[18,4.4]],R);
-  for(let z=17;z<=56;z+=5){ if(z>31&&z<41) continue; for(let x=33;x<=127;x+=3){ if(Math.abs(x-50)<3.5||Math.abs(x-80)<3.5||Math.abs(x-110)<3.5) continue; if(Math.abs(x-80)<12&&z<30) continue; if(XF_PADS.some(p=>p[2]===0&&Math.hypot(x-p[0],z-p[1])<4.4)) continue; const hz=hash3(x,z,9); if(hz<0.035) angelStatue(x,z+0.15); else { graveStone(x,z,hash3(x,z,5),R); if(hz>0.94) plotFence(x-1.15,z-0.6,x+1.15,z+2.35); else if(hz>0.78) sphere(x+0.25,0.2,z+0.6,0.3,M.BLOS,0.2); } } }
+  cemeteryGraves((x,z,hz)=>{
+    if(hz<0.035) angelStatue(x,z+0.15);
+    else { graveStone(x,z,hash3(x,z,5),R); if(hz>0.94) plotFence(x-1.15,z-0.6,x+1.15,z+2.35); else if(hz>0.78) sphere(x+0.25,0.2,z+0.6,0.3,M.BLOS,0.2); }
+  });
   familyVault(62,22,4,3.4); familyVault(94,22,4,3.4); familyVault(36,44,4.4,3.6); familyVault(119.6,44,4.4,3.6);
   /* along the central gravel walk: cypress pairs, benches; memorial plaza around the north flag spot */
   for(const x of [37,64,96,123]){ cypress(x,31.0,R); cypress(x+6,31.0,R); sBench(x+3,31.5,-1); } for(const x of [44,58,102,116]) sBench(x,40.5,1);
@@ -466,7 +492,7 @@ const LOCS={
    enemies:[['lamp',34.6,18],['lamp',45.4,62],['lamp',18,45.4],['lamp',62,34.6],['bull',20,40,{mod:'mortar'}],['bull',40,20,{mod:'ac'}],['jian',52,40],['jian',40,54],['jian',28,40]]},
  south:{lawns:[[1,1,34,36],[46,1,79,16],[1,44,34,46.5],[21,58,34,79],[46,58,79,79]],lawnPaint:false,cn:'桃花村',ru:'Деревня',sub:'рисовые поля · юг',dir:'на юге',wh:12,exits:{N:'camp',W:'sw',E:'se',S:'park'},water:[[8,22,20,32]],gen:genVillage,paint:paintVillage,terrain:terrVillage,fog:[40,115],
    enemies:[['factory',60,40],['hive',66,26],['hive',12,62],['jian',30,40],['jian',44,30],['jian',50,52],['jian',22,40],['bull',40,64,{mod:'ac'}]]},
- east:{lawns:[[2,66,33,78]],cn:'灵水镇',ru:'Речной квартал',sub:'каналы и мосты · восток',dir:'на востоке',wh:24,exits:{W:'camp',N:'ne',S:'se',E:'auto'},water:[[8,52,35.5,58],[44.5,52,80,58],[58,0,64,34.4],[58,45.6,64,80]],gen:genWater,paint:paintWater,fog:[44,120],
+ east:{lawns:[[2,66,33,78]],cn:'灵水镇',ru:'Речной квартал',sub:'каналы и арки · восток',dir:'на востоке',wh:24,exits:{W:'camp',N:'ne',S:'se',E:'auto'},water:[[8,52,35.5,58],[44.5,52,80,58],[58,0,64,34.4],[58,45.6,64,80]],gen:genWater,paint:paintWater,fog:[44,120],
    enemies:[['hive',14,74],['bull',50,40,{mod:'ac'}],['bull',40,70,{mod:'mg'}],['jian',60,40],['jian',40,20],['jian',70,40],['jian',30,40],['lamp',38,14]]},
  nw:{lawns:[[2,52,34,78]],cn:'北站',ru:'Вокзал',sub:'ж/д депо · северо-запад',dir:'на северо-западе',wh:14,exits:{E:'north',S:'west'},water:[],gen:genStation,paint:paintStation,fog:[44,120],
    enemies:[['hive',22,72],['bull',58,40,{mod:'ac'}],['bull',40,58,{mod:'mortar'}],['jian',30,40],['jian',40,30],['jian',62,30],['jian',20,40],['jian',66,56],['lamp',45.4,62]]},
@@ -476,7 +502,7 @@ const LOCS={
    enemies:[['lamp',20,30],['lamp',60,28],['bull',40,24,{mod:'ac'}],['bull',30,40,{mod:'mortar'}],['bull',58,44,{mod:'mg'}],['jian',40,40],['jian',22,46],['jian',46,30]]},
  se:{lawns:[[1,1,34,34],[46,1,79,34],[1,46,34,79]],lawnPaint:false,cn:'茶山寺',ru:'Чайные холмы',sub:'монастырь · юго-восток',dir:'на юго-востоке',wh:18,exits:{W:'south',N:'east'},water:[],gen:genTemple,paint:paintTemple,fog:[44,120],
    enemies:[['hive',18,18],['hive',62,18],['bull',40,30,{mod:'ac'}],['jian',30,40],['jian',40,44],['jian',18,62],['jian',50,40],['lamp',75,74]]},
- cem:{size:160,arena:{axis:'z',bases:[[80,24],[80,136]],pads:[[40,70],[120,70],[40,90],[120,90]]},lawns:[],cn:'义冢',ru:'Старое кладбище',sub:'склеп и надгробия · дальний запад',dir:'на дальнем западе',wh:12,exits:{E:'west'},water:[],gen:genCemetery,paint:paintCemetery,fog:[60,150],
+ cem:{size:160,arena:{axis:'z',bases:[[80,24],[80,136]],pads:[[40,70],[120,70],[40,90],[120,90]]},lawns:[],cn:'义冢',ru:'Старое кладбище',sub:'склеп и надгробия · дальний запад',dir:'на дальнем западе',wh:12,exits:{E:'west'},water:[],gen:genCemetery,paint:paintCemetery,terrain:cemeteryTerrain,fog:[60,150],
    enemies:symE('z',[['jian',40,30],['jian',100,52],['jian',66,42],['jian',140,44],['bull',120,30,{mod:'mortar'}],['bull',30,66,{mod:'ac'}],['bull',80,50,{mod:'mg'}],['lamp',60,75.6],['hive',110,20]])},
  junk:{size:160,arena:{axis:'x',bases:[[16,84],[144,84]],pads:[[34,72],[30,146],[126,72],[130,146]]},lawns:[],cn:'废品场',ru:'Свалка',sub:'металлолом и козловой кран · дальний север',dir:'на дальнем севере',wh:14,exits:{S:'north'},water:[],gen:genJunk,paint:paintJunk,fog:[60,150],
    enemies:symE('x',[['jian',30,50],['jian',50,110],['jian',20,90],['jian',60,72],['bull',40,30,{mod:'ac'}],['bull',30,140,{mod:'mortar'}],['bull',56,100,{mod:'mg'}],['hive',14,26],['factory',22,120],['lamp',8,88]])},

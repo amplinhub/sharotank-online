@@ -31,7 +31,9 @@ function routeGate(to){ const a=LOC_XY[LOC_ID], b=LOC_XY[to]; if(!a||!b) return 
   if(opts.length) return opts[0]; for(const s of ['N','S','W','E']) if(ex[s]&&ex[s]==='camp') return s; return Object.keys(ex)[0]; }
 function locsWith(type){ return Object.keys(LOCS).filter(k=>(LOCS[k].enemies||[]).some(en=>en[0]===type)); }
 function missionTargets(){ MTGT.ok=false; MTGT.gate=null; MTGT.list.length=0; if(GAR.open) return; if(TUT.on&&LOC_ID==='camp'&&tutTargets()) return;
-  if(!MS.active){ if(LOC_ID!=='camp'){ MTGT.gate=routeGate('camp'); const g=GATES.find(q=>q.side===MTGT.gate); if(g){ MTGT.x=(g.r[0]+g.r[2])/2; MTGT.z=(g.r[1]+g.r[3])/2; MTGT.ok=true; } } else if(!mcOpen){ MTGT.x=(HQ.x0+HQ.x1)/2; MTGT.z=(HQ.z0+HQ.z1)/2; MTGT.ok=!HQ.in; } return; } const m=missionAt(MS.i);
+  if(!MS.active){ if(LOC_ID!=='camp'){ MTGT.gate=routeGate('camp'); const g=GATES.find(q=>q.side===MTGT.gate); if(g){ MTGT.x=(g.r[0]+g.r[2])/2; MTGT.z=(g.r[1]+g.r[3])/2; MTGT.ok=true; } } else if(needsHangarTraining()){
+    MTGT.x=(CAMP_GARAGE.x0+CAMP_GARAGE.x1)/2; MTGT.z=CAMP_GARAGE.z1-1; MTGT.ok=true;
+  } else if(!mcOpen){ MTGT.x=(HQ.x0+HQ.x1)/2; MTGT.z=(HQ.z0+HQ.z1)/2; MTGT.ok=!HQ.in; } return; } const m=missionAt(MS.i);
   let goal=m.loc||null; if(m.k==='flag'&&MS.flag) goal='camp';
   if(m.k==='scrap'){ if(LOC.safe){ goal=null; const s=['N','W','S','E'].find(s=>LOC.exits[s]); MTGT.gate=s; } else return; }
   if(!goal&&m.k!=='scrap'){ const here=!LOC.safe&&ENEMIES.some(e=>!e.dead&&e.type===m.k); if(here) goal=LOC_ID; else { let best=null,bd=99; const a=LOC_XY[LOC_ID]; for(const k of locsWith(m.k)){ if(k===LOC_ID) continue; const b=LOC_XY[k], d=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]); if(d<bd){ bd=d; best=k; } } goal=best; } }

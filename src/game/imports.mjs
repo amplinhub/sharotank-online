@@ -4,6 +4,7 @@ import { setupArena } from '@lib/../net/arena.js';
 import { SHT } from '@lib/state.js';
 import { $, TAU, clamp, lerp, wrapA, rnd, mulberry32, hash3, smooth, wmOnce, REDUCED } from '@lib/util.js';
 import { bindSound, SND, sndAt, sndOff, sndOut, sInit, engineInit, ENG_VOICE, sfxRev, engineUpdate, sNz, sO, sfxMg, sfxCannon, sfxRocket, sfxBoom, sfxTick, sfxGlass, sfxThud, sfxClick, sfxBuy, sfxPickup, sfxCharge, sfxJump, sfxClang, sfxHatch, sfxMgE, sfxCannonE, sfxBeam, sfxCreak, sfxWrench } from '@lib/sound.js';
+import { createBlastEffects } from '@lib/blast-effects.js';
 import { bindParticles, G, _q, _v, DEB, LINES, SMOKE, FIRE, setSmoke, Puffs, flashPools, debInit, debSpawn, debUpdate, spkInit, spark, spkUpdate, groundFlash, flashUpdate, splashSmall, splashBig } from '@lib/particles.js';
 
 import { driveTank, BASE_ENGINE, BASE_DRIVE, BASE_RELOAD, CANNON, CANNON_DAMAGE, turretYaw, gunPitch, spreadDirection, solvePitch, applyGravity, segSphere } from '@lib/drive.js';

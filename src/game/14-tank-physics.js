@@ -7,8 +7,8 @@ function buildGameTank(){ if(tank){ scene.remove(tank.root); disposeTank(tank); 
 const TR=1.38;
 /* v30.11: the player's collision shape follows the body — a rounded rectangle (FOOT_K of the model's footprint) turned with the hull,
    sampled every ~0.3 m so thin poles can't slip between samples. SAMP holds local [x,z,nx,nz] (point + outward normal). */
-const FOOT_K=0.85, FOOT={L:TR,W:TR,cx:0,cz:0}, SAMP=[];
-function footSet(f){ const L=Math.max(f.L*FOOT_K,Math.min(f.L,TR)), W=Math.max(f.W*FOOT_K,Math.min(f.W,TR)); /* never smaller than the old 1.38 m circle (capped by the model) */ Object.assign(FOOT,{L,W,cx:f.cx||0,cz:f.cz||0}); SAMP.length=0;
+const FOOT_K=0.85, FOOT={L:TR,W:TR,cx:0,cz:0,top:2}, SAMP=[];
+function footSet(f){ const L=Math.max(f.L*FOOT_K,Math.min(f.L,TR)), W=Math.max(f.W*FOOT_K,Math.min(f.W,TR)); /* never smaller than the old 1.38 m circle (capped by the model) */ Object.assign(FOOT,{L,W,cx:f.cx||0,cz:f.cz||0,top:f.top||2}); SAMP.length=0;
   const rc=Math.min(W,L,0.7), hx=W-rc, hz=L-rc, per=4*(hx+hz)+TAU*rc, n=Math.max(24,Math.ceil(per/0.22));
   for(let k=0;k<n;k++){ let t=k/n*per; const seg=[hz*2,TAU*rc/4,hx*2,TAU*rc/4,hz*2,TAU*rc/4,hx*2,TAU*rc/4]; let i=0; while(i<7&&t>seg[i]){ t-=seg[i]; i++; }
     let x,z,nx,nz; const q=Math.floor(i/2), arc=i%2===1;
@@ -53,8 +53,12 @@ function tankUpdate(dt,inp){
     else if(tankContacts(TK.x,mz,CT)<=c0){ nx=TK.x; nz=mz; TK.vx*=-0.12; }
     else { nx=TK.x; nz=TK.z; TK.vx*=-0.12; TK.vz*=-0.12; } }
   for(let it=0;it<8;it++){ if(!tankContacts(nx,nz,CT)) break; let px=0,pz=0; for(let k=0;k<CT.length;k+=6){ px-=CT[k+4]; pz-=CT[k+5]; } const pl=Math.hypot(px,pz); if(pl<1e-3) break; nx+=px/pl*0.06; nz+=pz/pl*0.06; }
+  const startX=TK.x, startZ=TK.z;
   TK.x=clamp(nx,1.6,WX-1.6); TK.z=clamp(nz,1.6,WZ-1.6);
-  if(!transit) tankVsEnemies();
+  if(!transit){
+    tankVsEnemies();
+    trainTankMove(startX,startZ,TK.x,TK.z);
+  }
   vF=TK.vx*nfx+TK.vz*nfz; TK.vF=vF;
   terrainUpdate(dt);
   const aL=(vF-TK.prevVF)/Math.max(dt,1e-3); TK.prevVF=vF; TK.aL+=(aL-TK.aL)*Math.min(1,dt*10);
@@ -99,7 +103,7 @@ function damageTank(amount,dx,dz,top){ if(DECOY.on){ protHit(DECOY.obj,amount*DE
   if(amount>2){ const hb=$('#hpBar'); hb.classList.remove('flash'); void hb.offsetWidth; hb.classList.add('flash'); }
   if(TK.hp<=0){ TK.hp=0; killTank(); } }
 function killTank(){ TK.dead=true; TK.deadT=2.6; drvDeath(); TK.vx*=0.2; TK.vz*=0.2;
-  const G2=P.glow2; for(let k=0;k<30;k++) FIRE.spawn(TK.x+(rnd()-0.5)*2,1+rnd()*1.5,TK.z+(rnd()-0.5)*2,(rnd()-0.5)*5,3+rnd()*4,(rnd()-0.5)*5,2+rnd()*2,3,0.5+rnd()*0.4,1,G2[0],G2[1],G2[2]);
+  BLASTS.spawn(TK.x,TK.y+1.35,TK.z,1.9);
   for(let k=0;k<70;k++){ const a=rnd()*TAU, s=8+14*rnd(); spark(TK.x,1.5,TK.z,Math.cos(a)*s,4+rnd()*8,Math.sin(a)*s,1,0.85,0.5,0.6+0.6*rnd()); }
   shake=1; sfxBoom(1.5); banner({cn:'击毁',ru:'Танк подбит',sub:'эвакуация в лагерь · −20% лома'}); onTankLost(); }
 

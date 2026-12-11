@@ -102,9 +102,47 @@ function trainHurt(d,byEnemy){ if(TRAIN.phase>=4||TRAIN.phase===0||d<=0) return;
 function trainBoom(){ TRAIN.phase=4; TRAIN.boomT=0; TRAIN.v=0; for(let k=0;k<TRAIN.cars.length;k++){ const c=TRAIN.cars[TRAIN.cars.length-1-k]; later(0.15+k*0.35,()=>{ if(!TRAIN.g) return; const x=TRAIN.x+c.cx; explode(x,2,TRAIN.z,2.2,1.4,0,-1,0,'shell',null,0,null,0.4); for(let n=0;n<10;n++) FIRE.spawn(x+(rnd()-0.5)*c.len,2+rnd()*2,TRAIN.z+(rnd()-0.5)*2,(rnd()-0.5)*2,2+rnd()*3,(rnd()-0.5)*2,1.6,2,1.2,0.9,1,0.6,0.2); c.g.rotation.x=(rnd()-0.5)*0.25; c.g.position.y=-0.15; }); }
   later(1.7,()=>storyFail('','Поезд уничтожен',trainRestart)); }
 function trainRestart(){ waveClear(); const m=missionAt(MS.i); if(m.k!=='train'||LOC_ID!==m.loc){ trainDispose(); return; } trainBuild(m); objUI(); }
-function trainCollide(){ if(TK.dead) return; for(const c of TRAIN.cars){ const cx=TRAIN.x+c.cx, hx=c.len/2, hz=1.35, qx=Math.max(cx-hx,Math.min(cx+hx,TK.x)), qz=Math.max(TRAIN.z-hz,Math.min(TRAIN.z+hz,TK.z)), dx=TK.x-qx, dz=TK.z-qz, d=Math.hypot(dx,dz), R=TR*0.95;
-    if(d>=R) continue; let nx, nz, pen; if(d<1e-3){ nx=0; nz=TK.z>TRAIN.z?1:-1; pen=R+hz-Math.abs(TK.z-TRAIN.z); } else { nx=dx/d; nz=dz/d; pen=R-d; }
-    const tx=TK.x+nx*pen, tz=TK.z+nz*pen; if(!tankContacts(tx,tz,CT)){ TK.x=tx; TK.z=tz; } const vn=TK.vx*nx+TK.vz*nz; if(vn<0){ TK.vx-=nx*vn; TK.vz-=nz*vn; } if(nx<-0.5&&TRAIN.v>0) TK.vx=Math.min(TK.vx,-TRAIN.v); } }
+/* The cars and couplers form one solid strip. Expand it by the rotated hull
+   so a full movement step is clipped at the first face, even at top speed. */
+function trainBounds(){
+  if(!TRAIN.g?.parent||TRAIN.phase===3) return null;
+  const f=Math.sin(TK.h), c=Math.cos(TK.h), rc=Math.min(FOOT.W,FOOT.L,0.7);
+  const hx=rc+Math.abs(c)*(FOOT.W-rc)+Math.abs(f)*(FOOT.L-rc);
+  const hz=rc+Math.abs(f)*(FOOT.W-rc)+Math.abs(c)*(FOOT.L-rc);
+  const ox=FOOT.cx*c+FOOT.cz*f, oz=-FOOT.cx*f+FOOT.cz*c, tail=TRAIN.cars.at(-1);
+  return {x0:TRAIN.x-0.7-ox-hx,x1:TRAIN.x+tail.cx+tail.len/2-ox+hx,
+    z0:TRAIN.z-1.4-oz-hz,z1:TRAIN.z+1.4-oz+hz};
+}
+function trainTankMove(x,z,nx,nz){
+  const b=trainBounds();
+  if(!b) return;
+  const clip=(from,to,lo,hi)=>from<=lo&&to>lo?lo:from>=hi&&to<hi?hi:to;
+  if(z>b.z0&&z<b.z1) TK.x=clip(x,nx,b.x0,b.x1);
+  if(TK.x>b.x0&&TK.x<b.x1) TK.z=clip(z,nz,b.z0,b.z1);
+  if(TK.x!==nx) TK.vx=0;
+  if(TK.z!==nz) TK.vz=0;
+  if(TK.x<=b.x0||TK.x>=b.x1||TK.z<=b.z0||TK.z>=b.z1) return;
+  // Rotation or a push from a robot can put a stationary hull into a face.
+  const sides=[[b.x0,TK.z],[b.x1,TK.z],[TK.x,b.z0],[TK.x,b.z1]];
+  sides.sort((a,d)=>Math.hypot(a[0]-x,a[1]-z)-Math.hypot(d[0]-x,d[1]-z));
+  for(const [tx,tz] of sides){
+    if(tx<1.6||tx>WX-1.6||tankContacts(tx,tz,CT)) continue;
+    if(tx!==TK.x) TK.vx=0;
+    if(tz!==TK.z) TK.vz=0;
+    TK.x=tx; TK.z=tz;
+    return;
+  }
+}
+function trainAdvance(distance){
+  const b=trainBounds();
+  if(!TK.dead&&b&&TK.z>b.z0&&TK.z<b.z1&&TK.x<=b.x0&&TK.x>b.x0-distance){
+    const x=b.x0-distance;
+    if(x<1.6||tankContacts(x,TK.z,CT)) return false;
+    TK.x=x; TK.vx=Math.min(TK.vx,-TRAIN.v);
+  }
+  TRAIN.x-=distance;
+  return true;
+}
 function trainTick(dt,t,m){ if(!TRAIN.g||!TRAIN.g.parent){ trainBuild(m); objUI(); }
   const G=TRAIN.g; TRAIN.t+=dt;
   if(TRAIN.phase===0){ TRAIN.ring.material.opacity=0.55+Math.sin(t*4)*0.25; const r=1+Math.sin(t*3)*0.03; TRAIN.ring.scale.set(r,1,r);
@@ -119,7 +157,7 @@ function trainTick(dt,t,m){ if(!TRAIN.g||!TRAIN.g.parent){ trainBuild(m); objUI(
     if(TRAIN.t>4.2&&!TRAIN.whistled){ TRAIN.whistled=true; sO(523,520,1.3,0.07,'triangle'); sO(659,655,1.3,0.05,'triangle'); later(1.5,()=>{ sO(523,523,0.35,0.07,'triangle'); sO(659,659,0.35,0.05,'triangle'); });
       for(let n=0;n<14;n++) SMOKE.spawn(TRAIN.x+3.9,3.9,TRAIN.z,(rnd()-0.5)*1.5,3+rnd()*2,(rnd()-0.5)*1.5,0.6,2.2,1.6,0.8,0.95,0.95,0.97); }
     if(TRAIN.t>6.2){ TRAIN.phase=2; TRAIN.t=0; } }
-  if(TRAIN.phase===2){ TRAIN.v=Math.min(1.35,TRAIN.t*0.135); TRAIN.x-=TRAIN.v*dt;
+  if(TRAIN.phase===2){ TRAIN.v=Math.min(1.35,TRAIN.t*0.135); if(!trainAdvance(TRAIN.v*dt)) TRAIN.v=0;
     TRAIN.chuff-=dt; if(TRAIN.chuff<=0){ TRAIN.chuff=Math.max(0.22,0.9-TRAIN.v*0.5); sNz(0.12,'bandpass',380,1.2,0.1); SMOKE.spawn(TRAIN.x+1.5,4.7,TRAIN.z,TRAIN.v*0.4,2.6,(rnd()-0.5)*0.5,0.7,1.8,2.6,0.7,0.12,0.12,0.13); }
     if(TRAIN.x<=TR_END){ TRAIN.phase=3; sO(523,523,0.8,0.04,'triangle'); sO(659,659,0.8,0.03,'triangle'); waveTickEnd(); completeMission(); return; } }
   if(TRAIN.phase===4) TRAIN.boomT+=dt;
@@ -127,7 +165,7 @@ function trainTick(dt,t,m){ if(!TRAIN.g||!TRAIN.g.parent){ trainBuild(m); objUI(
   if(TRAIN.v>0){ TRAIN.dist+=TRAIN.v*dt; for(const w of TRAIN.wheels) w.o.rotation.z=TRAIN.dist/w.r; const a=TRAIN.dist/0.75; for(const r of TRAIN.rods){ r.o.position.x=4.6+Math.cos(a)*0.35; r.o.position.y=0.75+Math.sin(a)*0.35; } }
   if(TRAIN.phase>=1&&TRAIN.phase<4){ /* damage shows: smoke over the train, fire from the windows below a quarter */
     const k=1-TRAIN.hp/TRAIN.max; if(k>0.5&&rnd()<dt*k*8){ const c=TRAIN.cars[(rnd()*TRAIN.cars.length)|0]; SMOKE.spawn(TRAIN.x+c.cx+(rnd()-0.5)*c.len,3.6,TRAIN.z,0,1.5,0,0.6,1.6,2,0.6,0.15,0.14,0.14); if(k>0.75) FIRE.spawn(TRAIN.x+c.cx+(rnd()-0.5)*c.len,2.8,TRAIN.z+(rnd()<0.5?1.3:-1.3),0,1,0,0.7,1,0.6,0.9,1,0.6,0.2); } }
-  G.position.x=TRAIN.x; trainCollide(); if(TRAIN.phase===1||TRAIN.phase===2) waveTick(dt);
+  G.position.x=TRAIN.x; if(TRAIN.phase===1||TRAIN.phase===2) waveTick(dt);
   if((TRAIN.hudT=(TRAIN.hudT||0)-dt)<=0){ TRAIN.hudT=0.25; objUI(); } }
 function waveTickEnd(){ WAVE.list=[]; for(const e of ENEMIES) if(!e.dead&&e.goal) e.goal=null; }
 
@@ -224,7 +262,7 @@ function storyMissionsTick(dt,t){ failTick(dt); const k=storyKind(), m=k?mission
   PROT.on=!!k; if(!k||transit||FAIL.t>0&&k!=='train') { if(!k) WAVE.list=[]; return; }
   if(k==='train') trainTick(dt,t,m); else if(k==='ford') fordTick(dt,t,m); else if(k==='tower') towerTick(dt,t,m); }
 function storyObjUI(o,m){ const here=m.loc===LOC_ID&&!LOC.safe;
-  if(m.k==='train'){ let s, b; if(!here||!TRAIN.g){ s=missionText(m); b='—'; } else if(TRAIN.phase===0){ s='Встань в круг у перрона'; b='—'; } else { const p=Math.round(Math.max(0,Math.min(1,(TR_X0-TRAIN.x)/(TR_X0-TR_END)))*100); s=`Защищай поезд · путь ${p}%`; b=`<i class="pbar"><i style="width:${Math.round(TRAIN.hp/TRAIN.max*100)}%"></i></i>`; }
+  if(m.k==='train'){ let s, b; if(!here||!TRAIN.g){ s=missionText(m); b='—'; } else if(TRAIN.phase===0){ s='Встань в круг на дороге'; b='—'; } else { const p=Math.round(Math.max(0,Math.min(1,(TR_X0-TRAIN.x)/(TR_X0-TR_END)))*100); s=`Защищай поезд · путь ${p}%`; b=`<i class="pbar"><i style="width:${Math.round(TRAIN.hp/TRAIN.max*100)}%"></i></i>`; }
     const h=`<span class="lbl">Задание</span><span>${s}</span><b>${b}</b>`; if(o.dataset.h!==h){ o.dataset.h=h; o.innerHTML=h; } return true; }
   if(m.k==='ford'){ const h=here&&FORD.on?`<span class="lbl">Задание</span><span>Дошли ${FORD.saved} · погибли ${FORD.dead} · в пути ${FORD.list.filter(c=>c.st!=='dead'&&c.st!=='saved').length+FORD.q.length}</span><b>${FORD.saved} / ${FORD.n}</b>`:`<span class="lbl">Задание</span><span>${missionText(m)}</span><b>0 / ${m.n}</b>`; if(o.dataset.h!==h){ o.dataset.h=h; o.innerHTML=h; } return true; }
   if(m.k==='tower'){ const down=TOWER.legs.filter(L=>L.hp<=0).length, h=`<span class="lbl">Задание</span><span>${here&&TOWER.on?(TOWER.phase>0?'Башня падает!':'Разбей опоры башни'):missionText(m)}</span><b>${here?down:0} / 4</b>`; if(o.dataset.h!==h){ o.dataset.h=h; o.innerHTML=h; } return true; }

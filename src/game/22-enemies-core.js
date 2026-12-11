@@ -34,13 +34,15 @@ function smashAround(x,z,r,h,maxHard){ const a=Math.floor((x-r)/VS),b=Math.floor
   if(glass) sfxGlass(0.4); structural(rem); return rem.length/4; }
 
 /* ---------- legs: IK + gait ---------- */
-function walkUpdate(e,dt){ const C=e.wc; const ch=Math.cos(e.h), sh=Math.sin(e.h); let sw=0; const yl=(e.yaw||0)*C.lead, cy=Math.cos(yl), sy=Math.sin(yl);
+function walkUpdate(e,dt){ const C=e.wc; const ch=Math.cos(e.h), sh=Math.sin(e.h); let sw=0;
+  const sidestep=e.state==='sidestep', lead=sidestep?Math.min(0.08,2*LAMP_STEP_TIME-e.t):C.lead;
+  const yl=(e.yaw||0)*lead, cy=Math.cos(yl), sy=Math.sin(yl);
   for(const L of e.legs){ if(!L.alive) continue; let lx=L.rest[0], lz=L.rest[1]; if(e.curl){ lx*=0.3; lz*=0.3; }
-    const rx=lx*cy+lz*sy, rz=-lx*sy+lz*cy; L.tx=e.x+rx*ch+rz*sh+e.vx*C.lead; L.tz=e.z-rx*sh+rz*ch+e.vz*C.lead; L.err=Math.hypot(L.foot.x-L.tx,L.foot.z-L.tz); if(L.t>=0) sw++; }
+    const rx=lx*cy+lz*sy, rz=-lx*sy+lz*cy; L.tx=e.x+rx*ch+rz*sh+e.vx*lead; L.tz=e.z-rx*sh+rz*ch+e.vz*lead; L.err=Math.hypot(L.foot.x-L.tx,L.foot.z-L.tz); if(L.t>=0) sw++; }
   if(!sw){ const ge=[]; for(const L of e.legs){ if(L.alive) ge[L.g]=Math.max(ge[L.g]||0,L.err); } let bg=-1, bv=C.thr;
     for(let g=0;g<ge.length;g++) if(ge[g]>bv){ bv=ge[g]; bg=g; }
     if(bg>=0) for(const L of e.legs) if(L.alive&&L.g===bg&&L.err>C.thr*0.2){ L.t=0; L.from.copy(L.foot); } }
-  const st=C.stepT/(1+Math.hypot(e.vx,e.vz)*(C.fast||0));
+  const st=sidestep?0.18:C.stepT/(1+Math.hypot(e.vx,e.vz)*(C.fast||0));
   for(const L of e.legs){ if(!L.alive||L.t<0) continue; L.t+=dt/st; const k=Math.min(1,L.t), s=k*k*(3-2*k), ty=groundH(L.tx,L.tz);
     L.foot.set(L.from.x+(L.tx-L.from.x)*s, L.from.y+(ty-L.from.y)*s+Math.sin(Math.PI*k)*C.stepH, L.from.z+(L.tz-L.from.z)*s);
     if(L.t>=1){ L.t=-1; L.foot.y=ty; stepImpact(e,L); footTrack(e,L); } } }
@@ -60,7 +62,12 @@ function eSeparate(){ for(let i=0;i<ENEMIES.length;i++){ const a=ENEMIES[i]; if(
   for(let j=i+1;j<ENEMIES.length;j++){ const b=ENEMIES[j]; if(b.dead||b.noCol) continue; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz), m=a.r+b.r; if(!(d<m)||d<1e-3) continue;
     const pen=(m-d)/d, wa=a.static?0:(b.static?1:b.mass/(a.mass+b.mass)); const tx=a.x-dx*pen*wa, tz=a.z-dz*pen*wa, ux=b.x+dx*pen*(1-wa), uz=b.z+dz*pen*(1-wa);
     if(!a.static&&eFree(tx,tz,a.r*0.8)){ a.x=tx; a.z=tz; } if(!b.static&&eFree(ux,uz,b.r*0.8)){ b.x=ux; b.z=uz; } } } }
-function tankVsEnemies(){ for(const e of ENEMIES){ if(e.dead||e.noCol||e.onTank) continue; if(e.type==='lamp'&&tankVsLampLegs(e)) continue; const dx=e.x-TK.x, dz=e.z-TK.z, d=Math.hypot(dx,dz), m=TR*0.92+e.r; if(!(d<m)||d<1e-3) continue;
+function jianAboveHull(e){
+  if(e.type!=='jian'||(e.state!=='jump'&&e.state!=='fall')||e.yOv==null) return false;
+  const top=TK.y+FOOT.top+Math.abs(Math.sin(TK.pitch))*FOOT.L+Math.abs(Math.sin(TK.roll))*FOOT.W;
+  return e.yOv-0.5>top&&e.legs.every(leg=>!leg.alive||leg.foot.y-0.12>top);
+}
+function tankVsEnemies(){ for(const e of ENEMIES){ if(e.dead||e.noCol||e.onTank) continue; if(e.type==='lamp'&&tankVsLampLegs(e)) continue; const dx=e.x-TK.x, dz=e.z-TK.z, d=Math.hypot(dx,dz), m=TR*0.92+e.r; if(!(d<m)||d<1e-3||jianAboveHull(e)) continue;
   const nx=dx/d, nz=dz/d, rel=(TK.vx-e.vx)*nx+(TK.vz-e.vz)*nz, tv=TK.vx*nx+TK.vz*nz, mr=e.static?1:e.mass/(e.mass+3*(chs().mass||1));
   if(tv>3.5&&e.ramCD<=0&&!LOC.safe){ e.ramCD=0.35; enemyHit(e,(tv-3.5)*16*(UP.armor>=2?1.3:1)*(chs().rmE||1),nx,nz,tv*1.3,'ram'); sfxThud(Math.min(1,tv/12)); shake=Math.min(1,shake+tv*0.02); TK.pitchV+=tv*0.03;
     if(e.mass>2.5) damageTank(tv*0.8*(UP.armor>=2?0.5:1),dx,dz,0); const sc=mix3(P.glow,[1,1,1],0.4); for(let k=0;k<8;k++) spark(TK.x+nx*1.4,1.2,TK.z+nz*1.4,nx*6+(rnd()-0.5)*6,rnd()*5,nz*6+(rnd()-0.5)*6,sc[0],sc[1],sc[2],0.4); }
@@ -90,9 +97,11 @@ function gibMeshes(list,center,part,vx,vy,vz,r){ const G2=new THREE.Group(); G2.
   for(const m of list){ m.updateMatrixWorld(true); const c=m.clone(); m.matrixWorld.decompose(c.position,c.quaternion,c.scale); c.position.sub(center); G2.add(c); }
   scene.add(G2); EXTRAS.push(G2); const g={m:G2,v:new THREE.Vector3(vx,vy,vz),w:new THREE.Vector3((rnd()-0.5)*9,(rnd()-0.5)*9,(rnd()-0.5)*9),r:r||0.35,part,t:0,rest:false}; GIBS.push(g); return g; }
 function bodyGib(e,part,dx,dz,spd,r){ e.g.updateMatrixWorld(true); const c=new THREE.Vector3(); e.body.getWorldPosition(c); return gibMeshes([e.body],c,part,dx*spd+(rnd()-0.5)*2,4+rnd()*3,dz*spd+(rnd()-0.5)*2,r); }
-function deathFx(x,y,z,k){ const G2=P.glow2; for(let n=0;n<10*k;n++) FIRE.spawn(x+(rnd()-0.5)*k,y+rnd()*k*0.6,z+(rnd()-0.5)*k,(rnd()-0.5)*4,2+rnd()*3,(rnd()-0.5)*4,1.2+rnd()*1.5*k,3,0.35+rnd()*0.3,0.9,G2[0],G2[1],G2[2]);
+function deathFx(x,y,z,k){
+  BLASTS.spawn(x,y,z,k);
   for(let n=0;n<30*k;n++){ const a=rnd()*TAU, s=6+12*rnd(); spark(x,y,z,Math.cos(a)*s,3+rnd()*7,Math.sin(a)*s,1,0.85,0.55,0.4+0.6*rnd()); }
-  const sm=mix3(P.dark,P.bg,0.3); for(let n=0;n<8*k;n++) SMOKE.spawn(x+(rnd()-0.5)*k,y,z+(rnd()-0.5)*k,(rnd()-0.5)*2,1.5+rnd()*2,(rnd()-0.5)*2,1.2*k,1.6,1.8,0.5,sm[0],sm[1],sm[2]); sfxBoom(0.5+0.3*k); }
+  sfxBoom(0.5+0.3*k);
+}
 
 /* ---------- gibs & pickups ---------- */
 function gibsUpdate(dt){ for(let i=GIBS.length-1;i>=0;i--){ const g=GIBS[i]; g.t+=dt; const P_=g.m.position;
@@ -214,10 +223,66 @@ function lampLOS(ax,ay,az,bx,by,bz){ // thin walls pass, thick block
   const dx=bx-ax,dy=by-ay,dz=bz-az, L=Math.hypot(dx,dy,dz), st=VS*0.5, n=Math.ceil(L/st); let run=0, tot=0;
   for(let i=1;i<n;i++){ const t=i/n, x=ax+dx*t, y=ay+dy*t, z=az+dz*t; if(y<0) return {clear:false,t}; const s=get(Math.floor(x/VS),Math.floor(y/VS),Math.floor(z/VS)); if(s) return {clear:false,t}; }
   return {clear:true,t:1}; }
-function updLamp(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hypot(dx,dz)); e.t+=dt; e.g.updateMatrixWorld(true); e.lampPos.getWorldPosition(_lp);
+const LAMP_STEP=1.65, LAMP_STEP_TIME=0.32;
+function lampStepFree(e,x,z){
+  if(inWater(x,z)||!eFree(x,z,e.r)) return false;
+  if(get(Math.floor(x/VS),Math.floor((groundH(x,z)+e.wc.bodyH)/VS),Math.floor(z/VS))) return false;
+  if(rigids.some(r=>r.pos.y-r.radius<e.wc.bodyH&&Math.hypot(x-r.pos.x,z-r.pos.z)<e.r+r.radius)) return false;
+  const dx=x-e.x, dz=z-e.z;
+  for(const leg of e.legs){
+    if(!leg.alive) continue;
+    const px=leg.foot.x+dx, pz=leg.foot.z+dz;
+    if(inWater(px,pz)||!eFree(px,pz,0.24)||colTop(px,pz)>0.25) return false;
+  }
+  return !ENEMIES.some(other=>other!==e&&!other.dead&&!other.noCol&&
+    (Math.hypot(x-other.x,z-other.z)<e.r+other.r||
+      e.legs.some(leg=>leg.alive&&Math.hypot(leg.foot.x+dx-other.x,leg.foot.z+dz-other.z)<0.3+other.r)));
+}
+function lampTryDodge(e,roll=rnd){
+  if(e.state==='sidestep') return;
+  const speed=Math.hypot(TK.vx,TK.vz), dx=e.x-TK.x, dz=e.z-TK.z;
+  const vx=TK.vx/(speed||1), vz=TK.vz/(speed||1), along=dx*vx+dz*vz, across=dx*vz-dz*vx;
+  if(TK.dead||speed<6.5||along<0||along>11||Math.abs(across)>2.8){
+    e.dodgeApproach=false;
+    return;
+  }
+  if(e.dodgeApproach||along<3.5) return;
+  e.dodgeApproach=true;
+  if(roll()>=0.3) return;
+  const preferred=across<0?-1:1;
+  for(const sign of [preferred,-preferred]){
+    const sx=vz*sign, sz=-vx*sign, distance=LAMP_STEP*2;
+    let clear=true;
+    const samples=Math.ceil(distance/Math.min(VS,0.25));
+    for(let k=1;k<=samples&&clear;k++){
+      const d=k/samples*distance;
+      clear=lampStepFree(e,e.x+sx*d,e.z+sz*d);
+    }
+    if(clear){
+      e.dodge={x:e.x,z:e.z,sx,sz};
+      e.state='sidestep'; e.t=0; e.vx=e.vz=e.av=e.yaw=0;
+      break;
+    }
+  }
+}
+function lampSidestep(e,dt){
+  const d=e.dodge, progress=Math.min(2,e.t/LAMP_STEP_TIME);
+  const step=Math.min(1,Math.floor(progress)), phase=progress-step;
+  const offset=LAMP_STEP*(step+phase*phase*(3-2*phase));
+  const x=d.x+d.sx*offset, z=d.z+d.sz*offset;
+  if(lampStepFree(e,x,z)){
+    e.vx=(x-e.x)/dt; e.vz=(z-e.z)/dt; e.x=x; e.z=z;
+    if(progress<2) return;
+  }
+  e.vx=e.vz=0; e.dodge=null; e.state='cool'; e.t=0;
+}
+function updLamp(e,dt){
+  lampTryDodge(e); const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hypot(dx,dz)); e.t+=dt; e.g.updateMatrixWorld(true); e.lampPos.getWorldPosition(_lp);
   const tY=TK.y+1.3; let see=false; if(e.alertT>0) e.alertT-=dt; const sR=e.alertT>0?Math.min(46,Math.max(22,d+3)):(STL.on?Math.min(22,STL_R[UP.abl|0]):22); if(d<sR&&!TK.dead){ e.losT=(e.losT||0)-dt; if(e.losT<=0){ e.losT=0.25; e.seeC=lampLOS(_lp.x,_lp.y,_lp.z,TK.x,tY,TK.z).clear; } see=e.seeC; if(see&&!e.seenL&&STL.on) stealthSpotted(); e.seenL=see; }
   let heatT=0; const eng=engageNow(e,d,16,see&&e.state!=='disguise');
+  const sidestep=e.state==='sidestep';
   switch(e.state){
+  case 'sidestep': lampSidestep(e,dt); break;
   case 'disguise': eBrake(e,dt,4); e.idleT=(e.idleT||0)+dt; if(!see&&e.alertT>0&&e.idleT>1.5){ e.idleT=0; const ux=(TK.x-e.x)/d, uz=(TK.z-e.z)/d, p=pickNear(e.x+ux*Math.min(12,d*0.5),e.z+uz*Math.min(12,d*0.5),1.2); if(p){ e.state='move'; e.t=0; e.mv={x:p[0],z:p[1]}; } break; } /* v30.8: shot at from out of sight — moves up to find a line */
     if(!see&&e.idleT>20){ e.idleT=0; const p=pickNear(e.x+(rnd()-0.5)*24,e.z+(rnd()-0.5)*24,1.2); if(p){ e.state='move'; e.t=0; e.mv={x:p[0],z:p[1]}; } break; } if(see){ e.idleT=0; e.state='charge'; e.t=0; e.aggro=true; e.bx=TK.x; e.by=tY; e.bz=TK.z; sfxCharge(1); } break;
   case 'charge': eBrake(e,dt,4); heatT=1; if(!see){ e.lostC=(e.lostC||0)+dt; if(e.lostC>0.5){ e.state='disguise'; e.t=0; e.lostC=0; e.idleT=0; break; } } else e.lostC=0; e.bx+=(TK.x-e.bx)*Math.min(1,dt*2.6); e.by+=(tY-e.by)*Math.min(1,dt*2.6); e.bz+=(TK.z-e.bz)*Math.min(1,dt*2.6);
@@ -226,7 +291,7 @@ function updLamp(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hyp
   case 'cool': eBrake(e,dt,4); heatT=0.6; if(e.t>2.2){ if(e.shots>=3){ e.state='move'; e.t=0; e.shots=0; let tgt=null; for(let k=0;k<12;k++){ const a=rnd()*TAU, r=6+rnd()*6, x=e.x+Math.cos(a)*r, z=e.z+Math.sin(a)*r; if(eFree(x,z,1.2)){ tgt={x,z}; break; } } e.mv=tgt||{x:e.x,z:e.z}; } else e.state=see?'charge':'disguise'; e.t=0; if(e.state==='charge'){ e.bx=TK.x; e.by=tY; e.bz=TK.z; } } break;
   case 'move': heatT=0.3; if(eng){ e.state='charge'; e.t=0; e.shots=Math.max(0,e.shots-1); e.bx=TK.x; e.by=tY; e.bz=TK.z; sfxCharge(1); break; } /* v30.5: tank close — stop and burn it */
     navMove(e,e.mv.x,e.mv.z,e.speedW,dt); if(Math.hypot(e.mv.x-e.x,e.mv.z-e.z)<1.2||e.t>9){ e.state='disguise'; e.t=0; } break; }
-  eIntegrate(e,dt);
+  if(!sidestep) eIntegrate(e,dt);
   e.heat+=(heatT-e.heat)*Math.min(1,dt*3); const lc=P.lamp, h=e.heat, c=[lerp(lc[0],EYE_RED[0],h),lerp(lc[1],EYE_RED[1],h),lerp(lc[2],EYE_RED[2],h)];
   e.eyeM.color.setRGB(...c); e.halo.material.color.setRGB(...c); e.pool.material.color.setRGB(...c); e.halo.position.copy(_lp); e.pool.position.set(_lp.x,groundH(_lp.x,_lp.z)+0.04,_lp.z);
   if(e.beamT>0){ e.beamT-=dt; const k=e.beamT/0.18, R=mix3(EYE_RED,[1,1,1],0.5); LINES.push(e.b0.x,e.b0.y,e.b0.z,e.b1.x,e.b1.y,e.b1.z,R[0]*k,R[1]*k,R[2]*k,1); } }

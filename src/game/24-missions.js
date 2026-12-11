@@ -8,7 +8,7 @@ function rankFor(n){ let r=0; for(let i=0;i<RANK_AT.length;i++) if(n>=RANK_AT[i]
 const STORY=[
  {k:'jian',n:4,loc:'south',r:150,title:'Рисовые поля',brief:'Водитель, на связи генерал Джао. Ночью на подстанции случилась авария: городская сеть «Нефрит» перезагрузилась и перестала нас слушать, а её стройроботы взбесились. Крестьяне в Деревне жалуются, что роботы топчут посевы. Разгони их.',
   post:[['mei','Это Мэй, главный механик. Первый выезд, и ни одной лишней вмятины. Заезжай в гараж, будем знакомиться с твоей машиной.']]},
- {k:'train',loc:'nw',x:20,z:36.5,rad:6.5,r:180,name:'перрон',hint:{t:'krep',s:'Стоять под огнём придётся долго. Поставь броню покрепче. Удачи!'},title:'Последний состав',brief:'В городе стало опасно, гражданские эвакуируются. С Вокзала уходит поезд с людьми из пригорода. Роботы лезут к путям с юга. Встань у перрона: как только состав тронется, не подпускай их к вагонам. И смотри, куда стреляешь, — в вагонах люди.',
+ {k:'train',loc:'nw',x:40,z:40,rad:3.5,r:180,name:'перрон',hint:{t:'krep',s:'Стоять под огнём придётся долго. Поставь броню покрепче. Удачи!'},title:'Последний состав',brief:'В городе стало опасно, гражданские эвакуируются. С Вокзала уходит поезд с людьми из пригорода. Роботы лезут к путям с юга. Встань в зелёный круг на дороге: как только состав тронется, не подпускай их к вагонам. И смотри, куда стреляешь, — в вагонах люди.',
   post:[['zhao','Состав ушёл, люди целы. Отличная работа.']]},
  {k:'scrap',n:200,loc:'north',r:200,title:'Запчасти для гаража',brief:'Мэй жалуется, что ей нечем латать твой танк. В Промзоне полно железа. Набей трюм ломом: двести единиц, и ни гайкой меньше.',
   post:[['mei','Вот это я понимаю — железо! Теперь есть из чего тебе мотор перебрать. Заглядывай.']]},
@@ -80,7 +80,7 @@ function missionEnsure(){ if(!MS.active||LOC.safe) return; const m=missionAt(MS.
 function onKill(e){ if(!MS.active) return; const m=missionAt(MS.i); if(m.k!==e.type||(m.loc&&m.loc!==LOC_ID)) return; MS.prog++; objUI(); if(m.n>=4&&MS.prog>=m.n/2&&MS.prog-1<m.n/2) chatHalf();
   if(MS.prog>=m.n) completeMission(); else if(m.n>1){ toast(`Задание · ${MS.prog} / ${m.n}`); sO(600+MS.prog/m.n*600,900+MS.prog/m.n*600,0.12,0.06,'square'); } }
 function missionScrap(v){ if(!MS.active) return; const m=missionAt(MS.i); if(m.k!=='scrap'||(m.loc&&m.loc!==LOC_ID)) return; MS.prog+=v; objUI(); if(MS.prog>=m.n) completeMission(); }
-function completeMission(){ const m=missionAt(MS.i); drvMission(); MS.active=false; MS.prog=0; MS.i++; if(MS.dbgRet!=null){ MS.i=MS.dbgRet; MS.dbgRet=null; } const nr=rankFor(MS.i), up=nr>MS.rank; MS.rank=Math.max(MS.rank,nr);
+function completeMission(){ const m=missionAt(MS.i); drvMission(); MS.active=false; MS.prog=0; if(MS.i===0&&MS.dbgRet==null) (MS.camp??={}).hangarTraining=1; MS.i++; if(MS.dbgRet!=null){ MS.i=MS.dbgRet; MS.dbgRet=null; } const nr=rankFor(MS.i), up=nr>MS.rank; MS.rank=Math.max(MS.rank,nr);
   if(m.final&&MS.dbgRet==null){ MS.camp=MS.camp||{}; MS.camp.liu=1; }
   ST.scrap+=m.r; gainAcc+=m.r; gainT=2.2; rankUI(true); objUI(); save();
   if(!storyPost(m)) radioSay(['Отличная работа, водитель. Возвращайся в штаб — есть новое дело.','Чисто сработано. Жду тебя в штабе.','Принято, задача выполнена. Заезжай в штаб за следующим приказом.'][MS.i%3]);
@@ -97,16 +97,19 @@ function rankSVG(r){ let s='<path d="M8 6.5 L15 2.5 L22 6.5 V28.5 H8 Z" fill="no
   return s; }
 function rankUI(pulse){ $('#rankIco').innerHTML=rankSVG(MS.rank); $('#rankName').textContent=RANKS[MS.rank];
   if(pulse){ const el=$('#rank'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); } }
-function objUI(){ const o=$('#obj'); if(!MS.active){ o.hidden=true; return; } const m=missionAt(MS.i); o.hidden=false; if(storyObjUI(o,m)) return;
+function needsHangarTraining(){ return MS.i===1&&!MS.active&&MS.camp?.hangarTraining===1; }
+function objUI(){ const o=$('#obj');
+  if(needsHangarTraining()){ o.hidden=false; o.innerHTML='<span class="lbl">Обучение</span><span>'+(LOC_ID==='camp'?'Заезжай в ангар':'Вернись в лагерь и заезжай в ангар')+'</span>'; return; }
+  if(!MS.active){ o.hidden=true; return; } const m=missionAt(MS.i); o.hidden=false; if(storyObjUI(o,m)) return;
   if(m.k==='flag'){ o.innerHTML=`<span class="lbl">Задание</span><span>${MS.flag?'Флаг у тебя · вези в штаб':missionText(m)}</span><b>${MS.flag?1:0} / 1</b>`; return; }
   if(m.k==='clear'){ const here=m.loc===LOC_ID&&!LOC.safe; o.innerHTML=`<span class="lbl">Задание</span><span>${here?'Осталось роботов: '+enemiesLeft():missionText(m)}</span><b>${here?enemiesLeft():'—'}</b>`; return; }
   if(m.k==='evac'){ const here=m.loc===LOC_ID; o.innerHTML=`<span class="lbl">Задание</span><span>${here&&CIV.phase?'Выведи людей к выезду на лагерь':here?'Зачисти район · осталось '+enemiesLeft():missionText(m)}</span><b>${CIV.saved} / ${m.n}</b>`; return; }
   o.innerHTML=`<span class="lbl">Задание</span><span>${missionText(m)}</span><b>${Math.min(Math.floor(MS.prog),m.n||m.t)} / ${m.n||m.t}${m.k==='hold'?' с':''}</b>`; }
 const HQ={x0:60.5,x1:70.5,z0:31.4,z1:37.5,in:false}, HQ_MARK={x:65.5,y:9.6,z:29.5};
 let mcOpen=false;
-function hqUpdate(){ if(LOC_ID!=='camp'||GAR.open||transit||(TUT.on&&TUT.step<3)){ if(mcOpen) closeMC(); HQ.in=false; return; }
+function hqUpdate(){ if(LOC_ID!=='camp'||GAR.open||transit||needsHangarTraining()||(TUT.on&&TUT.step<3)){ if(mcOpen) closeMC(); HQ.in=false; return; }
   const inside=TK.x>HQ.x0&&TK.x<HQ.x1&&TK.z>HQ.z0&&TK.z<HQ.z1; if(inside&&!HQ.in){ HQ.in=true; openMC(); } else if(!inside&&HQ.in){ HQ.in=false; closeMC(); } }
-function openMC(){ const m=missionAt(MS.i); mcOpen=true; const story=MS.i<STORY.length, nt=MS.active?null:newTypeAt(MS.i);
+function openMC(){ if(needsHangarTraining()) return; const m=missionAt(MS.i); mcOpen=true; const story=MS.i<STORY.length, nt=MS.active?null:newTypeAt(MS.i);
   $('#mcKind').textContent=(MS.active?'Текущее задание':'Новое задание')+(story?` · ${MS.i+1} из ${STORY.length}`:''); $('#mcTitle').textContent=m.title||missionText(m); $('#mcObj').textContent=missionText(m);
   if(MS.active){ $('#mcInfo').textContent=`Награда ${m.r} лома`; $('#mcOk').textContent='Понял'; $('#mcLater').hidden=true; }
   else { const nr=rankFor(MS.i+1), left=MS.rank<RANKS.length-1?RANK_AT[MS.rank+1]-MS.i:0; $('#mcInfo').textContent=`Награда: ${m.r} лома`+(nr>MS.rank?` и звание «${RANKS[nr]}»`:left>0?` · до звания «${RANKS[MS.rank+1]}» ${left} ${left%10===1&&left%100!==11?'задание':left%10>=2&&left%10<=4&&(left%100<10||left%100>=20)?'задания':'заданий'}`:''); $('#mcOk').textContent='Принять'; $('#mcLater').hidden=false; }
@@ -115,7 +118,7 @@ function openMC(){ const m=missionAt(MS.i); mcOpen=true; const story=MS.i<STORY.
   radioType($('#mcBrief'),(MS.active?'Задание в силе. ':'')+(m.brief||autoBrief(m))+(m.hint&&UP.tank!==m.hint.t?' '+m.hint.s:'')+(nt?' '+ENEMY_INTRO[nt]:''),$('#mcRav'),null); }
 function closeMC(){ mcOpen=false; $('#mcard').hidden=true; radioStop(false); }
 $('#mcBrief').addEventListener('click',e=>{ e.stopPropagation(); if(VOICE.timer) radioStop(true); });
-function acceptMC(){ if(!MS.active){ MS.active=true; MS.prog=0; objUI(); toast('Задание принято · следуй за стрелкой'); sfxAccept(); save(); } closeMC(); canvas.focus(); }
+function acceptMC(){ if(!MS.active&&!needsHangarTraining()){ MS.active=true; MS.prog=0; objUI(); toast('Задание принято · следуй за стрелкой'); sfxAccept(); save(); } closeMC(); canvas.focus(); }
 $('#mcOk').addEventListener('click',e=>{ e.stopPropagation(); acceptMC(); });
 $('#mcLater').addEventListener('click',e=>{ e.stopPropagation(); closeMC(); canvas.focus(); });
 
