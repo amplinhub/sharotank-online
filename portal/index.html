@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Шаротанк Онлайн — браузерная 3D-игра. Проходи кампанию, собирай машины и выходи на арену.">
-  <meta name="theme-color" content="#0e2931">
+  <meta name="theme-color" content="#faf9f6">
   <title>Шаротанк Онлайн | AMPLINHUB</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Russo+One&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
@@ -32,29 +32,28 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="AMPLINHUB">
-        <!-- Для графического логотипа замените два span на <img src="logo.svg" alt="">. -->
-        <span class="brand-metal">AMPLIN</span><span class="brand-hub">HUB</span>
+        <!-- Здесь можно использовать <img src="logo.svg" alt="">. -->
+        <span class="brand-mark" aria-hidden="true"></span><span>Amplin<span class="brand-hub">Hub</span></span>
       </a>
       <nav aria-label="Навигация">
         <a href="#about">Об игре</a><a href="#controls">Управление</a><a href="#leaders">Топ игроков</a>
       </nav>
       <button class="profile" id="profile" type="button" title="Открыть профиль пилота">
-        <svg aria-hidden="true"><use href="#i-pilot"/></svg><span id="profile-name">Гость <small>(войдите в игре)</small></span>
+        <svg aria-hidden="true"><use href="#i-pilot"/></svg><span id="profile-name">Войти</span>
       </button>
     </div>
   </header>
   <main class="wrap">
-    <aside class="ad ad-desktop" aria-label="Рекламный блок"><span>Рекламный блок / Ad Slot</span></aside>
     <section class="game" id="player" aria-labelledby="game-title">
       <div class="screen" id="screen">
         <div class="cover" id="cover">
           <div class="cover-content">
-            <h1 id="game-title">ШАРОТАНК <span>ОНЛАЙН</span></h1>
-            <p>Собери свой танк. Выходи на арену.</p>
+            <h1 id="game-title">Шаротанк <span>Онлайн</span></h1>
+            <p>Собери машину, пройди кампанию и испытай себя на&nbsp;арене.</p>
             <button class="play" type="button" id="play"><svg aria-hidden="true"><use href="#i-play"/></svg> Играть</button>
           </div>
         </div>
-        <div class="game-state" id="game-state" hidden><p id="game-message" role="status"></p><a href="../" id="game-direct" target="_blank" rel="noopener" hidden>Открыть игру отдельно ↗</a></div>
+        <div class="game-state" id="game-state" hidden><p id="game-message" role="status"></p><a href="../game.html" id="game-direct" target="_blank" rel="noopener" hidden>Открыть игру отдельно</a></div>
       </div>
       <div class="game-toolbar">
         <span class="game-label"><i></i> <span id="game-label">Готово к запуску</span></span>
@@ -65,12 +64,14 @@
       </div>
     </section>
 
-    <div class="console">
+    <div class="support-grid">
       <section class="panel" id="controls">
-        <h2><svg aria-hidden="true"><use href="#i-control"/></svg> Управление</h2>
-        <div class="tabs" role="tablist" aria-label="Устройство">
+        <div class="panel-head">
+          <h2><svg aria-hidden="true"><use href="#i-control"/></svg> Управление</h2>
+          <div class="tabs" role="tablist" aria-label="Устройство">
           <button id="tab-pc" type="button" role="tab" aria-selected="true" aria-controls="controls-pc">ПК</button>
           <button id="tab-phone" type="button" role="tab" aria-selected="false" aria-controls="controls-phone" tabindex="-1">Телефон</button>
+          </div>
         </div>
         <div class="controls-list" role="tabpanel" tabindex="0" id="controls-pc" aria-labelledby="tab-pc">
           <div><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Движение</span></div>
@@ -86,24 +87,27 @@
           <div><svg aria-hidden="true"><use href="#i-repeat"/></svg><span>Кнопка «Смена» · оружие</span></div>
         </div>
       </section>
-      <section class="panel leaders" id="leaders">
-        <h2><svg aria-hidden="true"><use href="#i-trophy"/></svg> Топ игроков</h2>
-        <p class="leader-status" id="leader-status" role="status">Загружаем рейтинг…</p>
-        <table aria-label="Десять лучших игроков">
-          <thead><tr><th scope="col" title="Место">#</th><th scope="col">Игрок</th><th scope="col">Любимый танк</th></tr></thead>
-          <tbody id="leader-rows" aria-busy="true"></tbody>
-        </table>
-        <button class="outline" id="refresh" type="button"><svg aria-hidden="true"><use href="#i-repeat"/></svg> Обновить таблицу</button>
-      </section>
       <aside class="panel community">
         <h2><svg aria-hidden="true"><use href="#i-radio"/></svg> Сообщество</h2>
-        <p class="community-brand">AMPLIN<span>HUB</span></p>
-        <p>Канал проекта пока закрыт.</p>
+        <p>Следи за новостями Шаротанка. Добавим ссылку, когда канал в Telegram откроется.</p>
         <!-- Когда канал будет готов, замените кнопку на <a class="outline" href="https://t.me/ИМЯ" target="_blank" rel="noopener">Telegram</a>. -->
         <button type="button" class="outline" disabled><svg aria-hidden="true"><use href="#i-telegram"/></svg> Telegram</button>
       </aside>
-      <aside class="ad ad-mobile" aria-label="Рекламный блок"><span>Рекламный блок / Ad Slot</span></aside>
     </div>
+
+    <section class="panel leaders" id="leaders">
+      <div class="panel-head">
+        <div>
+          <h2><svg aria-hidden="true"><use href="#i-trophy"/></svg> Топ игроков</h2>
+          <p class="leader-status" id="leader-status" role="status">Загружаем рейтинг…</p>
+        </div>
+        <button class="outline" id="refresh" type="button"><svg aria-hidden="true"><use href="#i-repeat"/></svg> Обновить</button>
+      </div>
+      <table aria-label="Десять лучших игроков">
+        <thead><tr><th scope="col" title="Место">#</th><th scope="col">Игрок</th><th scope="col">Любимый танк</th></tr></thead>
+        <tbody id="leader-rows" aria-busy="true"></tbody>
+      </table>
+    </section>
 
     <section class="about" id="about">
       <h2>Об игре</h2>
@@ -128,7 +132,7 @@
     <h3>Публичный рейтинг</h3>
     <p>В рейтинге другим игрокам могут быть видны позывной, результат и сведения о машине. Не используйте личные данные в позывном или сообщениях.</p>
     <h3>Хранение и рекламные блоки</h3>
-    <p>Локальную копию профиля можно удалить через настройки браузера. Облачные данные используются для работы аккаунта и игровых функций. Временные сообщения игры удаляются по правилам игрового сервиса. На странице размещены рекламные заглушки. При подключении рекламы обезличенные рекламные cookie могут использоваться при наличии необходимого согласия.</p>
+    <p>Локальную копию профиля можно удалить через настройки браузера. Облачные данные используются для работы аккаунта и игровых функций. Временные сообщения игры удаляются по правилам игрового сервиса. Реклама сейчас отключена. При подключении рекламы обезличенные рекламные cookie могут использоваться при наличии необходимого согласия.</p>
     <h3>Обращения по данным</h3>
     <p>По вопросам доступа, исправления и удаления данных можно обратиться к владельцу проекта через его публичный профиль. <a href="https://github.com/amplinhub">Профиль AMPLINHUB на GitHub</a></p>
   </dialog>

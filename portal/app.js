@@ -60,12 +60,7 @@ try {
 }
 
 function showPlayer() {
-  profileLabel.textContent = player ? player.nickname : 'Гость ';
-  if (!player) {
-    const tip = document.createElement('small');
-    tip.textContent = '(войдите в игре)';
-    profileLabel.append(tip);
-  }
+  profileLabel.textContent = player ? player.nickname : 'Войти';
 }
 
 function showGameState(message, showLink = false) {
