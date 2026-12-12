@@ -2,8 +2,22 @@ import {clamp,wrapA,CANNON,CANNON_DAMAGE,BASE_RELOAD} from './drive.js';
 
 export const BATTLE_MAPS = ['cem','junk','auto'];
 export const BATTLE_MAP_NAMES = {cem:'Кладбище',junk:'Свалка',auto:'Парковка'};
-export const BATTLE_MODES = ['ffa','teams'];
-export const BATTLE_PROTOCOL = 3;
+export const BATTLE_MODES = ['ffa','duel'];
+export const BATTLE_PROTOCOL = 4;
+export const ROOM_LIMIT = 8;
+export const DUEL_GUN = {...CANNON,name:'Рельсотрон',id:'cn',capacity:30,speed:155,g:0,radius:1.35,reload:1.65,life:1.6};
+export const IGLA_HEIGHT=1.78;
+export function duelDamage(heading,dx,dz){
+  return dx*Math.sin(heading)+dz*Math.cos(heading)>=Math.hypot(dx,dz)*Math.SQRT1_2?100:50;
+}
+export function paneDistance(p,x,y,z,dx,dy,dz){
+  if(!p.v)return Infinity;
+  const alongX=p.hd<p.hw, delta=alongX?dz:dx;
+  if(!delta)return Infinity;
+  const t=(alongX?p.z-z:p.x-x)/delta;
+  if(t<0||t>1||Math.abs(y+dy*t-p.y)>2.025)return Infinity;
+  return Math.abs(alongX?x+dx*t-p.x:z+dz*t-p.z)<(alongX?p.hw:p.hd)-.18?t:Infinity;
+}
 export const BATTLE_STEP = .25;
 export const VIEW_HALF_ANGLE = 50*Math.PI/180;
 export const VIEW_NEAR = 4;

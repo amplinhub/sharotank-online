@@ -16,7 +16,7 @@ const TUT_STEPS=[
     tc:{v:TUT_STICK, t:'Доедь до отметки', s:'Левый стик — езда', hand:'#moveStick', anim:'mv'} },
   { say:'Хорошо идёшь. Впереди мишени, сбей обе.',
     kb:{v:`<div class="trow">${TUT_MOUSE('l')}<span class="tor">или</span>${kc('KeyF','F')}</div>`, t:'Сбей мишени', s:'Мышь — прицел · левая кнопка — огонь'},
-    tc:{v:`<div class="trow">${TUT_STICK}<span class="tbtn">ОГОНЬ</span></div>`, t:'Сбей мишени', s:'Правый стик — прицел · ОГОНЬ — выстрел', hand:'#aimStick', anim:'aim', pulse:'#bFire'} },
+    tc:{v:`<div class="trow"><span class="tbtn">ОГОНЬ</span></div>`, t:'Сбей мишени', s:'Свайп по экрану — прицел · ОГОНЬ — выстрел', pulse:'#bFire'} },
   { say:'Эта мишень в броне. Пулемёт её не возьмёт, бери пушку.',
     kb:{v:`<div class="trow">${kc('KeyQ','Q')}<span class="tor">или</span>${TUT_MOUSE('m')}<span class="tor">или</span>${kc('Digit2','2')}</div>`, t:'Возьми пушку', s:'Q или колесо мыши — смена оружия'},
     tc:{v:`<div class="trow"><span class="tbtn sw">⇄ СМЕНА</span></div>`, t:'Возьми пушку', s:'Кнопка СМЕНА — другое оружие', pulse:'#bSwap'} },
@@ -89,7 +89,7 @@ function tutBuildTarget(d){ const M=tutMats(), g=new THREE.Group(), B=(w,h,dd,m,
   const pl=new THREE.Group(); pl.position.set(0,1.28,0); g.add(pl); const C=(r,m,z,seg)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.06,seg||24),m); o.rotation.x=Math.PI/2; o.position.z=z; pl.add(o); };
   if(d.arm){ C(0.7,M.metal,0,8); C(0.5,M.dark,0.035,8); C(0.2,M.yel,0.06,8); for(let k=0;k<8;k++){ const a=k/8*TAU+TAU/16, r=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,0.06),M.yel); r.position.set(Math.cos(a)*0.6,Math.sin(a)*0.6,0.05); pl.add(r); } }
   else { C(0.64,M.white,0); C(0.48,M.red,0.02); C(0.32,M.white,0.04); C(0.15,M.red,0.06); }
-  g.scale.setScalar(TUT_S); g.rotation.y=Math.atan2(TUT_W1.x-d.x,TUT_W1.z-d.z); g.position.set(d.x,groundH(d.x,d.z)-1.7,d.z); scene.add(g); return {g,pl}; }
+  g.scale.setScalar(TUT_S); g.rotation.y=Math.atan2(62-d.x,62-d.z); g.position.set(d.x,groundH(d.x,d.z)-1.7,d.z); scene.add(g); return {g,pl}; }
 function tutSpawn(a,b){ for(let i=a;i<=b;i++){ const d=TUT_TG[i]; if(TUT.tg.some(t=>t.i===i)) continue; const m=tutBuildTarget(d);
     TUT.tg.push({i,x:d.x,z:d.z,arm:d.arm,hp:d.arm?1:14,dead:false,r:0.75,g:m.g,pl:m.pl,rise:0,fl:0,fv:null}); } sNz(0.35,'lowpass',500,1,0.12); }
 function tutClearTargets(){ for(const t of TUT.tg) scene.remove(t.g); TUT.tg.length=0; }

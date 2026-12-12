@@ -38,6 +38,11 @@ export class BattleMap {
   index=(x,y,z)=>x+this.nx*(z+this.nz*y);
   get=(x,y,z)=>x>=0&&y>=0&&z>=0&&x<this.nx&&y<this.ny&&z<this.nz?this.cells[this.index(x,y,z)]:0;
   hardness=m=>this.meta.hardness[m];
+  // Foliage/glass, wood, masonry and structural metal retain their original ram resistance.
+  blastResistance=m=>{
+    const hard=this.hardness(m);
+    return hard*(hard<1?1.06:hard<2?1.14:hard<4?1.22:1.3);
+  };
   height(x,z){
     const n=this.terrainSide, f=this.terrain, fx=Math.max(0,Math.min(n-1.0001,x*2-.5)),fz=Math.max(0,Math.min(n-1.0001,z*2-.5));
     const i=Math.floor(fx), j=Math.floor(fz), rx=fx-i, rz=fz-j, k=j*n+i;
@@ -94,7 +99,7 @@ export class BattleMap {
   impact(x,y,z,radius){
     this.meta.panes.forEach((p,index)=>{if(blastsPane(p,x,y,z,radius))this.panes.add(index);});
     const hit={hit:1,x:Math.floor(x/this.step),y:Math.floor(y/this.step),z:Math.floor(z/this.step)};
-    const rem=carveHit(this.cells,this.nx,this.ny,this.nz,this.step,x,y,z,radius,hit,this.hardness,
+    const rem=carveHit(this.cells,this.nx,this.ny,this.nz,this.step,x,y,z,radius,hit,this.blastResistance,
       (cx,cy,cz)=>{
         const index=this.index(cx,cy,cz);
         this.removed.push(index);

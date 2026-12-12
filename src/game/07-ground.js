@@ -122,3 +122,56 @@ if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(grid
 /* ---------- lamps ---------- */
 const poolGeo=new THREE.PlaneGeometry(1,1); poolGeo.rotateX(-Math.PI/2);
 
+
+/* Shallow water. Reuse the existing planes, sky light and four local impulses.
+   No reflection camera, framebuffer copy or per-frame texture generation. */
+const surfaceClock={value:0},ripples=Array.from({length:4},()=>new THREE.Vector4(0,0,-10,0));
+let nextRipple=0;
+function waterPulse(x,z,strength){
+  ripples[nextRipple++%ripples.length].set(x,z,surfaceClock.value,strength);
+}
+function wakeBody(actor){
+  if(actor.dead)return;
+  const wet=actor.y<.16&&inWater(actor.x,actor.z)&&groundH(actor.x,actor.z)<-.25;
+  if(wet&&(!actor.onSurface||Math.hypot(actor.x-actor.wakeX,actor.z-actor.wakeZ)>2.6)){
+    waterPulse(actor.x,actor.z,actor.onSurface?.52:.88);
+    actor.wakeX=actor.x;actor.wakeZ=actor.z;
+  }
+  actor.onSurface=wet;
+}
+function waterTick(dt){
+  if(!LOC.water.length)return;
+  surfaceClock.value+=dt;
+  wakeBody(TK);
+  for(const e of ENEMIES)wakeBody(e);
+}
+function shallowSurface(){
+  const material=new THREE.MeshBasicMaterial({color:0xffffff});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.sTime=surfaceClock;shader.uniforms.wakes={value:ripples};
+    shader.vertexShader='varying vec3 surfacePos;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n surfacePos=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 surfacePos;uniform float sTime;uniform vec4 wakes[4];\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p=surfacePos.xz;
+      float t=sTime;
+      float a=sin(p.y*3.8+p.x*.62+t*1.42+sin(p.x*1.5-t));
+      float b=sin(p.y*5.2-p.x*1.1-t*1.19+sin(p.y+t*.53));
+      float light=.5+.25*(a+b);
+      vec3 eyeDir=normalize(cameraPosition-surfacePos);
+      vec3 reflected=reflect(-eyeDir,normalize(vec3(.045*b,1.,.09*a)));
+      float sky=smoothstep(.45,1.,reflected.y);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.74,.91),.075*sky+.038*light);
+      diffuseColor.rgb+=vec3(.36,.42,.45)*smoothstep(.94,1.,light);
+      for(int i=0;i<4;i++){
+        float age=t-wakes[i].z;
+        if(age<1.42){
+          float r=length(p-wakes[i].xy)-.22-age*3.2;
+          float ring=1.-smoothstep(.025,.17,abs(r+.04*a));
+          ring+=.47*(1.-smoothstep(.025,.14,abs(r+.55+.05*b)));
+          diffuseColor.rgb+=vec3(.37,.63,.77)*ring*wakes[i].w*(1.-age/1.42);
+        }
+      }`);
+  };
+  return material;
+}

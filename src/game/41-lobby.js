@@ -6,14 +6,14 @@ const NET_START={ loc:'junk', side:'S' };   // арена старта онла�
 const NET_TXT={
   'server':'Сервер комнат недоступен. Проверь интернет и попробуй чуть позже.',
   'no-room':'Комнаты с таким кодом нет. Проверь код.',
-  'timeout':'Сервер сигналинга ответил, но связь с другом не установилась. Попробуйте одну сеть Wi‑Fi. Для боя через сервер откройте «Сетевые бои».',
+  'timeout':'Сервер сигналинга ответил, но связь с другом не установилась. Попробуйте одну сеть Wi‑Fi. Для боя через сервер откройте «Сетевая игра».',
   'full':'В этой комнате уже двое.',
   'bad-code':'Код — 5 символов: буквы и цифры.'
 };
 const LB={ t:null, role:null, ready:{h:false,g:false}, inGame:false, busy:false, code:'', afterMsg:'' };
 window.__lb=LB;
-function makeArenaTank(color,quality){
-  return makeTank(quality==='high',{tank:'base',engine:0,armor:0,cal:0,load:0,stab:0,rk:1,skin:{...TANK_SKIN,turret:color}});
+function makeArenaTank(color,quality,tank='base'){
+  return makeTank(quality==='high',{tank,engine:0,armor:0,cal:0,load:0,stab:0,rk:1,skin:{...TANK_SKIN,turret:color}});
 }
 if(!matchView) setupArena({getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput,social:{
   account:()=>DRV.nick,friend:nick=>DRV.friends.includes(nick),setFriend:(nick,on)=>drvMatchFriend(nick,on),

@@ -171,7 +171,7 @@ body.crit #critV{animation:cv .9s ease-in-out infinite alternate}
 #ret,#imp,.arenaAimTarget{position:fixed;left:0;top:0;pointer-events:none;z-index:4;will-change:transform}
 :is(#ret,.arenaAimTarget){width:34px;height:34px;margin:-17px 0 0 -17px}
 :is(#ret,.arenaAimTarget) i{position:absolute;width:9px;height:9px;border:var(--reticle-stroke,1.5px) solid var(--ink)}
-.arenaAimTarget{--reticle-stroke:2.5px}
+body.arena-duel #bSwap,body.arena-duel .arenaWeapon .chm i:not(:first-child){display:none!important}
 :is(#ret,.arenaAimTarget) i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
 :is(#ret,.arenaAimTarget) i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
 :is(#ret,.arenaAimTarget) i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
@@ -293,7 +293,7 @@ body.kbm #padL,body.kbm #padR{display:none!important}
 .tb svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
 #bSwap{width:56px;height:56px;gap:2px}
 #bSwap.one{visibility:hidden;pointer-events:none}
-.frow{display:flex;align-items:center;gap:14px;margin-right:24px}
+.frow{display:flex;align-items:center;gap:14px;margin-right:0}
 .tb.fire{width:86px;height:86px;border:2px solid var(--acc);color:var(--acc);font-family:var(--f-disp);font-weight:800;font-size:12px;letter-spacing:.1em;background:radial-gradient(circle,rgba(255,201,74,.18),var(--panel) 70%)}
 .tb.fire.on{background:var(--acc);color:#0a1322;box-shadow:0 0 24px var(--acc)}
 .tb.fire.safe{border-color:var(--line);color:var(--dim)}
@@ -319,9 +319,6 @@ body:not(.kbm) #kAbil{display:none!important}
 .stick::after{top:50%;left:14px;right:14px;height:1px}
 .knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:1.5px solid var(--acc);background:rgba(10,19,34,.62);pointer-events:none;display:grid;place-items:center;font-size:9px;letter-spacing:.14em;color:var(--acc);z-index:1}
 .stick.live .knob{background:var(--acc);color:#0a1322}
-#aimStick.live{border-color:var(--acc)}
-#aimStick.live .knob{box-shadow:0 0 18px var(--acc)}
-#aimStick.safe .knob{border-color:var(--line);color:var(--dim)}
 .stl{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.18em;color:var(--dim)}
 
 /* banner */
@@ -481,7 +478,7 @@ kbd{font-family:var(--f-mono);border:1px solid var(--line);padding:0 4px;font-si
 .dlead{margin:0;color:var(--dim);font-size:12px;line-height:1.55}
 .dregF{display:flex;gap:8px}
 .dregF label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-.dregF label.pin{flex:0 0 6.2em}.dregF #drvPin{text-align:center;letter-spacing:.35em}
+.dregF label.pin{flex:0 0 100px}.dregF #drvPin{text-align:center;letter-spacing:.35em}
 .dalt{margin:0;font-size:12px;color:var(--dim);text-align:center}
 .dlink{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;padding:2px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .drvTabs button{flex:1;padding:9px 6px;font-size:11px;position:relative}
@@ -811,11 +808,7 @@ body.arena-ui-blocked .pad{visibility:hidden}
 #netArena .arenaView>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .arenaSight{z-index:1;pointer-events:none}
 .arenaPilotHud{position:absolute;inset:0;z-index:2;pointer-events:none}
-.arenaPilotHud #ret.arenaAimActual{opacity:.55}
-@media (prefers-reduced-motion:no-preference){
-  .arenaAimTarget.arenaAimLocked{animation:arenaAimPop .19s ease-out}
-}
-@keyframes arenaAimPop{40%{scale:1.16}to{scale:1}}
+
 #netArena .arenaPilotHud .bc{display:flex}
 #netArena .arenaPilotHud #hz{display:block}
 .arenaPilotHud .bc>.gauge:last-child{display:none}
@@ -844,3 +837,13 @@ body.arena-driving #bFire.on{color:#0a1322}
 @keyframes arenaDefeatIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes arenaRespawnPulse{50%{opacity:.48}}
 @media (prefers-reduced-motion:reduce){.arenaDefeatBody,.arenaRespawn{animation:none}}
+
+#drvPin::placeholder{letter-spacing:0;text-transform:none}
+#tut .twasd kbd{box-sizing:border-box;width:100%;min-width:0;padding:0}
+#tut .tuc{overflow-wrap:anywhere;padding-right:0}
+#padR{bottom:calc(30px + env(safe-area-inset-bottom,0px));pointer-events:none}
+#padR button{pointer-events:auto}
+@media(max-width:520px){
+  .frow{flex-direction:column;gap:10px}
+  #bShield{margin:0 15px -18px 0}
+}

@@ -1,7 +1,7 @@
 /* ================= CAMERA ================= */
 const camLook=new THREE.Vector3(40,0,40);
-function camUpdate(dt){ const lx=TK.x+TK.vx*0.32+clamp((AIM.x-TK.x)*0.2,-6,6), lz=TK.z+TK.vz*0.32+clamp((AIM.z-TK.z)*0.2,-5,5);
-  const k=1-Math.exp(-4*dt); camLook.x+=(lx-camLook.x)*k; camLook.z+=(lz-camLook.z)*k;
+function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0){ const lx=TK.x+TK.vx*0.32+look*clamp((AIM.x-TK.x)*0.2,-6,6), lz=TK.z+TK.vz*0.32+look*clamp((AIM.z-TK.z)*0.2,-5,5);
+  const k=1-Math.exp(-(look?5:10)*dt); camLook.x+=(lx-camLook.x)*k; camLook.z+=(lz-camLook.z)*k;
   const portrait=innerWidth<innerHeight; const H=portrait?54:40, Z=portrait?26:22;
   let sx=0,sy=0; if(!REDUCED&&shake>0){ const s=shake*shake*0.9; sx=(rnd()-0.5)*s; sy=(rnd()-0.5)*s; } shake=Math.max(0,shake-dt*1.6);
   camera.position.set(camLook.x+sx,H,camLook.z+Z+sy); camera.lookAt(camLook.x+sx*0.5,0,camLook.z+sy*0.5);
@@ -50,7 +50,7 @@ function hudUpdate(dt){ const a=toScreen(AIM.x,AIM.y,AIM.z); ret.style.transform
   else if(wcur===1){ txt=cnT>0?'Перезарядка':'Готов'; frac=cnT>0?1-cnT/WEAP[1].reload:1; }
   else { txt=rkQ>0?'Залп':(rkT>0?'Перезарядка':'Готов'); frac=rkT>0?1-rkT/WEAP[2].reload:1; }
   wst.textContent=txt; wst.classList.toggle('bad',bad); wst.classList.toggle('safe',safe); wbar.style.width=(frac*100).toFixed(0)+'%'; wbar.classList.toggle('bad',bad);
-  $('#aimStick').classList.toggle('safe',!!LOC.safe); $('#bFire').classList.toggle('safe',!!LOC.safe); }
+  $('#bFire').classList.toggle('safe',!!LOC.safe); }
 let toastT=0; function toast(s){ const t=$('#toast'); t.textContent=s; t.hidden=false; toastT=2.6; }
 /* iOS: no pinch / double-tap page zoom while playing */
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));

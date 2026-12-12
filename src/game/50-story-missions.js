@@ -7,7 +7,7 @@
    • shells of both sides hit the train / the tower legs / repair drones through protTest (spheres), blasts through protBlast;
    • a failed attempt shows «Задание провалено» and restarts on the spot. */
 Object.assign(ENAME,{train:'Эвакопоезд',ford:'Беженцы',tower:'Башня «Жемчужина»'});
-Object.assign(EDESC,{train:'паровоз и три вагона с людьми · броня 600',ford:'12 человек бегут через брод в лагерь',tower:'4 опоры · купола «Зонтов» · дроны-ремонтники'});
+Object.assign(EDESC,{train:'электропоезд и три вагона с людьми · броня 600',ford:'12 человек бегут через брод в лагерь',tower:'4 опоры · купола «Зонтов» · дроны-ремонтники'});
 const PROT={on:false};
 const DECOY={on:false,obj:null,e:null,mul:1.5,s:[0,0,0,0,0,0,false]};
 function protLoc(){ if(!MS.active) return false; const m=missionAt(MS.i); return (m.k==='train'||m.k==='ford')&&m.loc===LOC_ID; }
@@ -63,30 +63,47 @@ const TRAIN={g:null,phase:0,x:6,z:26,v:0,hp:600,max:600,t:0,cars:[],ring:null,ch
 const TR_END=-48, TR_X0=6;
 const trM=(c,e)=>{ const m=new THREE.MeshToonMaterial({color:c,gradientMap:gradTex}); if(e){ m.emissive=new THREE.Color(e); } return m; };
 function trainBuild(m){ trainDispose(); const G=new THREE.Group(), clip=[new THREE.Plane(new THREE.Vector3(1,0,0),-0.35)]; renderer.localClippingEnabled=true;
-  const M={blk:trM(0x1e2226),red:trM(0xb3261e),dk:trM(0x34383d),grn:trM(0x2f6b4a),yel:trM(0xe8c040),roof:trM(0x5a6068),win:trM(0x332a14,0xffd27a),star:trM(0xd8302a,0x601010),lamp:trM(0xfff2c0,0xfff2c0)};
+  const M={blk:trM(0x1e2226),red:trM(0xb3261e),dk:trM(0x34383d),grn:trM(0xdce9f2),yel:trM(0xcd343e),roof:trM(0x5a6068),win:trM(0x142839,0x30647a),star:trM(0xd8302a,0x601010),lamp:trM(0xfff2c0,0xfff2c0)};
   for(const k in M) M[k].clippingPlanes=clip;
   const B=(w,h,d,mat,x,y,z,par)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); o.position.set(x,y,z); (par||G).add(o); return o; };
-  const Cx=(r,len,mat,x,y,z,par,n)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,n||14).rotateZ(Math.PI/2),mat); o.position.set(x,y,z); (par||G).add(o); return o; };
   const Wh=(r,mat,x,z,par)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.16,14).rotateX(Math.PI/2),mat); o.position.set(x,r,z); (par||G).add(o); return o; };
   TRAIN.cars=[]; TRAIN.wheels=[]; TRAIN.rods=[];
-  /* locomotive: QJ-style black steam engine with red wheels, front at local x=0, facing −x */
-  const L=new THREE.Group(); G.add(L);
-  B(11,0.35,2.3,M.dk,5.6,1.0,0,L); B(0.3,0.55,2.6,M.red,0.15,1.05,0,L); const cw=B(0.9,0.5,2.2,M.red,-0.25,0.55,0,L); cw.rotation.z=0.55;
-  Cx(1.05,6.4,M.blk,3.9,2.35,0,L); Cx(1.12,0.6,M.dk,0.75,2.35,0,L); const st=new THREE.Mesh(new THREE.CircleGeometry(0.32,5),M.star); st.rotation.y=-Math.PI/2; st.position.set(0.44,2.35,0); L.add(st);
-  const ch=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.42,1.3,12),M.blk); ch.position.set(1.5,3.9,0); L.add(ch); B(0.9,0.12,0.9,M.dk,1.5,4.55,0,L);
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(0.55,12,8,0,TAU,0,Math.PI/2),M.blk); dome.position.set(3.9,3.35,0); L.add(dome); const dome2=dome.clone(); dome2.position.x=5.6; L.add(dome2);
-  B(0.35,0.35,0.35,M.lamp,0.45,3.2,0,L); B(6.9,0.12,2.6,M.red,3.9,1.3,0,L);
-  B(3.2,2.6,2.5,M.blk,8.8,2.65,0,L); B(3.6,0.2,2.8,M.dk,8.8,4.05,0,L); for(const s of [-1,1]) for(const x of [8.1,9.4]) B(0.8,0.7,0.04,M.win,x,3.2,s*1.27,L);
-  for(const s of [-1,1]){ for(const x of [2.8,4.6,6.4]){ const w=Wh(0.75,M.red,x,s*1.05,L); TRAIN.wheels.push({o:w,r:0.75}); } TRAIN.wheels.push({o:Wh(0.45,M.red,1.1,s*1.05,L),r:0.45}); TRAIN.wheels.push({o:Wh(0.5,M.red,9.6,s*1.05,L),r:0.5});
-    TRAIN.rods.push({o:B(3.7,0.12,0.08,M.dk,4.6,0.75,s*1.22,L),s}); }
+  // Streamlined electric cab, west-facing. Keep couplers and collision lengths.
+  const L=new THREE.Group();G.add(L);
+  B(10.5,.43,2.35,M.dk,5.65,.83,0,L);
+  B(8.1,2.47,2.6,M.grn,7.1,2.21,0,L);
+  B(8.24,.26,2.3,M.roof,7.04,3.55,0,L);
+  for(let i=0;i<9;i++){
+    const f=i/8,h=.56+1.91*Math.sin(f*1.57),w=1.48+1.12*Math.sqrt(f);
+    B(.36,h,w,M.grn,.18+i*.34,.98+h*.5,0,L);
+    B(.37,.16,w+.02,M.red,.18+i*.34,1.23,0,L);
+    if(i>2)B(.36,.14,w*.83,M.blk,.18+i*.34,1+h,0,L);
+  }
+  for(const side of [-1,1]){
+    B(.12,.13,.48,M.lamp,.03,1.4,side*.45,L);
+    B(8.12,.17,.05,M.red,7.1,1.23,1.31*side,L);
+    B(7.94,.86,.05,M.blk,7.1,2.67,1.31*side,L);
+    for(let i=0;i<5;i++)B(1.05,.52,.07,M.win,4.08+i*1.42,2.7,1.33*side,L);
+    for(const x of [1.6,2.7,8.7,9.8])TRAIN.wheels.push({o:Wh(.43,M.blk,x,side*1.02,L),r:.43});
+    for(const x of [6,7])B(1.25,.07,.06,M.dk,x,4,side*.55,L).rotation.z=x===6?.65:-.65;
+  }
+  B(.14,.1,1.8,M.blk,6.5,4.37,0,L);
+  for(let i=0;i<6;i++)B(.12,.18,1.54,M.dk,8+i*.34,3.75,0,L);
   TRAIN.cars.push({prot:true,kind:'car',cx:5.6,len:11.2,g:L});
-  /* three green passenger cars with lit windows and people in them */
+  /* three passenger cars with lit windows and people in them */
   for(let k=0;k<3;k++){ const C=new THREE.Group(), ox=11.8+k*11.2+5.2; C.position.x=ox; G.add(C);
     B(10.4,2.5,2.6,M.grn,0,2.35,0,C); B(10.4,0.4,2.4,M.dk,0,0.95,0,C); B(10.5,0.15,2.64,M.yel,0,1.75,0,C); B(10.6,0.28,2.8,M.roof,0,3.72,0,C); B(10.2,0.3,2.0,M.roof,0,3.98,0,C);
-    for(const s of [-1,1]){ for(let i=0;i<6;i++){ const x=-3.9+i*1.56; B(0.95,0.72,0.04,M.win,x,2.8,s*1.31,C); if((i+k+(s>0?1:0))%2===0){ const h=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,6),M.blk); h.position.set(x+0.1,2.72,s*1.22); C.add(h); } } B(0.8,1.7,0.04,M.dk,s*4.7,2.2,1.31,C); }
+    for(const s of [-1,1]){ for(let i=0;i<6;i++){ const x=-3.9+i*1.56; B(0.95,0.72,0.04,M.win,x,2.8,s*1.34,C); if((i+k+(s>0?1:0))%2===0){ const h=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,6),M.blk); h.position.set(x+0.1,2.72,s*1.22); C.add(h); } } B(10.3,.96,.035,M.blk,0,2.77,s*1.31,C);
+      for(const x of [-4.73,4.73]){
+        B(.78,2,.06,M.dk,x,2.22,s*1.33,C);
+        B(.58,.53,.07,M.win,x,2.76,s*1.34,C);
+        B(.045,1.87,.08,M.grn,x,2.21,s*1.35,C);
+      } }
     for(const bx of [-3.4,3.4]){ B(2.4,0.4,2.0,M.dk,bx,0.75,0,C); for(const s of [-1,1]) for(const wx of [-0.7,0.7]){ const w=Wh(0.42,M.dk,bx+wx,s*0.98,C); TRAIN.wheels.push({o:w,r:0.42}); } }
     B(0.9,0.25,0.25,M.dk,-5.6,1.0,0,C);
     TRAIN.cars.push({prot:true,kind:'car',cx:ox,len:10.4,g:C}); }
+  for(const wheel of TRAIN.wheels)wheel.o.userData.keep=true;
+  for(const car of TRAIN.cars)mergeGroup(car.g);
   G.position.set(TR_X0,0,TRAIN.z); scene.add(G); EXTRAS.push(G); TRAIN.g=G;
   /* tunnel portal at the west edge: the train leaves into it */
   const P=new THREE.Group(), Pm=trM(0x6b5a4a), Pd=new THREE.MeshBasicMaterial({color:0x050608}); for(const s of [-1,1]) B(1.6,6,1.2,Pm,0.4,3,s*2.5,P); B(1.6,1.4,6.2,Pm,0.4,6.4,0,P); B(0.2,5.6,3.8,Pd,0.25,2.8,0,P);
@@ -146,19 +163,18 @@ function trainAdvance(distance){
 function trainTick(dt,t,m){ if(!TRAIN.g||!TRAIN.g.parent){ trainBuild(m); objUI(); }
   const G=TRAIN.g; TRAIN.t+=dt;
   if(TRAIN.phase===0){ TRAIN.ring.material.opacity=0.55+Math.sin(t*4)*0.25; const r=1+Math.sin(t*3)*0.03; TRAIN.ring.scale.set(r,1,r);
-    if(rnd()<dt*1.2) SMOKE.spawn(TRAIN.x+1.5,4.6,TRAIN.z,(rnd()-0.5)*0.4,0.8,(rnd()-0.5)*0.4,0.5,1.6,2.2,0.35,0.5,0.5,0.52);
     if(!TK.dead&&Math.hypot(TK.x-m.x,TK.z-m.z)<m.rad){ TRAIN.phase=1; TRAIN.t=0; TRAIN.ringT=0.5; bigCall('ЗАЩИЩАЙ ПОЕЗД'); sfxAccept();
       for(let k=0;k<30;k++){ const a=k/30*TAU; spark(m.x+Math.cos(a)*m.rad,0.4,m.z+Math.sin(a)*m.rad,Math.cos(a)*-3,2+rnd()*3,Math.sin(a)*-3,1,0.85,0.3,0.6); }
       waveSet([[2,['jian','jian','jian']],[10,['jian','jian','bomb']],[18,['jian','bomb','jian','jian']],[26,['bomb','bomb','jian','jian']],[34,['jian','jian','jian','bomb','bomb']],[42,['jian','bomb','jian','bomb']]],()=>[6+rnd()*68,68+rnd()*9],'train');
       later(0.8,()=>radioSay('Он трогается. Не подпускай их к вагонам!','zhao')); objUI(); } }
   if(TRAIN.ringT>0){ TRAIN.ringT-=dt; const k=Math.max(0,TRAIN.ringT/0.5); TRAIN.ring.scale.set(k,1,k); TRAIN.ring.material.opacity=k; if(TRAIN.ringT<=0) TRAIN.ring.visible=false; }
   if(TRAIN.phase===1){ /* the engine wakes: puffs speed up, then the whistle, then off it goes */
-    TRAIN.chuff-=dt; const rate=0.9-Math.min(0.6,TRAIN.t*0.1); if(TRAIN.chuff<=0){ TRAIN.chuff=rate; sNz(0.14,'bandpass',420,1.2,0.12); for(let n=0;n<3;n++) SMOKE.spawn(TRAIN.x+1.5,4.7,TRAIN.z,(rnd()-0.5)*0.6,2.5+rnd(),(rnd()-0.5)*0.6,0.7,1.8,2.4,0.7,0.12,0.12,0.13); }
     if(TRAIN.t>4.2&&!TRAIN.whistled){ TRAIN.whistled=true; sO(523,520,1.3,0.07,'triangle'); sO(659,655,1.3,0.05,'triangle'); later(1.5,()=>{ sO(523,523,0.35,0.07,'triangle'); sO(659,659,0.35,0.05,'triangle'); });
-      for(let n=0;n<14;n++) SMOKE.spawn(TRAIN.x+3.9,3.9,TRAIN.z,(rnd()-0.5)*1.5,3+rnd()*2,(rnd()-0.5)*1.5,0.6,2.2,1.6,0.8,0.95,0.95,0.97); }
+    }
     if(TRAIN.t>6.2){ TRAIN.phase=2; TRAIN.t=0; } }
   if(TRAIN.phase===2){ TRAIN.v=Math.min(1.35,TRAIN.t*0.135); if(!trainAdvance(TRAIN.v*dt)) TRAIN.v=0;
-    TRAIN.chuff-=dt; if(TRAIN.chuff<=0){ TRAIN.chuff=Math.max(0.22,0.9-TRAIN.v*0.5); sNz(0.12,'bandpass',380,1.2,0.1); SMOKE.spawn(TRAIN.x+1.5,4.7,TRAIN.z,TRAIN.v*0.4,2.6,(rnd()-0.5)*0.5,0.7,1.8,2.6,0.7,0.12,0.12,0.13); }
+    TRAIN.chuff-=dt;
+    if(TRAIN.chuff<=0){ TRAIN.chuff=.4; sO(115+TRAIN.v*65,123+TRAIN.v*65,.46,.018,'sine'); }
     if(TRAIN.x<=TR_END){ TRAIN.phase=3; sO(523,523,0.8,0.04,'triangle'); sO(659,659,0.8,0.03,'triangle'); waveTickEnd(); completeMission(); return; } }
   if(TRAIN.phase===4) TRAIN.boomT+=dt;
   /* wheels and rods follow the distance travelled */

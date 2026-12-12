@@ -41,7 +41,9 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); Q=q; m
   LOC.gen(mulberry32(7)); streetDress(LOC_ID,mulberry32(11)); for(const cr of CARS) cr.n0=carCount(cr); lastDestroyed=0;
   const st=LOC.safe?null:LOC_STATE[LOC_ID]; if(st&&st.Q===q){ grid=st.grid; st.cars.forEach((d,i)=>{ if(CARS[i]&&d) CARS[i].dead=true; }); }
   for(let i=0;i<chunks.length;i++) buildChunk(i); makeLampVisuals();
-  for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),new THREE.MeshBasicMaterial({color:0xffffff})); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,-0.14,(r[1]+r[3])/2); m.userData.water=1; addExtra(m); }
+  for(const wave of ripples)wave.z=-10;
+  TK.onSurface=false;
+  for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),shallowSurface()); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,-0.14,(r[1]+r[3])/2); m.userData.water=1; addExtra(m); }
   if(LOC_ID==='camp'){ for(const [x,z,ry] of SOLDIER_SPOTS){ const s=makeSoldier(x,z,ry,scene); EXTRAS.push(s.g); SOLDIERS.push(s); } }
   scene.fog.near=LOC.fog[0]; scene.fog.far=LOC.fog[1];
   initTerrain(); if(st){ HM.set(st.HM); hmUpdate(0,0,HN-1,HN-1); for(const m of st.marks) marks.push(m); }
@@ -49,7 +51,14 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); Q=q; m
   navBuild(); CAR_LOD=Q==='low'?1:2; for(const v of VEHS) vehBuild(v); vehInstAll(); buildGates(); campDecor(); lightsRefresh();
   if(!matchView){ if(!LOC.safe) spawnLocEnemies(st); holdBuild(); v9Build(); missionExtras(); missionEnsure(); }
   setBasePR(Math.min(window.devicePixelRatio||1,qq.dpr)); resize(); updateWhere(); ready=true; }
-function goLocation(id,side,spawn){ if(transit) return; transit=true; const L=LOCS[id]; saveLocState(); if(mcOpen) closeMC();
+function goLocation(id,side,spawn){ if(transit) return; transit=true; const L=LOCS[id];
+  if(!matchView){
+    const camp=MS.camp??={};
+    const trail=Array.isArray(camp.trail)&&camp.trail.at(-1)===LOC_ID?camp.trail:[LOC_ID];
+    const at=trail.indexOf(id);
+    camp.trail=id==='camp'?['camp']:at<0?[...trail,id]:trail.slice(0,at+1);
+  }
+  saveLocState(); if(mcOpen) closeMC();
   { const S_=L.size||80, c=S_/2; ENTRY=spawn?{x:spawn.x,z:spawn.z}:side==='N'?{x:c,z:S_-2}:side==='S'?{x:c,z:2}:side==='W'?{x:S_-2,z:c}:{x:2,z:c}; }
   $('#loadCn').textContent=window._ld1?L.ru:'Sharotank Online'; window._ld1=true; $('#loadRu').textContent=L.cn; $('#loadq').textContent='загрузка района'; fadeOn();
   const fromW=WX; setTimeout(()=>{ LOC=L; LOC_ID=id; try{ rebuild(Q); }catch(err){ $('#loadq').textContent='Ошибка: '+err.message; transit=false; throw err; }

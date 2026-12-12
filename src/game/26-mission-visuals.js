@@ -27,6 +27,11 @@ function pvRender(dt){ if(!PV.r||!PV.obj) return; const cv=PV.r.domElement, w=cv
 /* ---- target finder: which way to go, which things to ring ---- */
 const MTGT={x:0,z:0,ok:false,gate:null,list:[]};
 function routeGate(to){ const a=LOC_XY[LOC_ID], b=LOC_XY[to]; if(!a||!b) return null; const ex=LOC.exits; const opts=[];
+  const trail=MS.camp?.trail;
+  if(to==='camp'&&Array.isArray(trail)&&trail.at(-1)===LOC_ID&&trail.length>1){
+    const back=Object.keys(ex).find(side=>ex[side]===trail.at(-2));
+    if(back)return back;
+  }
   if(b[0]<a[0]&&ex.W) opts.push('W'); if(b[0]>a[0]&&ex.E) opts.push('E'); if(b[1]<a[1]&&ex.N) opts.push('N'); if(b[1]>a[1]&&ex.S) opts.push('S');
   if(opts.length) return opts[0]; for(const s of ['N','S','W','E']) if(ex[s]&&ex[s]==='camp') return s; return Object.keys(ex)[0]; }
 function locsWith(type){ return Object.keys(LOCS).filter(k=>(LOCS[k].enemies||[]).some(en=>en[0]===type)); }

@@ -139,7 +139,7 @@ async function drvMatchOpen(who){
 function drvRegRender(){ const reg=DRVUI.mode==='reg';
   $('#drvAvs').innerHTML=AVATARS.map((a,i)=>`<button class="dav${i===DRV.av?' on':''}" data-av="${i}" aria-label="${a[0]}" title="${a[0]}">${avSvg(i)}</button>`).join('');
   $('#drvAvSec').hidden=!reg; $('#drvRegGo').textContent=reg?'Создать пилота':'Войти'; $('#drvAltTx').textContent=reg?'Уже есть пилот?':'Нет пилота?'; $('#drvLogGo').textContent=reg?'Войти':'Создать';
-  $('#drvLead').textContent=reg?'Создай пилота: попадёшь в общий рейтинг, сможешь дружить, переписываться и дарить лом. С позывным и PIN войдёшь с любого устройства.':'Впиши позывной и PIN, с которыми создавал пилота.'; }
+  $('#drvLead').textContent=reg?'Создай своего пилота, чтобы участвовать в общем рейтинге игроков, общаться и сохранять прогресс на разных устройствах.':'Впиши позывной и PIN, с которыми создавал пилота.'; }
 async function drvAuth(kind){ const nick=$('#drvNick').value.trim(), pin=$('#drvPin').value.trim(); if(!nick) return drvMsg('Впиши позывной.',true); if(!/^\d{4}$/.test(pin)) return drvMsg(DRV_ERR.pin,true);
   const b=$('#drvRegGo'); b.disabled=true; drvMsg(kind==='reg'?'Регистрирую…':'Вхожу…');
   const r=await drvCall(kind,{nick,pin,av:DRV.av}); b.disabled=false;
@@ -185,15 +185,14 @@ function drvVoteBtns(n){ const my=DRV.cache.nv[n.id]|0;
     `<button class="dv dn${my===-1?' on':''}" data-vote="-1" data-nid="${drvEsc(n.id)}" aria-label="Не нравится">${THUMB_SVG}<b>${Math.max(0,n.down|0)}</b></button>`; }
 function drvNewsVotes(id){ const el=document.querySelector(`.dnw[data-nid="${CSS.escape(id)}"] .dvs`), n=(DRV.cache.news||[]).find(x=>x.id===id); if(el&&n) el.innerHTML=drvVoteBtns(n); }
 const THUMB_SVG='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H3V10z"/><path d="M7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>';
-function drvNewsHtml(){ const L=DRV.cache.news;
-  if(!L) return '<div class="dempty"><b>✦</b><p>Здесь будут новости игры: обновления, события, планы.</p></div>';
-  if(!L.length) return '<div class="dempty"><b>✦</b><p>Новостей пока нет.</p></div>';
+function drvNewsHtml(){ const L=DRV.cache.news||[];
+  const release='<article class="dnw releaseNews"><h4>Шаротанки выходят в сеть</h4><p>В главном меню появилась «Сетевая игра». Заходи в «Каждый за себя» или испытай «Иглу» в снайперской дуэли. В каждой комнате могут сражаться до восьми пилотов.</p><p>У ракет и подбитых танков теперь новые взрывы с огнём, дымом и ударной волной. А ещё мы готовим сайт игры. Он выйдет совсем скоро!</p></article>';
   let h='<div class="dnews">', day='';
   for(const n of L){ const d=new Date(n.t), dl=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'});
     if(dl!==day){ day=dl; h+=`<div class="dday">${dl}</div>`; }
     h+=`<article class="dnw" data-nid="${drvEsc(n.id)}"><h4>${drvEsc(n.title)}</h4>${n.text?`<p>${drvEsc(n.text).replace(/\n/g,'<br>')}</p>`:''}`+
       `<footer><small>${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small><span class="dvs">${drvVoteBtns(n)}</span></footer></article>`; }
-  return h+'</div>'; }
+  return h+release+'</div>'; }
 
 /* the card */
 function drvCardData(who){ if(who===DRV.nick) return {nick:DRV.nick,av:DRV.av,kills:DRV.kills,kbt:DRV.kbt,deaths:DRV.deaths,med:Object.keys(DRV.medals),tank:UP.tank,tlv:drvTlv(),rank:MS.rank,me:true};

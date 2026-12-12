@@ -11,12 +11,12 @@ let joinMs = 0; // от нажатия «Войти» до экрана комн
 async function pair(ctx, sig) {
   const host = await client({ name: 'host', start: false, net: sig.cfg }); ctx.clients.push(host);
   const guest = await client({ name: 'guest', start: false, net: sig.cfg }); ctx.clients.push(guest);
-  for (const c of [host, guest]) await c.page.waitForSelector('#bOnline', { state: 'visible', timeout: 60000 });
-  await host.page.click('#bOnline'); await host.page.click('#lbCreate');
+  for (const c of [host, guest]) await c.page.waitForSelector('#bMatches', { state: 'visible', timeout: 60000 });
+  await host.page.evaluate(()=>document.getElementById('bOnline').click()); await host.page.click('#lbCreate');
   await host.page.waitForSelector('#lbRoom:not([hidden])', { timeout: 15000 });
   const code = (await txt(host, '#lbCodeBig')).trim();
   assert(/^[A-HJ-NP-Z2-9]{5}$/.test(code), 'room code looks wrong: ' + code);
-  await guest.page.click('#bOnline'); await guest.page.fill('#lbCode', code.toLowerCase());
+  await guest.page.evaluate(()=>document.getElementById('bOnline').click()); await guest.page.fill('#lbCode', code.toLowerCase());
   const t0 = Date.now(); await guest.page.click('#lbJoin');
   await guest.page.waitForSelector('#lbRoom:not([hidden])', { timeout: 15000 }); joinMs = Date.now() - t0;
   return { host, guest, code };
@@ -87,8 +87,8 @@ export const tests = [
     const sig = await startSignaling();
     const g = await client({ name: 'lonely', start: false, net: sig.cfg }); ctx.clients.push(g);
     try {
-      await g.page.waitForSelector('#bOnline', { state: 'visible', timeout: 60000 });
-      await g.page.click('#bOnline');
+      await g.page.waitForSelector('#bMatches', { state: 'visible', timeout: 60000 });
+      await g.page.evaluate(()=>document.getElementById('bOnline').click());
       await g.page.fill('#lbCode', 'AB'); await g.page.click('#lbJoin');
       assert(/5 символов/.test(await txt(g, '#lbMsgTx')), 'malformed code message: ' + await txt(g, '#lbMsgTx'));
       await g.page.click('#lbOk');
@@ -105,8 +105,8 @@ export const tests = [
     const deaf = await startDeafServer();
     const g = await client({ name: 'deaf', start: false, net: deaf.cfg }); ctx.clients.push(g);
     try {
-      await g.page.waitForSelector('#bOnline', { state: 'visible', timeout: 60000 });
-      await g.page.click('#bOnline'); await g.page.fill('#lbCode', 'ABCDE'); await g.page.click('#lbJoin');
+      await g.page.waitForSelector('#bMatches', { state: 'visible', timeout: 60000 });
+      await g.page.evaluate(()=>document.getElementById('bOnline').click()); await g.page.fill('#lbCode', 'ABCDE'); await g.page.click('#lbJoin');
       const t0 = Date.now();
       assert(await g.until(() => !document.querySelector('#lbMsg').hidden, null, { timeout: 25000 }), 'no error after hang');
       const dt = Date.now() - t0;

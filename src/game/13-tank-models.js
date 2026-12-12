@@ -101,7 +101,7 @@ const CH_BUILD={
   const sp=new THREE.Group(); sp.position.z=0.55; T.cn.add(sp); T.cnSpin=sp; for(let k=0;k<3;k++){ const a=k/3*TAU; add(zc(Cy(0.09,0.1,2.0,10*o.S)),0x454d55,sp,Math.cos(a)*0.17,Math.sin(a)*0.17,1.0,true); add(zc(Cy(0.12,0.12,0.18,10)),0x2a3036,sp,Math.cos(a)*0.17,Math.sin(a)*0.17,1.95); }
   add(zc(Cy(0.3,0.3,0.1,14)),0x2a3036,sp,0,0,0.6,true); add(zc(Cy(0.3,0.3,0.08,14)),0x2a3036,sp,0,0,1.5,true); T.cnMuz.position.set(0,0,2.6); T.cn.add(T.cnMuz); },
  /* «Игла» — wheeled 6x6 tank destroyer, long stretched turret with a twin energy cannon (ref: crimson tank with twin glowing cells) */
- igla(T,o){ const {add,B,Cy,xc,zc,hi}=o, Sp=T.susp, Tu=T.turret, R=0xb8323a, Rd=0x8c2630, D=0x2e1b20, Te=0x3fd0c0, BL=glowMat(0x7fe8ff), M=0x5a5f64;
+ igla(T,o){ const {add,B,Cy,xc,zc,hi}=o, Sp=T.susp, Tu=T.turret, R=matchView?o.up.skin.turret:0xb8323a, Rd=0x8c2630, D=0x2e1b20, Te=0x3fd0c0, BL=glowMat(0x7fe8ff), M=0x5a5f64;
   for(const [x,z,wi,st] of [[1.18,1.35,0,1],[-1.18,1.35,1,1],[1.18,0.05,-1,0],[-1.18,0.05,-1,0],[1.18,-1.25,2,0],[-1.18,-1.25,3,0]]) chWheel(T,o,x,0.55,z,0.55,0.48,0x2a2224,0x3a2a2e,{wi,st,lug:0x17110f,rim:Te});
   add(B(1.6,0.62,3.9),R,Sp,0,1.02,0.05,true); const nose=add(B(1.6,0.14,1.0),R,Sp,0,1.26,2.05,true); nose.rotation.x=0.38; add(B(1.0,0.03,0.5),Rd,nose,0,0.08,0);
   for(const s of [-1,1]){ add(B(0.08,0.32,3.6),Rd,Sp,s*0.82,0.86,0); add(B(0.1,0.05,3.5),Te,Sp,s*0.86,1.12,0); for(const z of [1.35,0.05,-1.25]){ add(B(0.66,0.08,1.36),R,Sp,s*1.22,1.34,z,true); add(B(0.06,0.24,1.36),Rd,Sp,s*1.52,1.22,z); }
