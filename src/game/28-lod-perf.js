@@ -22,6 +22,15 @@ function vehBuild(v){ const D=vmat('dk',0x1c2226), Mt=vmat('mt',0x8d96a1), Rim=v
     { const ry=isV?0.36:0.3, rr=isV?0.3:0.24; for(const u of [-L*0.6,L*0.6]) for(const s of [-1,1]) for(let k=0;k<5;k++){ const a=k/5*TAU; add(VG.box,Mt,u+Math.cos(a)*rr*0.5,ry+Math.sin(a)*rr*0.5,s*(w+0.085),0.05,rr*0.95,0.02,2,m=>{ m.rotation.set(0,v.ax?0:Math.PI/2,0); m.rotateZ(a+Math.PI/2); }); }
       if(!isV){ add(VG.box,D,-d*0.7,1.72,0.35,0.02,0.32,0.02,2); for(const s of [-1,1]) add(VG.box,Mt,0,0.98,s*(w-0.02),L*1.0,0.025,0.02,2); } } }
   else if(v.kind==='showcar'){ /* v30.8: showroom cars — sport detail on top of the regular sedan parts */
+    const carbon=vmat('aero',0x111b29);
+    for(const side of [-1,1]){
+      add(VG.box,carbon,0,0.42,side*1.02,2.0,.26,.1,1);
+      add(VG.box,VGLOW.blue,0,.48,side*1.08,1.94,.045,.04,1);
+      add(VG.box,VGLOW.blue,2.07,.75,side*.55,.07,.09,.72,1);
+      add(VG.box,carbon,-1.88,1.22,side*.86,.42,.26,.06,1);
+      for(let i=0;i<4;i++)add(VG.box,carbon,-1.48+i*.18,1.22+i*.055,side*.42,.1,.07,.68,2);
+    }
+    add(VG.box,VGLOW.red,-2.07,.72,0,.05,.065,1.84,1);
     const Cr=vmat('cr',0xdfe6ec), Bk=vmat('bk3',0x14181c), Rd=vmat('rd3',0xd03a2a); const L=2.0, w=0.95;
     for(const u of [-L*0.6,L*0.6]) for(const s of [-1,1]){ add(VG.hub,Cr,u,0.3,s*(w+0.1),0.2,0.2,0.04,2,m=>{ m.rotation.y=v.ax?0:Math.PI/2; m.scale.set(0.2,0.2,0.04); }); add(VG.hub,Rd,u+0.1,0.3,s*(w+0.04),0.1,0.1,0.06,2,m=>{ m.rotation.y=v.ax?0:Math.PI/2; m.scale.set(0.06,0.12,0.12); }); }
     for(const s of [-1,1]){ add(VG.box,Cr,0.05,1.22,s*0.86,1.9,0.03,0.03,2); add(VG.box,Cr,0.9,0.96,s*0.88,0.18,0.03,0.04,2); add(VG.box,Bk,1.3,0.55,s*(w+0.03),0.4,0.12,0.03,2); add(VG.box,Cr,1.95,0.45,s*0.62,0.08,0.06,0.3,2); add(VG.box,Cr,-1.95,0.36,s*0.55,0.12,0.1,0.12,2); }

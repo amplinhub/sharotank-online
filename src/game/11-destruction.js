@@ -14,17 +14,17 @@ function throwImpactDebris(rem,px,py,pz,kind,power,dx,dz){
 }
 const BLASTS=createBlastEffects(THREE,renderer,scene);
 function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
-function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
+function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocket=false){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
   const wet=py<0.6&&inWater(px,pz);
   const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
   const nrem=rem.length/4; destroyed+=nrem;
   const {glass,metal,firstM}=throwImpactDebris(rem,px,py,pz,kind,power,dx,dz);
   const nx=hit?hit.nx:0, ny=hit?hit.ny:1, nz=hit?hit.nz:0; const hot=[1,0.85,0.55], G2=P.glow2, GL=P.glass;
   if(kind==='shell'){
-    if(wet){ splashBig(px,pz,Math.min(1.6,radius/1.5)); }
+    if(wet){ waterPulse(px,pz,1.5);BLASTS.spawn(px,py+.12,pz,radius*.85,rocket); splashBig(px,pz,Math.min(1.6,radius/1.5)); }
     else {
       for(let k=0;k<55;k++){ const a=rnd()*TAU, e=rnd()*1.2, s=8+16*rnd(); spark(px,py+0.1,pz,Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+3,Math.sin(a)*Math.cos(e)*s,hot[0],hot[1],hot[2],0.4+0.7*rnd()); }
-      BLASTS.spawn(px,py+0.12,pz,radius*0.85);
+      BLASTS.spawn(px,py+0.12,pz,radius*0.85,rocket);
     }
     const sm=firstM?voxelColor(firstM,0,0,0,[0,0,0]):P.mid;
     for(let k=0;k<6;k++) SMOKE.spawn(px,py,pz,(rnd()-0.5)*8,rnd()*3,(rnd()-0.5)*8,1.2,1.2,1.2,0.5,sm[0]*0.8+0.1,sm[1]*0.8+0.1,sm[2]*0.8+0.1);

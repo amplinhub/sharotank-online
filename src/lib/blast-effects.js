@@ -119,7 +119,7 @@ export function createBlastEffects(THREE, renderer, scene) {
   const drawOrder=new Array(PUFF_COUNT);
   let now=0, newestEnd=0, nextPuff=0, nextWave=0, canSee=null;
 
-  function spawn(x,y,z,scale){
+  function spawn(x,y,z,scale,flame=true){
     const strength=Math.max(0.42,Math.min(3,scale));
     const wave=waves[nextWave++%WAVE_COUNT];
     wave.start=now;
@@ -127,6 +127,7 @@ export function createBlastEffects(THREE, renderer, scene) {
     wave.size=strength;
     wave.puffEnd=wave.end;
     wave.mesh.position.set(x,y,z);
+    if(!flame){newestEnd=Math.max(newestEnd,wave.end);return;}
     for(let i=0;i<8;i++){
       const puff=puffs[nextPuff++%PUFF_COUNT];
       const a=(i+Math.random())*Math.PI/4, speed=(0.76+Math.random()*0.7)*strength;

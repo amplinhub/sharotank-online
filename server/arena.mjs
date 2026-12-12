@@ -1,34 +1,36 @@
 import {randomUUID} from 'node:crypto';
 
 import {BASE_DRIVE,BASE_ENGINE,applyGravity,clamp,driveTank,gunPitch,segSphere,solvePitch,turretYaw,wrapA} from '../src/lib/drive.js';
-import {BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,COLLISION_DAMAGE,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
+import {DUEL_GUN,IGLA_HEIGHT,ROOM_LIMIT,duelDamage,paneDistance,BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,COLLISION_DAMAGE,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
 import {BattleMap} from './battle-map.mjs';
 
 export const modes=BATTLE_MODES;
 const ROUND_MS=300000, RESULT_MS=10000;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const wheels=[[1.08,.88],[-1.08,.88],[1.08,-.88],[-1.08,-.88]];
-const spawnOffsets=[[0,0],[3,0],[-3,0],[0,3],[0,-3],[6,0],[-6,0],[0,6],[0,-6],[10,0],[-10,0],[0,10],[0,-10]];
+
 
 export class Arena {
   players=new Map();
   districtIndex=0;
   constructor(mode,onResult=()=>{}){
-    this.mode=mode; this.onResult=onResult; this.reset();
+    this.mode=mode; this.duel=mode==='duel';this.districtIndex=Number(this.duel); this.onResult=onResult; this.reset();
   }
   reset(){
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
     this.map=new BattleMap(this.district);
+    this.scrap=[]; this.dropId=0;
+    this.pivot=this.duel?IGLA_HEIGHT:this.map.meta.pivot[1];
     this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.damageId=0; this.killFeed=[]; this.killId=0; this.now=0;
     this.scores=new Map(this.players);
     for(const p of this.players.values()){p.kills=p.deaths=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
     for(const p of this.players.values()) this.spawn(p);
   }
   join(id,name,now,profile){
-    if(this.players.size>=4) return false;
+    if(this.players.size>=ROOM_LIMIT) return false;
     const used=new Set([...this.players.values()].map(p=>p.slot));
-    const slot=[0,1,2,3].find(n=>!used.has(n));
+    const slot=Array.from({length:ROOM_LIMIT},(_,i)=>i).find(n=>!used.has(n));
     const p={id,name,profile,kills:0,deaths:0,slot,team:slot%2};
     p.hp=0; p.requested=true; this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
     this.start(now);
@@ -37,7 +39,7 @@ export class Arena {
   spawn(p){
     const center=this.map.size/2;
     let x,z,h;
-    if(this.mode==='ffa'){
+    {
       const rivals=[...this.players.values()].filter(q=>q!==p&&q.hp>0);
       const safe=(tx,tz,heading)=>rivals.every(q=>Math.hypot(q.x-tx,q.z-tz)>=SPAWN_SEPARATION&&!this.sees(q,tx,tz))
         &&this.passable(tx,tz,heading)&&this.clearOfTanks(p,tx,tz);
@@ -56,34 +58,23 @@ export class Arena {
           if(safe(tx,tz,heading)){x=tx;z=tz;h=heading;break;}
         }
       }
-    }else{
-      const {bases,pads}=this.map.meta;
-      for(const [sx,sz] of [bases[p.team],pads[p.team],...pads]){
-        for(const [dx,dz] of spawnOffsets){
-          const tx=sx+dx,tz=sz+dz,heading=Math.atan2(center-tx,center-tz);
-          if(!this.passable(tx,tz,heading)||!this.clearOfTanks(p,tx,tz)) continue;
-          x=tx;z=tz;h=heading;break;
-        }
-        if(x!==undefined)break;
-      }
     }
     if(x===undefined){p.spawnRetry=this.now+1000;return false;}
     Object.assign(p,{x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
-      weapon:0,lastMain:0,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
+      weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
       salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hits:[]});
     return true;
   }
   start(now){
     if(this.phase!=='waiting'||this.players.size<2) return;
-    if(this.mode==='teams'&&new Set([...this.players.values()].map(p=>p.team)).size<2) return;
     this.reset();
     this.phase='playing';this.deadline=now+ROUND_MS;
   }
   leave(id){
     this.players.delete(id);
-    if(!this.players.size){this.districtIndex=0;this.reset();}
+    if(!this.players.size){this.districtIndex=Number(this.duel);this.reset();}
   }
   input(id,m,now){
     const p=this.players.get(id);
@@ -98,9 +89,11 @@ export class Arena {
       ?{x:x/Math.max(1,length),y:y/Math.max(1,length),m:clamp(magnitude,0,1)}:null;
     if(Number.isFinite(m.range)) p.range=clamp(m.range,3,120);
     p.aimHeight=Number.isFinite(m.height)?clamp(m.height,-3,20):undefined;
-    if(BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
+    if(!this.duel&&BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
       p.weapon=m.weapon; if(p.weapon<2)p.lastMain=p.weapon; p.swapUntil=now+350;
     }
+    p.aiming=m.aiming===true;
+    if(p.aiming){p.following=false;p.fastTime=0;}
     Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),aimYaw:m.yaw%(2*Math.PI),hb:m.hb===true,fire:m.fire===true,inputAt:now});
   }
   clearOfTanks(p,x,z){
@@ -112,12 +105,7 @@ export class Arena {
     this.phase='result';this.deadline=now+RESULT_MS;
     const rows=[...this.scores.values()].map(({id,name,kills,deaths,team})=>({id,name,kills,deaths,team}));
     const best=Math.max(...rows.map(r=>r.kills));
-    let leaders=rows.filter(r=>r.kills===best).map(r=>r.name);
-    if(this.mode==='teams'){
-      const teamScores=[0,0];
-      for(const row of rows) teamScores[row.team]+=row.kills;
-      leaders=teamScores[0]===teamScores[1]?['Синие','Красные']:[teamScores[0]>teamScores[1]?'Синие':'Красные'];
-    }
+    const leaders=rows.filter(r=>r.kills===best).map(r=>r.name);
     this.result={match:this.match,rows,leaders};
     if(this.mode==='ffa') this.onResult(this.result);
   }
@@ -144,10 +132,48 @@ export class Arena {
         bodyPitch:p.bodyPitch,roll:p.roll,weapon:p.weapon,lastMain:p.lastMain,death:now});
       this.recordImpact({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck',wreck:this.wrecks.at(-1).id},now);
       const credited=attacker&&attacker!==p;
-      if(credited)attacker.kills++;
+      if(credited){
+        attacker.kills++;
+        for(let i=0;i<5;i++){
+          const a=(i+Math.random())*Math.PI*.4;
+          let x=p.x,z=p.z;
+          for(let r=2.6+Math.random();r>0;r-=.4){
+            const tx=p.x+Math.sin(a)*r,tz=p.z+Math.cos(a)*r;
+            if(this.map.ray(p.x,p.y+.55,p.z,tx,p.y+.55,tz)===null&&tx>0&&tz>0&&tx<this.map.size&&tz<this.map.size){x=tx;z=tz;break;}
+          }
+          this.scrap.push({id:++this.dropId,x,z,slot:p.slot,kind:Math.random()<.5?'repair':'ammo',born:now});
+        }
+      }
       this.killFeed.push({id:++this.killId,time:now,victim:p.name,killer:credited?attacker.name:undefined,weapon:credited?hit?.weapon:undefined});
       if(this.killFeed.length>4)this.killFeed.shift();
     }
+  }
+  updateScrap(now,dt){
+    this.scrap=this.scrap.filter(item=>{
+      if(now-item.born>=10000)return false;
+      if(now-item.born<480)return true;
+      let target,dist=5.5;
+      for(const p of this.players.values()){
+        if(!p.hp)continue;
+        const d=distance(p,item);
+        if(d>=dist)continue;
+        if(item.kind==='repair'?p.hp>=100:!p.ammo.some((n,i)=>(!this.duel||i===1)&&n<BATTLE_WEAPONS[i].capacity))continue;
+        if(this.map.ray(p.x,p.y+.65,p.z,item.x,this.map.height(item.x,item.z)+.45,item.z)!==null)continue;
+        target=p;dist=d;
+      }
+      if(!target)return true;
+      if(dist>1.4){
+        const k=Math.min(1,dt*15/dist);
+        item.x+=(target.x-item.x)*k;item.z+=(target.z-item.z)*k;return true;
+      }
+      if(item.kind==='repair')target.hp=Math.min(100,target.hp+10);
+      else target.ammo.forEach((n,i)=>{
+        if(this.duel&&i!==1)return;
+        const cap=BATTLE_WEAPONS[i].capacity;
+        target.ammo[i]=Math.min(cap,n+Math.round(cap*.05));
+      });
+      return false;
+    });
   }
   recordImpact(impact,now){
     this.impacts.push({...impact,id:++this.impactId,time:now});
@@ -210,7 +236,7 @@ export class Arena {
   sees(p,x,z,except,bodies=this.sightBodies()){
     if(!p)return true;
     return battleVisible(p,x,z,(viewer,angle,range)=>{
-      const y=viewer.y+this.map.meta.pivot[1];
+      const y=viewer.y+this.pivot;
       const depth=this.map.ray(viewer.x,y,viewer.z,viewer.x+Math.sin(angle)*range,y,viewer.z+Math.cos(angle)*range)??range;
       return viewBehindBodies(viewer,angle,depth,y,bodies,except);
     });
@@ -220,10 +246,14 @@ export class Arena {
   }
   visible(p,q,bodies){return p===q||(!p||Number.isFinite(p.x))&&this.sees(p,q.x,q.z,q.id,bodies);}
   aimAndFire(p,now,dt){
-    const yaw=p.aimYaw,range=p.range;
-    const weapon=BATTLE_WEAPONS[p.weapon],pivot=p.y+(p.weapon===2?2.4:this.map.meta.pivot[1]);
+    const fast=p.speed>9.8||p.speed< -7.6;
+    p.fastTime=fast&&!p.aiming?p.fastTime+dt:0;
+    if(p.fastTime>=1.5)p.following=true;
+    const yaw=p.following?(Math.hypot(p.vx,p.vz)>.4?Math.atan2(p.vx,p.vz):p.yaw):p.aimYaw;
+    const range=p.following?24:p.range;
+    const weapon=this.duel?DUEL_GUN:BATTLE_WEAPONS[p.weapon],pivot=p.y+(p.weapon===2?2.4:this.pivot);
     const x=p.x+Math.sin(yaw)*range,z=p.z+Math.cos(yaw)*range;
-    const y=p.aimHeight??this.map.height(x,z);
+    const y=p.following?p.y+1.25:p.aimHeight??this.map.height(x,z);
     p.aimKick*=Math.exp(-dt*6);p.pitchKick*=Math.exp(-dt*6);
     p.yaw=turretYaw(p.yaw,yaw+p.aimKick,p.weapon===0?3.4:2.4,dt);
     p.pitch=gunPitch(p.pitch,solvePitch(0,pivot,0,0,y,Math.max(.01,range),weapon)+p.pitchKick,-.32,dt);
@@ -253,11 +283,12 @@ export class Arena {
   fire(p,w,now,weapon){
     const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),up=Math.sin(p.pitch);
     const dir=spreadShot(p.yaw,p.pitch,shotSpread(p,weapon));
-    const pivot=this.map.meta.pivot;
-    const muzzle=this.map.meta.muzzles[weapon===0?0:1];
+    p.lastShot=now;
+    const pivot=this.duel?[0,this.pivot,1.5]:this.map.meta.pivot;
+    const muzzle=this.duel?[0,this.pivot,4.6]:this.map.meta.muzzles[weapon===0?0:1];
     const reach=weapon===2?1:muzzle[2];
     const x=p.x+sin*reach,z=p.z+cos*reach,y=p.y+(weapon===2?2.4:muzzle[1]+(reach-pivot[2])*up);
-    if(weapon!==2){
+    if(weapon!==2&&!this.duel){
       const muzzleY=p.y+pivot[1], hit=this.map.ray(p.x,muzzleY,p.z,x,y,z);
       if(hit!==null){
         const t=hit/(Math.hypot(x-p.x,y-muzzleY,z-p.z)||1);
@@ -273,11 +304,16 @@ export class Arena {
     }
     const shot={id:randomUUID(),owner:p.id,team:p.team,weapon,x,y,z,vx:dir.x*w.speed,vy:dir.y*w.speed,
       vz:dir.z*w.speed,speed:w.speed,end:now+w.life*1000};
+    if(this.duel){
+      // Include targets between the turret and the end of the long barrel.
+      shot.x=p.x;shot.y=p.y+this.pivot;shot.z=p.z;
+      if(!this.projectile(shot,now,reach/w.speed))return;
+    }
     this.shots.push(shot);
   }
   projectile(s,now,dt){
     if(now>=s.end) return false;
-    const w=BATTLE_WEAPONS[s.weapon];
+    const w=this.duel?DUEL_GUN:BATTLE_WEAPONS[s.weapon];
     if(s.weapon===2){
       const speed=Math.min(44,s.speed+70*dt), gain=speed/s.speed;
       s.vx*=gain;s.vy*=gain;s.vz*=gain;s.speed=speed;
@@ -294,7 +330,7 @@ export class Arena {
       if(s.y+uy*d<=map.height(s.x+ux*d,s.z+uz*d)){ hit=d; kind='ground'; nx=0;ny=1;nz=0;break; }
     }
     for(const q of this.players.values()){
-      if(!q.hp||q.id===s.owner||(this.mode==='teams'&&q.team===s.team))continue;
+      if(!q.hp||q.id===s.owner)continue;
       const distance=segSphere(s.x,s.y,s.z,ux,uy,uz,len,q.x,q.y+1.25,q.z,1.45);
       if(distance>=0&&distance<hit){hit=distance;target=q;}
     }
@@ -303,8 +339,11 @@ export class Arena {
       const distance=segSphere(s.x,s.y,s.z,ux,uy,uz,len,q.x,q.y+1.15,q.z,1.45);
       if(distance>=0&&distance<hit){hit=distance;target=null;wreck=q;kind='hard';nx=-ux;ny=-uy;nz=-uz;}
     }
+    map.meta.panes.forEach((pane,i)=>{
+      if(!map.panes.has(i)&&paneDistance(pane,s.x,s.y,s.z,dx,dy,dz)*len<=Math.min(hit,len))map.panes.add(i);
+    });
     if(target){
-      this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
+      this.damage(target,this.duel?duelDamage(target.h,ux,uz):w.damage,now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
       if(target.hp&&s.weapon!==0){target.vx+=ux*1.4;target.vz+=uz*1.4;}
       kind='hard';nx=-ux;ny=-uy;nz=-uz;
     }
@@ -330,7 +369,7 @@ export class Arena {
       if(now>=this.deadline){
         this.districtIndex=(this.districtIndex+1)%BATTLE_MAPS.length;
         this.reset();
-        const eligible=this.players.size>=2&&(this.mode!=='teams'||new Set([...this.players.values()].map(p=>p.team)).size>=2);
+        const eligible=this.players.size>=2;
         if(eligible){this.phase='playing';this.deadline=now+ROUND_MS;}
       }
       return;
@@ -338,16 +377,18 @@ export class Arena {
     if(this.deadline&&now>=this.deadline){this.finish(now);return;}
     for(const p of this.players.values()){
       if(!p.hp){if(p.requested&&now>=(p.spawnRetry||0))this.spawn(p);continue;}
-      if(now-p.inputAt>600){p.move=p.turn=0;p.joy=null;p.hb=p.fire=false;}
+      if(now-p.inputAt>600){p.move=p.turn=0;p.joy=null;p.aiming=p.hb=p.fire=false;}
       this.moveTank(p,now,dt);
       if(p.hp)this.aimAndFire(p,now,dt);
     }
+    if(this.scrap.length)this.updateScrap(now,dt);
     this.shots=this.shots.filter(s=>this.projectile(s,now,dt));
   }
   snapshot(now,viewer){
     const own=this.players.get(viewer),bodies=this.sightBodies();
     return {mode:this.mode,match:this.match,district:this.district,time:now,phase:this.phase,
       left:Math.max(0,this.deadline-now),result:this.result,panes:[...this.map.panes],
+      scrap:this.scrap.filter(item=>!own||Number.isFinite(own.x)&&this.sees(own,item.x,item.z,undefined,bodies)),
       killFeed:this.killFeed.filter(e=>now-e.time<5400),
       players:[...this.players.values()].map(p=>{
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
@@ -356,7 +397,7 @@ export class Arena {
         return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
-      pilot:own&&{weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
+      pilot:own&&{following:own.following,lastShot:own.lastShot,weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
         requested:own.requested,stability:own.stability,
         reload:Math.max(0,own.nextShot?.[own.weapon]-now)||0,swap:Math.max(0,own.swapUntil-now)||0,salvo:own.salvo},
       wrecks:this.wrecks.filter(w=>w.pilot===viewer||this.visible(own,w,bodies)),

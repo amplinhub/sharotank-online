@@ -17,6 +17,7 @@ async function drill(c, touch) {
   await c.wait(600); assert(await c.js(() => !__dbg.mcOpen && __dbg.TUT.step === 0), 'HQ opened before the drill was done');
   await c.js(() => { const D = __dbg; Object.assign(D.TK, { x: D.TUT_W1.x - 1, z: D.TUT_W1.z, h: Math.PI / 2, tYaw: Math.PI / 2, vx: 0, vz: 0, vF: 0 }); });
   assert(await c.until(() => __dbg.TUT.step === 1 && __dbg.TUT.tg.length === 2, null, { timeout: 8000 }), 'drive step did not complete');
+  assert(await c.js(()=>__dbg.TUT.tg.every(t=>Math.abs(t.g.rotation.y-Math.atan2(62-t.x,62-t.z))<1e-6)), 'targets face helipad');
   // step 2: real shells at the targets (soft aim assist, like the auto-lock on robots)
   await c.js(() => __dbg.setAimMode('stick')); await c.wait(900);
   const dst0 = await c.js(() => document.querySelector('#dst').textContent);
@@ -52,6 +53,10 @@ export const tests = [
     await c.until(() => __dbg.TUT.step === 0 && !document.querySelector('#tut').hidden, null, { timeout: 15000 });
     const k = await c.js(() => ({ pads: getComputedStyle(document.querySelector('#padL')).display, keys: [...document.querySelectorAll('#tut [data-k]')].map(k => k.dataset.k).join(), hand: document.querySelector('#tutHand').hidden }));
     assert(k.pads === 'none' && k.keys === 'KeyW,KeyA,KeyS,KeyD' && k.hand, 'PC drive prompt: ' + JSON.stringify(k));
+    assert(await c.js(()=>{
+      const boxes=[...document.querySelectorAll('.twasd kbd')].map(e=>e.getBoundingClientRect());
+      return boxes.length===4&&boxes.every((a,i)=>boxes.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top));
+    }),'WASD keys overlap');
     await c.page.keyboard.down('KeyW'); await c.wait(300);
     const lit = await c.js(() => document.querySelector('#tut [data-k="KeyW"]').classList.contains('on')); await c.page.keyboard.up('KeyW');
     assert(lit, 'pressed W does not light up');
@@ -73,12 +78,12 @@ export const tests = [
     await c.until(() => __dbg.TUT.step === 0 && !document.querySelector('#tut').hidden, null, { timeout: 15000 }); await c.wait(700);
     const h = await c.js(() => { const a = document.querySelector('#tutHand'), s = document.querySelector('#moveStick').getBoundingClientRect(); return { kb: document.body.classList.contains('kbm'), hid: a.hidden, dx: Math.abs(parseFloat(a.style.left) - (s.left + s.width / 2)), dy: Math.abs(parseFloat(a.style.top) - (s.top + s.height / 2)), keys: document.querySelectorAll('#tut [data-k]').length }; });
     assert(!h.kb && !h.hid && h.dx < 2 && h.dy < 2 && h.keys === 0, 'ghost thumb: ' + JSON.stringify(h));
-    const ov = await c.js(() => { const a = document.querySelector('#tut').getBoundingClientRect(), b = document.querySelector('#moveStick').getBoundingClientRect(), d = document.querySelector('#aimStick').getBoundingClientRect(); const hit = r => !(a.right <= r.left || a.left >= r.right || a.bottom <= r.top || a.top >= r.bottom); return hit(b) || hit(d); });
+    const ov = await c.js(() => { const a = document.querySelector('#tut').getBoundingClientRect(), b = document.querySelector('#moveStick').getBoundingClientRect(), d = document.querySelector('#bFire').getBoundingClientRect(); const hit = r => !(a.right <= r.left || a.left >= r.right || a.bottom <= r.top || a.top >= r.bottom); return hit(b) || hit(d); });
     assert(!ov, 'tutorial card covers a stick');
     await c.shot('drive');
     await c.js(() => { const D = __dbg; Object.assign(D.TK, { x: D.TUT_W1.x - 1, z: D.TUT_W1.z }); });
     await c.until(() => __dbg.TUT.step === 1, null, { timeout: 8000 }); await c.wait(400);
-    assert(await c.js(() => document.querySelector('#bFire').classList.contains('tpulse') && document.querySelector('#tutHand').className.includes('aim')), 'aim step: no pulse on ОГОНЬ / thumb on the aim stick');
+    assert(await c.js(() => document.querySelector('#bFire').classList.contains('tpulse') && !document.querySelector('#aimStick')), 'aim step: no pulse on ОГОНЬ / unexpected aim stick');
     await c.js(() => { const D = __dbg; Object.assign(D.TK, { x: 40, z: 44 }); D.TUT.step = -1; D.tutRestart(); });
     await drill(c, true);
   } },

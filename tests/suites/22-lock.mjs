@@ -19,6 +19,45 @@ export const tests = [
     const away = await c.js(() => { const D = __dbg, e = D.ENEMIES.find(x => x.boss); e.x = D.TK.x + 70; e.z = D.TK.z; const lk = D.findLock(); return { held: !!lk && lk[0] === e, d: Math.hypot(e.x - D.TK.x, e.z - D.TK.z), mode: D.AIM.manual ? 'manual' : '' }; });
     assert(!away.held, 'lock held at 70 m: ' + JSON.stringify(away));
   } },
+  { name: 'touch aim: swipe overrides auto lock; cover only breaks auto lock', timeout: 90, async run(ctx) {
+    const c = await client({ name: 'swipe-lock', w: 390, h: 820, touch: true }); ctx.clients.push(c);
+    await c.js(() => __dbg.goLocation('south', 'N'));
+    assert(await c.until(() => !__dbg.transit && __dbg.LOC === 'south'), 'village did not load');
+    await c.js(() => {
+      const D = __dbg;
+      for (const e of D.ENEMIES) if (!e.dead) D.eRemove(e);
+      Object.assign(D.TK, { x: 40, z: 38, vx: 0, vz: 0, vF: 0 });
+      window.testEnemy = D.spawnEnemy('bull', 40, 27);
+      Object.assign(window.testEnemy, { speedW: 0, acc: 0, cd: 99 });
+      D.setAimMode('swipe');
+    });
+    assert(await c.until(() => __dbg.AIM.lockE === window.testEnemy), 'visible enemy was not acquired');
+    const touch = await c.page.context().newCDPSession(c.page);
+    const send = (type, point) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+    const reticle = () => c.js(() => document.querySelector('#ret').style.transform.match(/[-\d.]+/g).map(Number));
+    await send('touchStart', { x: 170, y: 290 });
+    await send('touchMove', { x: 198, y: 305 });
+    assert(await c.until(() => __dbg.AIM.lockE === null), 'automatic lock survived an active swipe');
+    const [x, y] = await reticle();
+    await send('touchMove', { x: 183, y: 316 });
+    await c.page.waitForFunction(([x, y]) => {
+      const [rx, ry] = document.querySelector('#ret').style.transform.match(/[-\d.]+/g).map(Number);
+      return Math.abs(rx - x + 30) < 2 && Math.abs(ry - y - 22) < 2;
+    }, [x, y], { timeout: 5000 });
+    await send('touchEnd');
+    assert(await c.until(() => __dbg.AIM.lockE === window.testEnemy), 'auto lock did not return after the swipe');
+    const point = await c.js(() => {
+      const e = window.testEnemy;
+      return __dbg.toScreen(e.x, e.y + e.hy, e.z);
+    });
+    await c.page.touchscreen.tap(point[0], point[1]);
+    assert(await c.until(() => __dbg.AIM.manual === window.testEnemy), 'tap did not lock the target');
+    await c.js(() => __dbg.dbgWall(37, 32, 43, 33, 5));
+    await c.wait(300);
+    assert(await c.js(() => __dbg.AIM.lockE === window.testEnemy), 'cover broke the manual lock');
+    await c.js(() => { __dbg.AIM.manual = null; });
+    assert(await c.until(() => __dbg.AIM.lockE === null), 'auto lock saw through the wall');
+  } },
   { name: 'artillery: circles follow a moving robot and land on it', timeout: 120, async run(ctx) {
     const c = await client({ name: 'art' }); ctx.clients.push(c);
     await c.js(() => __dbg.goLocation('north', 'S')); await c.until(() => !__dbg.transit && __dbg.LOC === 'north', null, { timeout: 30000 }); await c.wait(500);

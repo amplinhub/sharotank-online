@@ -122,3 +122,69 @@ if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(grid
 /* ---------- lamps ---------- */
 const poolGeo=new THREE.PlaneGeometry(1,1); poolGeo.rotateX(-Math.PI/2);
 
+
+/* Four reusable meshes draw just the expanding rings. The water underneath
+   uses an unlit material even while the ripples are playing. */
+const WATER_Y=-0.14, RIPPLE_DURATION=1.4;
+const waterRippleGeometry=new THREE.RingGeometry(.93,1,32).rotateX(-Math.PI/2);
+const waterRipples=Array.from({length:4},()=>{
+  const bounds={value:new THREE.Vector4()};
+  const material=new THREE.MeshBasicMaterial({color:0x91b8d6,transparent:true,depthWrite:false});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.waterBounds=bounds;
+    shader.vertexShader='varying vec2 rippleXZ;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n rippleXZ=(modelMatrix*vec4(transformed,1.)).xz;'
+    );
+    shader.fragmentShader='varying vec2 rippleXZ;uniform vec4 waterBounds;\n'+shader.fragmentShader.replace(
+      'void main() {',
+      `void main() {
+        if(any(lessThan(rippleXZ,waterBounds.xy))||any(greaterThan(rippleXZ,waterBounds.zw))) discard;`
+    );
+  };
+  const mesh=new THREE.Mesh(waterRippleGeometry,material);
+  mesh.visible=false;
+  return {mesh,bounds,age:0,strength:0};
+});
+let nextRipple=0;
+let wakePositions=new WeakMap();
+function clearWaterRipples(){
+  wakePositions=new WeakMap();
+  for(const {mesh} of waterRipples)mesh.visible=false;
+}
+function waterPulse(x,z,strength){
+  const water=LOC.water.find(([left,top,right,bottom])=>x>left&&x<right&&z>top&&z<bottom);
+  if(!water)return;
+  const ripple=waterRipples[nextRipple++%waterRipples.length];
+  ripple.bounds.value.fromArray(water);
+  ripple.age=0;
+  ripple.strength=strength;
+  ripple.mesh.position.set(x,WATER_Y+.012,z);
+  ripple.mesh.scale.setScalar(.22);
+  ripple.mesh.material.opacity=.27*strength;
+  ripple.mesh.visible=true;
+  if(!ripple.mesh.parent)scene.add(ripple.mesh);
+}
+function wakeBody(actor){
+  const wet=!actor.dead&&actor.y<.16&&inWater(actor.x,actor.z)&&groundH(actor.x,actor.z)<-.25;
+  const last=wakePositions.get(actor);
+  if(!wet){
+    if(last)wakePositions.delete(actor);
+  }else if(!last||Math.hypot(actor.x-last.x,actor.z-last.z)>2.6){
+    waterPulse(actor.x,actor.z,last ? .52 : .88);
+    wakePositions.set(actor,{x:actor.x,z:actor.z});
+  }
+}
+function waterTick(dt){
+  if(!LOC.water.length)return;
+  wakeBody(TK);
+  for(const e of ENEMIES)wakeBody(e);
+  for(const ripple of waterRipples){
+    const {mesh}=ripple;
+    if(!mesh.visible)continue;
+    ripple.age+=dt;
+    if(ripple.age>=RIPPLE_DURATION){mesh.visible=false;continue;}
+    mesh.scale.setScalar(.22+ripple.age*3.2);
+    mesh.material.opacity=.27*ripple.strength*(1-ripple.age/RIPPLE_DURATION);
+  }
+}

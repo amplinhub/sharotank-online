@@ -17,7 +17,7 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   for(const sp of T.spinners) sp.rotation.y+=dt*2.5;
   const gh=groundH(TK.x,TK.z); shadowM.visible=false; shadowsBegin(); shadowAdd(TK.x,TK.z,3.9,TK.y-gh,0.55); tankTracks(dt);
   T.root.updateMatrixWorld(true);
-  aimIdleTick(dt,inp); updateAim(); if(TUT.fire) tutAim();
+  aimIdleTick(dt,inp); updateAim(); if(TUT.fire&&!TCH.active) tutAim();
   /* v30.5: aim from the turret's own axis, not the hull centre — on «РСЗО-537» the mount sits 1.7 m forward and close side targets were missed by ~2 m */
   T.stab.getWorldPosition(_tPiv);
   const w=WEAP[wcur]; const tgt=Math.hypot(AIM.x-_tPiv.x,AIM.z-_tPiv.z)>0.8?Math.atan2(AIM.x-_tPiv.x,AIM.z-_tPiv.z):AIM.yawRel;
@@ -44,17 +44,38 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(toastT>0){ toastT-=dt; if(toastT<=0) $('#toast').hidden=true; }
   saveT+=dt; if(saveT>8){ saveT=0; save(); }
   dynResUpdate(rdt); lampsFrame(); fpsEl.textContent=Math.round(fpsS)+' FPS'+(menuOpen?' · '+QUALITY[Q].label+(DYN.scale<0.999?' · '+Math.round(DYN.scale*100)+'%':''):'');
-  autoQ(rdt);
+  waterTick(dt);autoQ(rdt);
   BLASTS.render(camera,dt); }
 
 loadPalette(0);
 if(matchView){
-  window.openMatchWorld=(quality='high')=>{
+  window.openMatchWorld=(quality='high',duel=false)=>{
     LOC_ID=matchDistrict; LOC=LOCS[LOC_ID]; buildGameTank();
     rebuild(quality,BATTLE_STEP); tank.root.visible=false;
+    // Sample the obstruction distance in world space. An overhanging roof never
+    // inherits the shadow of a column merely because both cover the same pixel.
+    const bins=768, samples=new Float32Array(bins);
+    const depths=new THREE.DataTexture(samples,bins,1,THREE.RedFormat,THREE.FloatType);
+    const eye=new THREE.Vector2(-1000,-1000);
+    function shadeSight(shader){
+      shader.uniforms.sightDepth={value:depths};shader.uniforms.sightOrigin={value:eye};
+      shader.vertexShader='varying vec2 arenaXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n arenaXZ=(modelMatrix*vec4(transformed,1.)).xz;');
+      shader.fragmentShader='varying vec2 arenaXZ;uniform sampler2D sightDepth;uniform vec2 sightOrigin;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',`
+        vec2 v=arenaXZ-sightOrigin;
+        float ray=fract(atan(v.x,v.y)/6.28318530718+1.);
+        float d=texture2D(sightDepth,vec2(ray,.5)).r;
+        if(sightOrigin.x>=0. && length(v)>d+.12){
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.047,.09),.45);
+          gl_FragColor.rgb+=.021*step(.76,fract(gl_FragCoord.y*.25));
+        }
+        #include <dithering_fragment>`);
+    }
+    worldMat.onBeforeCompile=sh=>{xrInject(sh);shadeSight(sh);};
+    groundMat.onBeforeCompile=shadeSight;worldMat.needsUpdate=groundMat.needsUpdate=true;
     const original=grid.slice(), changed=new Set(), shells=new Map();
     const initialLamps=LAMPS.map(l=>l.alive);
-    const viewTrace={}, muzzleHeight=tank.gun.getWorldPosition(piv).y, decals=[];
+    const viewTrace={}, muzzleHeight=duel?IGLA_HEIGHT:tank.gun.getWorldPosition(piv).y, decals=[];
     const decalGeometry=new THREE.PlaneGeometry(.24,.24);
     const decalMaterial=new THREE.MeshBasicMaterial({color:0x111014,transparent:true,opacity:.64,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -88,8 +109,17 @@ if(matchView){
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
     return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
+      sightMask(p,depth){
+        if(!p){eye.set(-1000,-1000);return;}
+        eye.set(p.x,p.z);
+        for(let i=0;i<bins;i++){
+          const a=(i+.5)*TAU/bins;
+          samples[i]=depth(p,a,Math.abs(wrapA(a-p.yaw))<=VIEW_HALF_ANGLE?VIEW_RANGE:VIEW_NEAR);
+        }
+        depths.needsUpdate=true;
+      },
       makeModel(color){
-        const model=makeArenaTank(color,quality);
+        const model=makeArenaTank(color,quality,duel?'igla':'base');
         mergeStatic(model.root);
         model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
         return model;
@@ -111,6 +141,19 @@ if(matchView){
           face.top=top*VS;
         }
         return viewTrace.t;
+      },
+      makeLoot(item,color){
+        const mesh=new THREE.Group(),repair=item.kind==='repair';
+        const paint=PKM.nut.clone();paint.color.setHex(color);
+        const main=new THREE.Mesh(repair?EGEO.nut:EGEO.box,paint);mesh.add(main);
+        if(repair){
+          main.rotation.x=Math.PI/2;
+          const hole=new THREE.Mesh(EGEO.cyl,PKM.hole);hole.scale.set(.22,.14,.22);hole.rotation.x=Math.PI/2;mesh.add(hole);
+        }else{
+          main.scale.set(.9,.5,.6);
+          const stripe=new THREE.Mesh(EGEO.box,PKM.stripe);stripe.scale.set(.92,.12,.62);mesh.add(stripe);
+        }
+        scene.add(mesh);return {mesh,paint};
       },
       makeRings(root){
         const armor=layer(),ammo=layer(),label=root.ownerDocument.createElement('div'),name=root.ownerDocument.createElement('div');
@@ -152,8 +195,9 @@ if(matchView){
           name.style.transform=`translate(${above[0]}px,${above[1]}px) translate(-50%,-100%)`;
         }
       },
-      render(dt){ BLASTS.render(camera,dt); },
+      render(dt){ waterTick(dt);BLASTS.render(camera,dt); },
       disposeEffects(){
+        depths.dispose();
         BLASTS.clear();
         for(const mark of decals)clearDecal(mark);
         decalGeometry.dispose();decalMaterial.dispose();
@@ -234,10 +278,11 @@ if(matchView){
           return;
         }
         if(kind==='ground'||kind==='wreck')addMark({t:0,x,z,r:kind==='wreck'?1.7:weapon===1?.82:.65});
+        if(y<.6&&inWater(x,z))waterPulse(x,z,1.5);
         const scale=kind==='wreck'?1.6:1;
         groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
         sparkBurst(x,y,z,Math.round(18*scale));
-        BLASTS.spawn(x,y+.15,z,1.25*scale);
+        BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='wreck'||weapon===2);
       },
       wreckSmoke(x,y,z){
         const sm=mix3(P.dark,P.bg,.15);
@@ -275,10 +320,10 @@ if(matchView){
         flashUpdate(dt,visible); LINES.end();
         if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; }
       },
-      follow(player,opponents,dt,width,height){
+      follow(player,opponents,dt,width,height,angle,range,look){
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
-        AIM.x=TK.x+Math.sin(player.yaw)*12; AIM.z=TK.z+Math.cos(player.yaw)*12;
-        camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
+        camUpdate(dt,look); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();

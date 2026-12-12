@@ -1,6 +1,6 @@
 import {VIEW_HALF_ANGLE,VIEW_NEAR,VIEW_RANGE} from '../lib/battle-rules.js';
 
-export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,height,bore){
+export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,height,bore,alpha=1,masked=false){
   canvas.hidden=!pilot;
   if(canvas.hidden||!width||!height)return;
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -10,6 +10,7 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
   ctx.clearRect(0,0,width,height);
   if(!origin)return;
   ctx.globalCompositeOperation='source-over';
+  if(!masked){
   ctx.fillStyle='rgba(7,12,23,.45)';ctx.fillRect(0,0,width,height);
   ctx.fillStyle='rgba(156,179,200,.045)';
   for(let row=1;row<height;row+=4)ctx.fillRect(0,row,width,1);
@@ -51,10 +52,11 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
   cut(yaw-VIEW_HALF_ANGLE,2*VIEW_HALF_ANGLE,VIEW_RANGE,96);
 
   ctx.globalCompositeOperation='source-over';
-  if(!pilot.hp||!bore)return;
+  }
+  if(!pilot.hp||!bore||alpha<=0)return;
   const start=project(bore.x,bore.y,bore.z);
   const horizontalSpread=Math.asin(Math.min(1,Math.sin(spread)/Math.cos(pilot.pitch)));
-  ctx.strokeStyle='rgba(255,201,74,.82)';ctx.lineWidth=1.5;
+  ctx.strokeStyle='rgba(255,201,74,'+(.82*alpha)+')';ctx.lineWidth=1.5;
   for(const sign of [-1,1]){
     const angle=yaw+sign*horizontalSpread;
     const depth=depthAt(pilot,angle,51)-Math.hypot(bore.x-x,bore.z-z);

@@ -13,13 +13,13 @@ addEventListener('keydown',e=>{ const tg=e.target&&e.target.tagName; if(tg==='IN
   if(e.code==='KeyR'){ useRepair(); return; } if(e.code==='KeyT'){ useAmmo(); return; } if(e.code==='KeyG'){ useArt(); return; } if(e.code==='KeyE'&&!mcOpen&&!GAR.open){ abilPress(); return; } if(mcOpen&&e.code==='Escape'){ closeMC(); return; }
   if(e.code==='Digit1') selPos(0); else if(e.code==='Digit2') selPos(1); else if(e.code==='Digit3') selPos(2); else if(e.code==='KeyQ') cycleWeapon(1); else if(e.code==='KeyP') applyPalette((PAL+1)%PALETTES.length); });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
-addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; mouse.down=false; TCH.mActive=false; TCH.active=false; });
+addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; mouse.down=false; resetAimStick(); TCH.mActive=false; TCH.active=false; });
 addEventListener('pointermove',e=>{ if(e.pointerType==='mouse'&&!(e.target.closest&&e.target.closest('.pad'))){ mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; aimActivity(); } });
 canvas.addEventListener('pointerdown',e=>{ sInit(); if(helpOpen){ closeHelp(); return; }
   if(GAR.open){ GAR.drag={id:e.pointerId,x:e.clientX,y:e.clientY}; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} return; }
   if(e.pointerType==='mouse'&&e.button===1){ e.preventDefault(); midAim(e); return; }
   if(e.pointerType==='mouse'&&e.button===0){ mouse.down=true; mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; canvas.focus(); }
-  else if(e.pointerType!=='mouse') touchAim(e); });
+  else if(e.pointerType!=='mouse') beginSwipe(e); });
 canvas.addEventListener('pointermove',e=>{ if(GAR.open&&GAR.drag&&e.pointerId===GAR.drag.id){ GAR.ang-=(e.clientX-GAR.drag.x)*0.008; GAR.hgt=clamp(GAR.hgt+(e.clientY-GAR.drag.y)*0.01,1.0,7); GAR.drag.x=e.clientX; GAR.drag.y=e.clientY; GAR.idle=0; } });
 const endDrag=e=>{ if(GAR.drag&&e.pointerId===GAR.drag.id) GAR.drag=null; };
 canvas.addEventListener('pointerup',endDrag); canvas.addEventListener('pointercancel',endDrag);
@@ -30,7 +30,7 @@ let resetFire;
 { const fb=$('#bFire'); let fid=null;
   resetFire=()=>{ fid=null; TCH.fire=false; fb.classList.remove('on'); };
   const end=e=>{ if(e.pointerId===fid) resetFire(); };
-  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true; if(!TCH.active) aimMode='stick'; fb.classList.add('on'); });
+  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true; if(!TCH.active&&aimMode!=='swipe') aimMode='stick'; fb.classList.add('on'); });
   fb.addEventListener('pointerup',end); fb.addEventListener('pointercancel',end); fb.addEventListener('lostpointercapture',end); fb.addEventListener('contextmenu',e=>e.preventDefault()); }
 $('#bSwap').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); cycleWeapon(1); });
 function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=null;
@@ -41,7 +41,28 @@ function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=
   const reset=()=>{ id=null; kn.style.transform=''; el.classList.remove('live'); onEnd(); };
   const end=e=>{ if(e.pointerId===id) reset(); };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('lostpointercapture',end); el.addEventListener('contextmenu',e=>e.preventDefault()); return reset; }
-const resetAimStick=makeStick($('#aimStick'),(x,y)=>{ TCH.sx=x; TCH.sy=y; TCH.amag=Math.hypot(x,y); TCH.active=TCH.amag>0.15; if(TCH.active) aimMode='stick'; },()=>{ TCH.active=false; TCH.amag=0; });
+let swipe=null;
+function resetAimStick(){ swipe=null; TCH.active=false; }
+function beginSwipe(e){
+  if(swipe||TK.dead||transit||(LOC.safe&&!TUT.fire))return;
+  const [x,y]=toScreen(AIM.x,AIM.y,AIM.z);
+  swipe={id:e.pointerId,x:e.clientX,y:e.clientY,cx:clamp(x,0,innerWidth),cy:clamp(y,0,innerHeight)};
+  canvas.setPointerCapture(e.pointerId);
+}
+canvas.addEventListener('pointermove',e=>{
+  if(e.pointerId!==swipe?.id)return;
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+  if(!TCH.active&&Math.hypot(dx,dy)<4)return;
+  TCH.active=true; aimMode='swipe'; aimActivity(); AIM.manual=null;
+  mouse.x=swipe.cx=clamp(swipe.cx+dx*2,0,innerWidth);
+  mouse.y=swipe.cy=clamp(swipe.cy+dy*2,0,innerHeight);
+  swipe.x=e.clientX;swipe.y=e.clientY;
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+  if(e.pointerId!==swipe?.id)return;
+  if(event==='pointerup'&&!TCH.active)touchAim(e);
+  resetAimStick();
+});
 const resetMoveStick=makeStick($('#moveStick'),(x,y)=>{ TCH.mx=x; TCH.my=y; TCH.mActive=Math.hypot(x,y)>0.2; },()=>{ TCH.mActive=false; });
 function resetTouchInput(){ resetAimStick(); resetMoveStick(); resetFire(); }
 $('#wdrum').addEventListener('click',e=>{ e.stopPropagation(); cycleWeapon(1); });
@@ -49,13 +70,13 @@ function readInput(){ const k=keys; const kt=((k.KeyW||k.ArrowUp)?1:0)-((k.KeyS|
   const joy=(TCH.mActive&&!kt&&!ks)?{x:TCH.mx,y:TCH.my,m:Math.min(1,(Math.hypot(TCH.mx,TCH.my)-0.2)/0.6)}:null;
   return { throttle:kt, steer:ks, hb:!!k.Space, joy, fire:!!(mouse.down||k.KeyF||TCH.fire) }; }
 const ndc=new THREE.Vector3();
-function updateAim(){ if(AIMIDLE.on){ aimIdleApply(); return; }
-  if(aimMode==='mouse'){ ndc.set(mouse.x/innerWidth*2-1,-(mouse.y/innerHeight)*2+1,0.5).unproject(camera).sub(camera.position).normalize();
+function updateAim(){ if(AIMIDLE.on)aimIdleApply();
+  else if(aimMode==='mouse'||TCH.active){ ndc.set(mouse.x/innerWidth*2-1,-(mouse.y/innerHeight)*2+1,0.5).unproject(camera).sub(camera.position).normalize();
     if(raycast(camera.position.x,camera.position.y,camera.position.z,ndc.x,ndc.y,ndc.z,200)){ AIM.x=camera.position.x+ndc.x*RH.t; AIM.y=camera.position.y+ndc.y*RH.t; AIM.z=camera.position.z+ndc.z*RH.t; }
     AIM.yawRel=Math.atan2(AIM.x-TK.x,AIM.z-TK.z); AIM.dist=Math.hypot(AIM.x-TK.x,AIM.z-TK.z); }
-  else { if(TCH.active){ AIM.yawRel=Math.atan2(TCH.sx,TCH.sy); AIM.dist=5+Math.hypot(TCH.sx,TCH.sy)*24; }
+  else {
     const dx=Math.sin(AIM.yawRel), dz=Math.cos(AIM.yawRel);
     if(raycast(TK.x+dx*1.6,1.2+TK.y,TK.z+dz*1.6,dx,0,dz,AIM.dist)){ AIM.x=TK.x+dx*(1.6+RH.t); AIM.y=1.2+TK.y; AIM.z=TK.z+dz*(1.6+RH.t); }
     else { AIM.x=TK.x+dx*AIM.dist; AIM.y=0; AIM.z=TK.z+dz*AIM.dist; } }
-  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3]; if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(lk[1]-TK.x,lk[3]-TK.z); AIM.dist=Math.hypot(lk[1]-TK.x,lk[3]-TK.z); } } }
+  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIMIDLE.on=false; AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3]; if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(lk[1]-TK.x,lk[3]-TK.z); AIM.dist=Math.hypot(lk[1]-TK.x,lk[3]-TK.z); } } }
 

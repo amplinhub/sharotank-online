@@ -107,7 +107,7 @@ export const tests = [
       await b.js(() => { __dbg.DRV.newsT = 0; });
       await b.until(() => (__dbg.DRV.cache.news || []).length === 6, null, { timeout: 8000 });
       await b.js(() => document.querySelector('.drvTabs [data-t="news"]').click());
-      const v = await b.js(() => { const B = document.querySelector('#drvBody'), it = [...B.querySelectorAll('.dnw')]; return { n: it.length, last: it[5] && it[5].querySelector('h4').textContent, br: !!it[0].querySelector('p br'), atEnd: B.scrollHeight - B.clientHeight - B.scrollTop < 30, days: B.querySelectorAll('.dday').length, loading: /Подтягиваю|Загруж/.test(B.textContent) }; });
+      const v = await b.js(() => { const B = document.querySelector('#drvBody'), it = [...B.querySelectorAll('.dnw[data-nid]')]; return { n: it.length, last: it[5] && it[5].querySelector('h4').textContent, br: !!it[0].querySelector('p br'), atEnd: B.scrollHeight - B.clientHeight - B.scrollTop < 30, days: B.querySelectorAll('.dday').length, loading: /Подтягиваю|Загруж/.test(B.textContent) }; });
       assert(v.n === 6 && v.last === 'Новость 5' && v.br && v.atEnd && v.days === 6 && !v.loading, 'feed: ' + JSON.stringify(v));
       // like, then switch to dislike
       await b.js(() => document.querySelector('.dnw[data-nid="n5"] [data-vote="1"]').click());

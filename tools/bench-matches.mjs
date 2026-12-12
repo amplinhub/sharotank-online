@@ -28,14 +28,14 @@ function drive(arena,p,now,frame){
   }
   let target=null,distance=Infinity;
   for(const q of arena.players.values()){
-    if(p===q||!q.hp||(arena.mode==='teams'&&p.team===q.team))continue;
+    if(p===q||!q.hp)continue;
     const gap=Math.hypot(p.x-q.x,p.z-q.z);
     if(gap<distance){target=q;distance=gap;}
   }
   const yaw=target?Math.atan2(target.x-p.x,target.z-p.z):p.h+.3;
   const input={t:'input',match:arena.match,move:0,turn:0,
     joy:{x:Math.sin(yaw),y:Math.cos(yaw),magnitude:distance>14?.75:.25},
-    hb:false,yaw,range:Math.min(distance,65),height:target?target.y+1:0,
+    aiming:true,hb:false,yaw,range:Math.min(distance,65),height:target?target.y+1:0,
     weapon:(Math.floor(frame/180)+p.slot)%3,fire:true};
   const wire=JSON.stringify(input);
   arena.input(p.id,JSON.parse(wire),now);
@@ -65,7 +65,7 @@ for(const size of sizes){
   const elapsed=[];
   let up=0,down=0,peak=0,live=0,impacts=0,hits=0,removed=0,maxRss=0;
   for(let district=0;district<BATTLE_MAPS.length;district++){
-    const rooms=['ffa','teams'].map(mode=>room(mode,district,size));
+    const rooms=['ffa','duel'].map(mode=>room(mode,district,size));
     for(let frame=1;frame<=rounds;frame++){
       const now=frame*step,started=performance.now();
       for(const {arena,cursors} of rooms){

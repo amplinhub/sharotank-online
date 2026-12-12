@@ -25,7 +25,7 @@ function stealthFxUpdate(dt,t){ if(!tank) return; STLFX.r=Math.max(0,STLFX.r-dt*
   for(const k in tank.mats) tank.mats[k].opacity=1-0.62*STLFX.a; causticMat.uniforms.uT.value=t; causticMat.uniforms.uA.value=STLFX.a; causticMat.uniforms.uS.value=STLFX.s>0?1-STLFX.s:0;
   stealthOL.opacity=STLFX.a*(0.75+0.25*Math.sin(t*6)); }
 /* ---- reticle only while actively aiming on touch ---- */
-function retVisible(){ return aimMode!=='stick'||TCH.active||!!AIM.manual; }
+function retVisible(){ return aimMode!=='stick'||TCH.active||!!AIM.lockE; }
 /* ---- collisions and location ambience ---- */
 let scrapeT=0;
 function sfxClank(k){ sO(240+rnd()*60,90,0.18,0.09*k,'square'); sNz(0.16,'bandpass',1400+rnd()*600,2,0.12*k); }

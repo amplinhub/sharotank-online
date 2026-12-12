@@ -111,15 +111,37 @@ export const tests=[
     assert.ok(p.hp>97&&p.hp<98);
     assert.ok(p.x<=20&&p.vx<0);
   }},
-  {name:'две комнаты, четыре места и совместное продолжение раунда',browser:false,run(){
-    assert.deepEqual(modes,['ffa','teams']);
-    const arena=new Arena('teams');
-    for(const id of ['a','b','c','d'])assert.ok(arena.join(id,id,1000));
-    assert.deepEqual([...arena.players.values()].map(p=>p.team),[0,1,0,1]);
+  {name:'Игла, урон в корму, ремонт, боезапас и срок жизни лома',browser:false,run(){
+    const a=new Arena('duel');a.join('a','А',1);a.join('b','Б',2);
+    a.map.cells.fill(0);a.map.terrain=new Float32Array(a.map.terrain.length);
+    const [p,q]=a.players.values();
+    Object.assign(p,{x:20,y:0,z:20});Object.assign(q,{x:40,y:0,z:40,h:Math.PI});
+    a.input('a',input(a,{weapon:0}),30);assert.equal(p.weapon,1);
+    const hit=()=>a.projectile({x:40,y:1,z:37,vx:0,vy:0,vz:150,owner:'a',weapon:1,end:800},50,.033);
+    hit();assert.equal(q.hp,50);
+    a.scrap=[{x:40,z:40,kind:'repair',born:-500}];a.updateScrap(10,.033);
+    hit();assert.equal(q.hp,10);
+    q.hp=100;q.h=0;hit();assert.equal(q.hp,0);assert.equal(a.scrap.length,5);
+    p.ammo[1]=15;Object.assign(a.scrap[0],{x:20,z:20,kind:'ammo'});
+    a.updateScrap(700,.033);assert.equal(p.ammo[1],17);
+    a.updateScrap(10050,.033);assert.equal(a.scrap.length,0);
+  }},
+  {name:'башня следует за задним ходом до ручного наведения',browser:false,run(){
+    const a=new Arena('ffa');a.join('a','А',1);const p=a.players.get('a');
+    Object.assign(p,{speed:-8,vz:-8,vx:0,yaw:0,aimYaw:0});
+    for(let i=0;i<29;i++)a.aimAndFire(p,i*50,.05);
+    assert.equal(p.following,false);a.aimAndFire(p,1500,.05);assert.ok(p.following);
+    a.input('a',input(a,{aiming:true}),1550);assert.equal(p.following,false);
+  }},
+  {name:'две комнаты, восемь мест и совместное продолжение раунда',browser:false,run(){
+    assert.deepEqual(modes,['ffa','duel']);
+    const arena=new Arena('duel');
+    for(const id of ['a','b','c','d','f','g','h','i'])assert.ok(arena.join(id,id,1000));
+    assert.equal(new Set([...arena.players.values()].map(p=>p.slot)).size,8);
     const match=arena.match;
     assert.equal(arena.join('viewer','viewer',1000),false);
     arena.leave('a');assert.equal(arena.phase,'playing');assert.equal(arena.match,match);
-    assert.ok(arena.join('e','e',2000));assert.equal(arena.players.get('e').team,0);
+    assert.ok(arena.join('e','e',2000));assert.equal(arena.players.get('e').slot,0);
   }},
   {name:'витрина разбивается тараном, а стеклянная крыша — от попадания',browser:false,run(){
     const map=new BattleMap('auto'),panes=map.meta.panes;
@@ -137,7 +159,7 @@ export const tests=[
     for(const mode of modes){
       const arena=new Arena(mode);
       arena.join('a','А',100);arena.join('b','Б',100);
-      for(const district of [...BATTLE_MAPS,'cem']){
+      for(const district of mode==='ffa'?[...BATTLE_MAPS,'cem']:['junk','auto','cem','junk']){
         assert.equal(arena.district,district);
         assert.ok([...arena.players.values()].every(p=>arena.passable(p.x,p.z,p.h)));
         const lastMatch=arena.match;
@@ -150,7 +172,7 @@ export const tests=[
     }
   }},
   {name:'обзор 100° и ближний радиус 4 м обрезаются препятствием на высоте пушки',browser:false,run(){
-    const arena=new Arena('teams');arena.join('a','А',0);arena.join('b','Б',0);
+    const arena=new Arena('duel');arena.join('a','А',0);arena.join('b','Б',0);
     arena.map.cells.fill(0);
     const [p,q]=arena.players.values(),angle=48*Math.PI/180;
     Object.assign(p,{x:40,y:0,z:40,h:0,yaw:0,aimYaw:0});

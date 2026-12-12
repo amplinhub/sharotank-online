@@ -10,6 +10,7 @@ export function createMatchMenu(panel,social,{exit,resetInput}){
   campaignButton('bDrv2',()=>{setOpen(false);social.open();});
   const exitButton=campaignButton('bHelp',exit);
   exitButton.classList.add('arenaExit');
+  exitButton.querySelector('span').textContent='Выйти в меню';
   const audio=campaignButton('bSnd',()=>{document.getElementById('bSnd').click();updateSound();});
   audio.classList.add('arenaSound');
   grid.append(players);

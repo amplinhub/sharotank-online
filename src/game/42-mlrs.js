@@ -39,7 +39,7 @@ function rszLaunch(k){ const T=tank, mz=T.rszMuz[k%T.rszMuz.length]; T.root.upda
     for(let n=0;n<2;n++) SMOKE.spawn(_rsC.x,_rsC.y,_rsC.z,s*rx*(3+rnd()*2),0.8+rnd(),s*rz*(3+rnd()*2),1.0,2.2,1.4,0.5,0.78,0.78,0.8); });
   shake=Math.min(1,shake+0.12); TK.pitchV+=0.25; camPunch=Math.max(camPunch,0.25);
   sNz(0.22,'highpass',2600,0.7,0.34); sO(1500,240,0.95,0.1,'sawtooth'); sNz(1.2,'bandpass',950,0.7,0.16,0.02); sO(90,40,0.35,0.22); }
-function rszImpact(r,x,y,z){ explode(x,y,z,RSZ_RAD,RSZ_PWR,0,-1,0,'shell',null,0,null,1); groundFlash(x,z,5.5,P.glow2,0.25); if(y<groundH(x,z)+1) craterAt(x,z,1.5,0.32);
+function rszImpact(r,x,y,z){ explode(x,y,z,RSZ_RAD,RSZ_PWR,0,-1,0,'shell',null,0,null,1,true); groundFlash(x,z,5.5,P.glow2,0.25); if(y<groundH(x,z)+1) craterAt(x,z,1.5,0.32);
   const d=Math.hypot(TK.x-x,TK.z-z); shake=Math.min(1,shake+Math.max(0.05,0.35-d*0.006)); rszFree(r); }
 function rszRockets(dt){ const L=MLRS.list; for(let i=L.length-1;i>=0;i--){ const r=L[i]; r.t+=dt;
     if(r.st==='up'){ const v=Math.hypot(r.vx,r.vy,r.vz), k=Math.min(70,v+dt*55)/v; r.vx*=k; r.vy*=k; r.vz*=k; r.x+=r.vx*dt; r.y+=r.vy*dt; r.z+=r.vz*dt;
