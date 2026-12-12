@@ -70,13 +70,13 @@ function readInput(){ const k=keys; const kt=((k.KeyW||k.ArrowUp)?1:0)-((k.KeyS|
   const joy=(TCH.mActive&&!kt&&!ks)?{x:TCH.mx,y:TCH.my,m:Math.min(1,(Math.hypot(TCH.mx,TCH.my)-0.2)/0.6)}:null;
   return { throttle:kt, steer:ks, hb:!!k.Space, joy, fire:!!(mouse.down||k.KeyF||TCH.fire) }; }
 const ndc=new THREE.Vector3();
-function updateAim(){ if(AIMIDLE.on){ aimIdleApply(); return; }
-  if(aimMode==='mouse'||TCH.active){ ndc.set(mouse.x/innerWidth*2-1,-(mouse.y/innerHeight)*2+1,0.5).unproject(camera).sub(camera.position).normalize();
+function updateAim(){ if(AIMIDLE.on)aimIdleApply();
+  else if(aimMode==='mouse'||TCH.active){ ndc.set(mouse.x/innerWidth*2-1,-(mouse.y/innerHeight)*2+1,0.5).unproject(camera).sub(camera.position).normalize();
     if(raycast(camera.position.x,camera.position.y,camera.position.z,ndc.x,ndc.y,ndc.z,200)){ AIM.x=camera.position.x+ndc.x*RH.t; AIM.y=camera.position.y+ndc.y*RH.t; AIM.z=camera.position.z+ndc.z*RH.t; }
     AIM.yawRel=Math.atan2(AIM.x-TK.x,AIM.z-TK.z); AIM.dist=Math.hypot(AIM.x-TK.x,AIM.z-TK.z); }
   else {
     const dx=Math.sin(AIM.yawRel), dz=Math.cos(AIM.yawRel);
     if(raycast(TK.x+dx*1.6,1.2+TK.y,TK.z+dz*1.6,dx,0,dz,AIM.dist)){ AIM.x=TK.x+dx*(1.6+RH.t); AIM.y=1.2+TK.y; AIM.z=TK.z+dz*(1.6+RH.t); }
     else { AIM.x=TK.x+dx*AIM.dist; AIM.y=0; AIM.z=TK.z+dz*AIM.dist; } }
-  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3]; if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(lk[1]-TK.x,lk[3]-TK.z); AIM.dist=Math.hypot(lk[1]-TK.x,lk[3]-TK.z); } } }
+  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIMIDLE.on=false; AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3]; if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(lk[1]-TK.x,lk[3]-TK.z); AIM.dist=Math.hypot(lk[1]-TK.x,lk[3]-TK.z); } } }
 

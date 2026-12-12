@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_MODES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,WRECK_SINK,battleVisible,viewBehindBodies} from '../lib/battle-rules.js';
+import {ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,WRECK_SINK,battleVisible,viewBehindBodies} from '../lib/battle-rules.js';
 import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxThud,sfxTick} from '../lib/sound.js';
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
@@ -31,6 +31,45 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   let touchTarget=null,aimUntil=0,spreadUntil=0;
   const aiming=now=>Boolean(aimDrag)||now<aimUntil;
   let damageArcs=[],lastDamage=0;
+  const roomCounts=new Map([...modes.querySelectorAll('[data-mode]')]
+    .map(button=>[button.dataset.mode,button.querySelector('small')]));
+  const roomsUnavailable='Сервер комнат недоступен';
+  let roomRefreshTimer,roomRequest;
+  function stopRoomRefresh(){
+    clearTimeout(roomRefreshTimer);
+    roomRequest?.abort();
+    roomRequest=null;
+  }
+  async function refreshRooms(){
+    if(panel.hidden||modes.hidden||document.hidden||roomRequest||!/^https?:$/.test(location.protocol))return;
+    const request=new AbortController();
+    roomRequest=request;
+    const timeout=setTimeout(()=>request.abort(),5000);
+    try{
+      const response=await fetch(new URL('/api/rooms',matchOrigin),{cache:'no-store',signal:request.signal});
+      if(!response.ok)throw Error('Match server unavailable');
+      const rooms=await response.json();
+      if(!Array.isArray(rooms))throw Error('Invalid room list');
+      if(roomRequest!==request)return;
+      for(const room of rooms){
+        const count=roomCounts.get(room?.mode);
+        if(count&&Number.isInteger(room.players))count.textContent=room.players+'/'+ROOM_LIMIT;
+      }
+      if(status.textContent===roomsUnavailable)status.textContent='';
+    }catch{
+      if(roomRequest===request&&!status.textContent)status.textContent=roomsUnavailable;
+    }finally{
+      clearTimeout(timeout);
+      if(roomRequest===request){
+        roomRequest=null;
+        roomRefreshTimer=setTimeout(refreshRooms,2000);
+      }
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{
+    stopRoomRefresh();
+    if(!document.hidden)refreshRooms();
+  });
 
   function remove(obj){
     world.scene.remove(obj.mesh);
@@ -50,6 +89,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   }
   function resetInput(){keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
   function clear(){
+    stopRoomRefresh();
     if(socket){socket.onopen=socket.onclose=socket.onmessage=null;socket.close();socket=null;}
     document.body.classList.remove('arena-duel');
     clearWorld();motion.clear();resetInput();hud.hide();
@@ -65,15 +105,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     clear();panel.hidden=false;modes.hidden=false;status.textContent='';
     const name=getPilotName();
     if(name)nameInput.value=name;
-    if(!/^https?:$/.test(location.protocol))return;
-    fetch(new URL('/api/rooms',matchOrigin)).then(r=>{
-      if(!r.ok)throw Error('Match server unavailable');
-      return r.json();
-    }).then(list=>{
-      if(panel.hidden||socket)return;
-      for(const room of list)if(BATTLE_MODES.includes(room.mode))
-        modes.querySelector('[data-mode="'+room.mode+'"] small').textContent=room.players+'/'+ROOM_LIMIT;
-    }).catch(()=>{if(!panel.hidden&&!socket)status.textContent='Сервер комнат недоступен';});
+    refreshRooms();
   }
   el('bMatches').addEventListener('click',open);
   el('lbArenas').addEventListener('click',open);
@@ -99,6 +131,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     socket.onclose=e=>{
       clear();modes.hidden=false;
       status.textContent=e.reason==='protocol-version'?'Обнови страницу до версии сервера':'Связь прервана';
+      refreshRooms();
     };
     socket.onmessage=e=>{
       const msg=JSON.parse(e.data);
@@ -116,7 +149,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         return;
       }
       if(!BATTLE_MAP_NAMES[msg.district]||!Number.isFinite(msg.time)){
-        clear();modes.hidden=false;status.textContent='Требуется обновление сервера матчей';return;
+        clear();modes.hidden=false;status.textContent='Требуется обновление сервера матчей';refreshRooms();return;
       }
       receive(msg);
     };

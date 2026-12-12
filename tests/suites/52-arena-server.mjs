@@ -106,6 +106,23 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.tap('#closeMatches');await p.waitForSelector('#bMatches');
     assert.equal(await p.locator('#bOnline').isVisible(),false);
     await p.tap('#bMatches');
+    async function join(name) {
+      const ws=new WebSocket(origin.replace('http:','ws:')+'/matches',{origin:pagesOrigin}); sockets.push(ws);
+      await once(ws,'open');const ack=once(ws,'message');
+      ws.send(JSON.stringify({t:'join',version:BATTLE_PROTOCOL,mode:'ffa',name}));
+      const [msg]=await ack;return {ws,id:JSON.parse(msg).id};
+    }
+    const roomCount=p.locator('[data-mode="ffa"] small');
+    const observeCount=count=>p.waitForFunction(value=>
+      document.querySelector('[data-mode="ffa"] small').textContent===value,
+    `${count}/8`,{timeout:8000});
+    assert.equal(await roomCount.textContent(),'0/8');
+    const visitor=await join('Посетитель');
+    await observeCount(1);
+    const closed=once(visitor.ws,'close');
+    visitor.ws.close();
+    await closed;
+    await observeCount(0);
     await p.tap('[data-mode="ffa"]'); await p.waitForSelector('.arenaView .arenaScene');
     assert.equal((await p.locator('.arenaView').boundingBox()).y,0);
     const west=p.frames().find(f=>f.url().endsWith('#match-cem'));
@@ -131,12 +148,6 @@ export const tests=[{name:'постоянные комнаты через мен
     });
     assert.ok(debrisCount>0);
     for(const selector of ['#moveStick','#bFire']) await p.waitForSelector(selector);
-    async function join(name) {
-      const ws=new WebSocket(origin.replace('http:','ws:')+'/matches',{origin:pagesOrigin}); sockets.push(ws);
-      await once(ws,'open');const ack=once(ws,'message');
-      ws.send(JSON.stringify({t:'join',version:BATTLE_PROTOCOL,mode:'ffa',name}));
-      const [msg]=await ack;return {ws,id:JSON.parse(msg).id};
-    }
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Разминка'));
     await p.waitForSelector('.arenaTankReadout[aria-label*="Броня"][aria-label*="Пушка"]');
     await p.waitForSelector('.arenaSight:not([hidden])');

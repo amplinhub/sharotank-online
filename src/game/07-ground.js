@@ -123,55 +123,68 @@ if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(grid
 const poolGeo=new THREE.PlaneGeometry(1,1); poolGeo.rotateX(-Math.PI/2);
 
 
-/* Shallow water. Reuse the existing planes, sky light and four local impulses.
-   No reflection camera, framebuffer copy or per-frame texture generation. */
-const surfaceClock={value:0},ripples=Array.from({length:4},()=>new THREE.Vector4(0,0,-10,0));
+/* Four reusable meshes draw just the expanding rings. The water underneath
+   uses an unlit material even while the ripples are playing. */
+const WATER_Y=-0.14, RIPPLE_DURATION=1.4;
+const waterRippleGeometry=new THREE.RingGeometry(.93,1,32).rotateX(-Math.PI/2);
+const waterRipples=Array.from({length:4},()=>{
+  const bounds={value:new THREE.Vector4()};
+  const material=new THREE.MeshBasicMaterial({color:0x91b8d6,transparent:true,depthWrite:false});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.waterBounds=bounds;
+    shader.vertexShader='varying vec2 rippleXZ;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n rippleXZ=(modelMatrix*vec4(transformed,1.)).xz;'
+    );
+    shader.fragmentShader='varying vec2 rippleXZ;uniform vec4 waterBounds;\n'+shader.fragmentShader.replace(
+      'void main() {',
+      `void main() {
+        if(any(lessThan(rippleXZ,waterBounds.xy))||any(greaterThan(rippleXZ,waterBounds.zw))) discard;`
+    );
+  };
+  const mesh=new THREE.Mesh(waterRippleGeometry,material);
+  mesh.visible=false;
+  return {mesh,bounds,age:0,strength:0};
+});
 let nextRipple=0;
+let wakePositions=new WeakMap();
+function clearWaterRipples(){
+  wakePositions=new WeakMap();
+  for(const {mesh} of waterRipples)mesh.visible=false;
+}
 function waterPulse(x,z,strength){
-  ripples[nextRipple++%ripples.length].set(x,z,surfaceClock.value,strength);
+  const water=LOC.water.find(([left,top,right,bottom])=>x>left&&x<right&&z>top&&z<bottom);
+  if(!water)return;
+  const ripple=waterRipples[nextRipple++%waterRipples.length];
+  ripple.bounds.value.fromArray(water);
+  ripple.age=0;
+  ripple.strength=strength;
+  ripple.mesh.position.set(x,WATER_Y+.012,z);
+  ripple.mesh.scale.setScalar(.22);
+  ripple.mesh.material.opacity=.27*strength;
+  ripple.mesh.visible=true;
+  if(!ripple.mesh.parent)scene.add(ripple.mesh);
 }
 function wakeBody(actor){
-  if(actor.dead)return;
-  const wet=actor.y<.16&&inWater(actor.x,actor.z)&&groundH(actor.x,actor.z)<-.25;
-  if(wet&&(!actor.onSurface||Math.hypot(actor.x-actor.wakeX,actor.z-actor.wakeZ)>2.6)){
-    waterPulse(actor.x,actor.z,actor.onSurface?.52:.88);
-    actor.wakeX=actor.x;actor.wakeZ=actor.z;
+  const wet=!actor.dead&&actor.y<.16&&inWater(actor.x,actor.z)&&groundH(actor.x,actor.z)<-.25;
+  const last=wakePositions.get(actor);
+  if(!wet){
+    if(last)wakePositions.delete(actor);
+  }else if(!last||Math.hypot(actor.x-last.x,actor.z-last.z)>2.6){
+    waterPulse(actor.x,actor.z,last ? .52 : .88);
+    wakePositions.set(actor,{x:actor.x,z:actor.z});
   }
-  actor.onSurface=wet;
 }
 function waterTick(dt){
   if(!LOC.water.length)return;
-  surfaceClock.value+=dt;
   wakeBody(TK);
   for(const e of ENEMIES)wakeBody(e);
-}
-function shallowSurface(){
-  const material=new THREE.MeshBasicMaterial({color:0xffffff});
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.sTime=surfaceClock;shader.uniforms.wakes={value:ripples};
-    shader.vertexShader='varying vec3 surfacePos;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n surfacePos=(modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader='varying vec3 surfacePos;uniform float sTime;uniform vec4 wakes[4];\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec2 p=surfacePos.xz;
-      float t=sTime;
-      float a=sin(p.y*3.8+p.x*.62+t*1.42+sin(p.x*1.5-t));
-      float b=sin(p.y*5.2-p.x*1.1-t*1.19+sin(p.y+t*.53));
-      float light=.5+.25*(a+b);
-      vec3 eyeDir=normalize(cameraPosition-surfacePos);
-      vec3 reflected=reflect(-eyeDir,normalize(vec3(.045*b,1.,.09*a)));
-      float sky=smoothstep(.45,1.,reflected.y);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.74,.91),.075*sky+.038*light);
-      diffuseColor.rgb+=vec3(.36,.42,.45)*smoothstep(.94,1.,light);
-      for(int i=0;i<4;i++){
-        float age=t-wakes[i].z;
-        if(age<1.42){
-          float r=length(p-wakes[i].xy)-.22-age*3.2;
-          float ring=1.-smoothstep(.025,.17,abs(r+.04*a));
-          ring+=.47*(1.-smoothstep(.025,.14,abs(r+.55+.05*b)));
-          diffuseColor.rgb+=vec3(.37,.63,.77)*ring*wakes[i].w*(1.-age/1.42);
-        }
-      }`);
-  };
-  return material;
+  for(const ripple of waterRipples){
+    const {mesh}=ripple;
+    if(!mesh.visible)continue;
+    ripple.age+=dt;
+    if(ripple.age>=RIPPLE_DURATION){mesh.visible=false;continue;}
+    mesh.scale.setScalar(.22+ripple.age*3.2);
+    mesh.material.opacity=.27*ripple.strength*(1-ripple.age/RIPPLE_DURATION);
+  }
 }

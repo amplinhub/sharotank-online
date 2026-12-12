@@ -27,7 +27,7 @@ function drumTo(anim){ const el=$('#wdIn'), d=$('#wdrum'), pos=Math.max(0,wAllow
   const mv=wcur<2?wcur:lastMain; if(tank){ tank.mg.visible=mv===0; tank.cn.visible=mv===1; } }
 function ammoHud(){ for(let i=0;i<3;i++){ const el=document.getElementById('wam'+i); if(!el||(i===2&&!UP.rk)) continue; const id=WIDS[i]; el.textContent=ammoTxt(id); el.classList.toggle('low',ST.ammo[id]<ammoCap(id)*0.2); } }
 let hudT=0;
-function hudUpdate(dt){ const a=toScreen(AIM.x,AIM.y,AIM.z); ret.style.transform=`translate(${a[0]}px,${a[1]}px)`; const rv=!retVisible(); if(ret.hidden!==rv) ret.hidden=rv;
+function hudUpdate(dt){ const a=TCH.active?[mouse.x,mouse.y]:toScreen(AIM.x,AIM.y,AIM.z); ret.style.transform=`translate(${a[0]}px,${a[1]}px)`; const rv=!retVisible(); if(ret.hidden!==rv) ret.hidden=rv;
   let err=99; if(PRED.ok&&!LOC.safe){ const b=toScreen(PRED.x,PRED.y,PRED.z); imp.style.transform=`translate(${b[0]}px,${b[1]}px)`; imp.style.opacity=1; err=Math.hypot(PRED.x-AIM.x,PRED.y-AIM.y,PRED.z-AIM.z); } else imp.style.opacity=0;
   ret.classList.toggle('on',err<0.6&&!LOC.safe); ret.classList.toggle('safe',!!LOC.safe);
   const tilt=Math.hypot(TK.pitch,TK.roll)*180/Math.PI; hzg.setAttribute('transform',`translate(0 ${clamp(TK.pitch*120,-18,18).toFixed(1)}) rotate(${(TK.roll*180/Math.PI*2).toFixed(1)} 42 23)`);

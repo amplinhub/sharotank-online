@@ -17,7 +17,7 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   for(const sp of T.spinners) sp.rotation.y+=dt*2.5;
   const gh=groundH(TK.x,TK.z); shadowM.visible=false; shadowsBegin(); shadowAdd(TK.x,TK.z,3.9,TK.y-gh,0.55); tankTracks(dt);
   T.root.updateMatrixWorld(true);
-  aimIdleTick(dt,inp); updateAim(); if(TUT.fire) tutAim();
+  aimIdleTick(dt,inp); updateAim(); if(TUT.fire&&!TCH.active) tutAim();
   /* v30.5: aim from the turret's own axis, not the hull centre — on «РСЗО-537» the mount sits 1.7 m forward and close side targets were missed by ~2 m */
   T.stab.getWorldPosition(_tPiv);
   const w=WEAP[wcur]; const tgt=Math.hypot(AIM.x-_tPiv.x,AIM.z-_tPiv.z)>0.8?Math.atan2(AIM.x-_tPiv.x,AIM.z-_tPiv.z):AIM.yawRel;
