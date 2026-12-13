@@ -40,7 +40,7 @@ function ambLoc(){ const id=LOC_ID, ctx=SND.ctx; if(!ctx) return false; const pa
 function rkLoft(x0,y0,z0,tx,ty,tz){return rocketLoft(x0,y0,z0,tx,ty,tz,losClear,colTop);}
 let podT=0, rkAng=0;
 let rkHold=0; const _rb=new THREE.Vector3(), _rd=new THREE.Vector3();
-function rkBlast(mz){ if(!tank.rk) return; tank.rk.getWorldDirection(_rd); mz.getWorldPosition(_rb); _rb.addScaledVector(_rd,-1.1);
+function rkBlast(mz,model=tank){ if(!model.rk) return; model.rk.getWorldDirection(_rd); mz.getWorldPosition(_rb); _rb.addScaledVector(_rd,-1.1);
   for(let k=0;k<7;k++) FIRE.spawn(_rb.x,_rb.y,_rb.z,-_rd.x*(7+rnd()*5)+(rnd()-0.5),-_rd.y*(7+rnd()*5)+rnd()*0.6,-_rd.z*(7+rnd()*5)+(rnd()-0.5),0.35+rnd()*0.25,1.8,0.16+rnd()*0.08,1,1,0.55+rnd()*0.3,0.18);
   for(let k=0;k<3;k++) SMOKE.spawn(_rb.x,_rb.y,_rb.z,-_rd.x*3+(rnd()-0.5),0.6+rnd(),-_rd.z*3+(rnd()-0.5),0.5,1.8,0.9,0.4,0.55,0.55,0.58); }
 const sfxShutter=o=>{ sNz(0.12,'bandpass',o?1800:1200,3,0.1); sO(o?320:420,o?520:240,0.1,0.05,'square'); };
@@ -98,8 +98,8 @@ function casUpdate(dt){ if(!CAS.mesh) return; let n=0; for(let i=CAS.list.length
   CAS.mesh.count=n; CAS.mesh.instanceMatrix.needsUpdate=true; }
 /* ---- «Игла»: coil segments flash in sequence along the barrel on each shot ---- */
 const _cd=new THREE.Color(0x245a6c), _cb=new THREE.Color(0xd8fbff), _cbl=new THREE.Color(0x7fe8ff);
-function coilUpdate(dt){ if(!tank||!tank.coilM) return; tank.coilT=(tank.coilT==null?9:tank.coilT)+dt; const t=tank.coilT, n=tank.coilM.length;
-  for(let i=0;i<n;i++){ const t0=i*0.045, k=t<t0?0:Math.exp(-(t-t0)*7); const m=tank.coilM[i]; if(k>0.5) m.color.copy(_cbl).lerp(_cb,(k-0.5)*2); else m.color.copy(_cd).lerp(_cbl,k*2); } }
+function coilUpdate(dt,tankModel=tank){ if(!tankModel||!tankModel.coilM) return; tankModel.coilT=(tankModel.coilT==null?9:tankModel.coilT)+dt; const t=tankModel.coilT, n=tankModel.coilM.length;
+  for(let i=0;i<n;i++){ const t0=i*0.045, k=t<t0?0:Math.exp(-(t-t0)*7); const m=tankModel.coilM[i]; if(k>0.5) m.color.copy(_cbl).lerp(_cb,(k-0.5)*2); else m.color.copy(_cd).lerp(_cbl,k*2); } }
 function v12Update(dt,t){ mgHeatFx(dt); casUpdate(dt); coilUpdate(dt); if(chs().abil==='stealth'&&!TK.dead&&!transit){ STL.t+=dt; setStealth(STL.t>STL_DELAY[UP.abl|0]&&!LOC.safe); } else setStealth(false); STL.bonus=Math.max(0,STL.bonus-dt);
   stealthFxUpdate(dt,t); shieldUpdate(dt,t); railsUpdate(dt); rkPodUpdate(dt); armUpdate(dt); eRingUpdate(dt); ammoRingUpdate(dt); woundUpdate(dt); beesUpdate(dt,t); gdUpdate(dt,t); magUpdate(dt); abilCd(); bannerUpdate(dt); krepUpdate(dt); abT-=dt; if(abT<=0){ abT=0.15; abilHud(); } }
 

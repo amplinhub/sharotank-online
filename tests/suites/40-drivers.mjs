@@ -45,6 +45,12 @@ export const tests = [
     r = H({ a: 'vote', nick: 'Аня', pin: '1234', id: 'n1', v: -1 }); assert(r.up === 0 && r.down === 2 && r.my === -1, 'switch to dislike');
     r = H({ a: 'vote', nick: 'Аня', pin: '1234', id: 'n1', v: 0 }); assert(r.down === 1 && r.my === 0, 'take back');
     assert(H({ a: 'news' }).news[0].down === 1, 'cache not refreshed after a vote');
+    now=Date.parse('2026-12-13T00:00:00Z');
+    const id='online-20261212';
+    assert(H({a:'news'}).news.at(-1).id===id,'release in feed');
+    assert(H({a:'vote',nick:'Аня',pin:'1234',id,v:1}).up===1,'release like');
+    assert(H({a:'vote',nick:'Аня',pin:'1234',id,v:-1}).down===1,'release dislike');
+    assert(H({a:'news'}).news.filter(n=>n.id===id).length===1,'one release');
     assert(H({ a: 'vote', nick: 'Аня', pin: '1234', id: 'zz', v: 1 }).err === 'no_news', 'unknown news');
   } },
   { name: 'online core: swear filter + 24 h mute, 10 messages a minute, cheap poll', timeout: 20, async run() {
@@ -55,7 +61,12 @@ export const tests = [
     assert(H({ a: 'poll', nick: 'Боря', pin: '0000' }).inbox.length === 0 && reads === 0, 'empty poll touched the sheets: ' + reads); db.rows = rows;
     for (let i = 0; i < 10; i++) assert(H({ a: 'send', nick: 'Аня', pin: '1234', to: 'Боря', kind: 'msg', text: 'го ' + i }).ok, 'msg ' + i);
     assert(H({ a: 'send', nick: 'Аня', pin: '1234', to: 'Боря', kind: 'msg', text: 'ещё' }).err === 'spam', '11th message in a minute accepted');
-    assert(H({ a: 'poll', nick: 'Боря', pin: '0000' }).inbox.length === 10, 'poll after mail');
+    const poll=rev=>H({a:'poll',nick:'Боря',pin:'0000',rev});
+    const first=poll('initial');
+    assert(first.inbox.length===10&&first.unread['Аня']===10,'poll after mail');
+    assert(poll('initial').unread['Аня']===10,'shared unread');
+    H({a:'read',nick:'Боря',pin:'0000',who:'Аня',mid:first.inbox[8].mid});
+    assert(poll(first.rev).unread['Аня']===1,'newer messages still unread');
     assert(H({ a: 'poll', nick: 'Боря', pin: '0000' }).inbox.length === 0, 'flag not cleared');
     now += 61000;
     const r = H({ a: 'send', nick: 'Аня', pin: '1234', to: 'Боря', kind: 'msg', text: 'ну ты и сука, xyй' });
@@ -105,10 +116,10 @@ export const tests = [
       assert(await auth(b, 'reg', 'Fox', '0000') === 'Fox', 'Fox');
       // the feed arrives in the background, before the tab is opened
       await b.js(() => { __dbg.DRV.newsT = 0; });
-      await b.until(() => (__dbg.DRV.cache.news || []).length === 6, null, { timeout: 8000 });
+      await b.until(() => (__dbg.DRV.cache.news || []).some(n=>n.id==='n5'), null, { timeout: 8000 });
       await b.js(() => document.querySelector('.drvTabs [data-t="news"]').click());
-      const v = await b.js(() => { const B = document.querySelector('#drvBody'), it = [...B.querySelectorAll('.dnw[data-nid]')]; return { n: it.length, last: it[5] && it[5].querySelector('h4').textContent, br: !!it[0].querySelector('p br'), atEnd: B.scrollHeight - B.clientHeight - B.scrollTop < 30, days: B.querySelectorAll('.dday').length, loading: /Подтягиваю|Загруж/.test(B.textContent) }; });
-      assert(v.n === 6 && v.last === 'Новость 5' && v.br && v.atEnd && v.days === 6 && !v.loading, 'feed: ' + JSON.stringify(v));
+      const v = await b.js(() => { const B = document.querySelector('#drvBody'), it = [...B.querySelectorAll('.dnw[data-nid]')]; return { n: it.length, last: it.find(n=>n.dataset.nid==='n5')?.querySelector('h4').textContent, br: !!it[0].querySelector('p br'), atEnd: B.scrollHeight - B.clientHeight - B.scrollTop < 30, days: B.querySelectorAll('.dday').length, loading: /Подтягиваю|Загруж/.test(B.textContent) }; });
+      assert(v.n >= 6 && v.last === 'Новость 5' && v.br && v.atEnd && v.days >= 6 && !v.loading, 'feed: ' + JSON.stringify(v));
       // like, then switch to dislike
       await b.js(() => document.querySelector('.dnw[data-nid="n5"] [data-vote="1"]').click());
       const row = () => sh.db.T.News.find(n => n.id === 'n5');
@@ -223,6 +234,11 @@ export const tests = [
       await b.js(() => __dbg.drvTab('fr'));
       assert(await b.js(() => document.querySelectorAll('#drvBody .drvL li').length) === 1, 'friends tab');
 
+      await b.js(()=>{__dbg.DRV.unread['Аня']=11;__dbg.drvTab('top');});
+      assert(await b.js(()=>document.querySelector('[data-who="Аня"] .mailBadge')?.textContent==='10+'),'rating badge');
+      await b.js(()=>{__dbg.DRV.unread['Аня']=10;__dbg.drvTab('fr');});
+      assert(await b.js(()=>document.querySelector('[data-who="Аня"] .mailBadge')?.textContent==='10'),'friends badge');
+      await b.js(()=>{delete __dbg.DRV.unread['Аня'];});
       // Аня's card: 3D machine, kills by type, deaths, medals with descriptions
       await b.js(() => document.querySelector('#drvBody li[data-who="Аня"]').click());
       const card = await b.until(() => { const t = document.querySelector('#drvCI').textContent; return /Кузнечик/.test(t) && document.querySelector('[data-pane]') ? t : null; }, null, { timeout: 8000 });

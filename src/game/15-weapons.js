@@ -20,20 +20,15 @@ function fire(w){ const T=tank; const mz=w.id==='mg'?T.mgMuz[mgAlt++%T.mgMuz.len
   stealthShot(); if(w.id==='cn'&&chs().abil==='rail'){ railShot(w); return; }
   spreadDirection(mdir,w.spread,rnd);
   const p={x:muz.x,y:muz.y,z:muz.z,vx:mdir.x*w.speed,vy:mdir.y*w.speed,vz:mdir.z*w.speed,w,life:w.id==='mg'?1.2:3.5,mesh:null};
-  if(w.id==='cn'){ p.mesh=getShell(); p.mesh.position.set(p.x,p.y,p.z); const rel=TK.tYaw-TK.h; TK.pitchV-=w.recoil*Math.cos(rel); TK.rollV-=w.recoil*Math.sin(rel)*0.8; TK.vx-=mdir.x*1.4; TK.vz-=mdir.z*1.4; TK.recoil=1; if(T.cnSpin) T.cnSpinT=(T.cnSpinT||0)+TAU/3; shake=Math.min(1,shake+0.18); sfxCannon(); camPunch=Math.max(camPunch,0.4); groundFlash(muz.x,muz.z,5,P.glow2,0.18);
-    for(let k=0;k<6;k++) SMOKE.spawn(muz.x,muz.y,muz.z,mdir.x*4+(rnd()-0.5)*2,mdir.y*4+rnd(),mdir.z*4+(rnd()-0.5)*2,0.8,2,0.9,0.5,0.75,0.8,0.88);
-    FIRE.spawn(muz.x+mdir.x*0.3,muz.y,muz.z+mdir.z*0.3,mdir.x*3,0,mdir.z*3,2.6,3,0.1,1,1,0.85,0.5); }
-  else { FIRE.spawn(muz.x,muz.y,muz.z,0,0,0,(UP.mg==='kpv'?1.4:0.9)+rnd()*0.6,2,0.05,1,1,0.85,0.5);
-    { const big=UP.mg==='kpv', n=big?14:UP.mg==='twin'?6:4, sp=big?1.5:1; for(let k=0;k<n;k++){ const v=(10+rnd()*16)*sp, s2=big?0.55:0.4; spark(muz.x+mdir.x*0.2,muz.y,muz.z+mdir.z*0.2,(mdir.x+(rnd()-0.5)*s2)*v,(mdir.y+(rnd()-0.2)*s2)*v,(mdir.z+(rnd()-0.5)*s2)*v,1,0.75+rnd()*0.2,0.35,(big?0.14:0.08)+rnd()*(big?0.2:0.12)); }
-      if(big) for(let k=0;k<2;k++){ const v=5+rnd()*6; FIRE.spawn(muz.x+mdir.x*0.5,muz.y,muz.z+mdir.z*0.5,(mdir.x+(rnd()-0.5)*0.5)*v,(rnd()-0.3)*2,(mdir.z+(rnd()-0.5)*0.5)*v,0.28+rnd()*0.2,0.5,0.14,1,1,0.8,0.35); }
-      if(big&&rnd()<0.5) SMOKE.spawn(muz.x+mdir.x*0.4,muz.y,muz.z+mdir.z*0.4,mdir.x*2,0.6,mdir.z*2,0.5,1.4,0.5,0.35,0.75,0.78,0.82); } TK.pitchV+=(rnd()-0.5)*(UP.mg==='kpv'?0.12:0.05); TK.rollV+=(rnd()-0.5)*0.05; sfxMg(); }
+  if(w.id==='cn'){ p.mesh=getShell(); p.mesh.position.set(p.x,p.y,p.z); const rel=TK.tYaw-TK.h; TK.pitchV-=w.recoil*Math.cos(rel); TK.rollV-=w.recoil*Math.sin(rel)*0.8; TK.vx-=mdir.x*1.4; TK.vz-=mdir.z*1.4; TK.recoil=1; if(T.cnSpin) T.cnSpinT=(T.cnSpinT||0)+TAU/3; shake=Math.min(1,shake+0.18); sfxCannon(); camPunch=Math.max(camPunch,0.4); gunFlash(muz,mdir,true); }
+  else { gunFlash(muz,mdir,false,UP.mg); TK.pitchV+=(rnd()-0.5)*(UP.mg==='kpv'?0.12:0.05); TK.rollV+=(rnd()-0.5)*0.05; sfxMg(); }
   proj.push(p); }
 function fireRocket(w){ const T=tank; if(!T.rkMuz.length) return; stealthShot(); const mz=T.rkMuz[rkAlt++%T.rkMuz.length]; mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir); rkHold=0.45; rkBlast(mz);
   const tilt=Math.hypot(TK.pitch,TK.roll)*(1-STAB_K[UP.stab]); const rs=0.5+tilt*14, a=rnd()*TAU, rr=Math.sqrt(rnd())*rs;
   const p={x:muz.x,y:muz.y,z:muz.z,vx:mdir.x*w.speed,vy:mdir.y*w.speed+1.5,vz:mdir.z*w.speed,w,life:4,mesh:getShell(),tx:AIM.x+Math.cos(a)*rr,ty:AIM.y,tz:AIM.z+Math.sin(a)*rr,sp:w.speed,lock:AIM.lockE||null};
   { const L=rkLoft(muz.x,muz.y,muz.z,p.lock?p.lock.x:p.tx,p.lock?(p.lock.y||0)+(p.lock.hy||0.3):p.ty,p.lock?p.lock.z:p.tz); if(L){ const c=Math.cos(L.ang), sn=Math.sin(L.ang); p.vx=L.hx*c*w.speed; p.vy=sn*w.speed; p.vz=L.hz*c*w.speed; p.loft=L.wp; p.lofted=true; p.life=6.5; } }
   p.mesh.scale.setScalar(0.7); p.mesh.position.set(p.x,p.y,p.z); proj.push(p); sfxRocket();
-  for(let k=0;k<3;k++) SMOKE.spawn(muz.x,muz.y,muz.z,-mdir.x*3+(rnd()-0.5),(rnd()-0.5),-mdir.z*3+(rnd()-0.5),0.7,1.6,0.8,0.5,0.75,0.8,0.88); }
+  launchSmoke(muz,mdir); }
 function dry(){ if(dryT>0) return; dryT=2.5; sfxClick(); toast('Боезапас пуст · пополнение в лагере'); }
 function weaponsUpdate(dt,firing){ const w=WEAP[wcur]; if(wswap>0){ wswap-=dt; firing=false; }
   const mg=WEAP[0];
@@ -106,3 +101,14 @@ function predictImpact(){ const w=WEAP[wcur]; if(w.id==='rk'){ PRED.x=AIM.x; PRE
   for(let k=0;k<90;k++){ vy-=w.g*st; const dx=vx*st, dy=vy*st, dz=vz*st, l=Math.hypot(dx,dy,dz);
     if(raycast(x,y,z,dx/l,dy/l,dz/l,l)){ PRED.x=x+dx/l*RH.t; PRED.y=y+dy/l*RH.t; PRED.z=z+dz/l*RH.t; PRED.ok=true; return; } x+=dx;y+=dy;z+=dz; if(y<-1) break; } }
 
+
+function gunFlash(muz,mdir,cannon,mg){ if(cannon){ groundFlash(muz.x,muz.z,5,P.glow2,0.18);
+    for(let k=0;k<6;k++) SMOKE.spawn(muz.x,muz.y,muz.z,mdir.x*4+(rnd()-0.5)*2,mdir.y*4+rnd(),mdir.z*4+(rnd()-0.5)*2,0.8,2,0.9,0.5,0.75,0.8,0.88);
+    FIRE.spawn(muz.x+mdir.x*0.3,muz.y,muz.z+mdir.z*0.3,mdir.x*3,0,mdir.z*3,2.6,3,0.1,1,1,0.85,0.5); }
+  else { FIRE.spawn(muz.x,muz.y,muz.z,0,0,0,(mg==='kpv'?1.4:0.9)+rnd()*0.6,2,0.05,1,1,0.85,0.5);
+    { const big=mg==='kpv', n=big?14:mg==='twin'?6:4, sp=big?1.5:1; for(let k=0;k<n;k++){ const v=(10+rnd()*16)*sp, s2=big?0.55:0.4; spark(muz.x+mdir.x*0.2,muz.y,muz.z+mdir.z*0.2,(mdir.x+(rnd()-0.5)*s2)*v,(mdir.y+(rnd()-0.2)*s2)*v,(mdir.z+(rnd()-0.5)*s2)*v,1,0.75+rnd()*0.2,0.35,(big?0.14:0.08)+rnd()*(big?0.2:0.12)); }
+      if(big) for(let k=0;k<2;k++){ const v=5+rnd()*6; FIRE.spawn(muz.x+mdir.x*0.5,muz.y,muz.z+mdir.z*0.5,(mdir.x+(rnd()-0.5)*0.5)*v,(rnd()-0.3)*2,(mdir.z+(rnd()-0.5)*0.5)*v,0.28+rnd()*0.2,0.5,0.14,1,1,0.8,0.35); }
+      if(big&&rnd()<0.5) SMOKE.spawn(muz.x+mdir.x*0.4,muz.y,muz.z+mdir.z*0.4,mdir.x*2,0.6,mdir.z*2,0.5,1.4,0.5,0.35,0.75,0.78,0.82); } }
+}
+function launchSmoke(muz,mdir){
+  for(let k=0;k<3;k++) SMOKE.spawn(muz.x,muz.y,muz.z,-mdir.x*3+(rnd()-0.5),(rnd()-0.5),-mdir.z*3+(rnd()-0.5),0.7,1.6,0.8,0.5,0.75,0.8,0.88); }

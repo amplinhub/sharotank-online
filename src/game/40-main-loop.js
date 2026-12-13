@@ -2,7 +2,7 @@
 const netArenaPanel=$('#netArena');
 let last=performance.now(), fpsS=60, lampT=0, saveT=0, tankSh=null;
 function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last)/1000; last=now; if(!ready) return;
-  if(!netArenaPanel.hidden){ if(!$('#drivers').hidden) drvOnlineTick(Math.min(dt,.25)); return; }
+  if(!netArenaPanel.hidden){ drvOnlineTick(Math.min(dt,.25)); return; }
   const rdt=dt; dt=Math.min(dt,window.__DT_MAX||1/30); if(hitStop>0){ hitStop-=rdt; dt*=0.12; }
   fpsS+=((1/Math.max(rdt,1e-3))-fpsS)*0.05;
   if(GAR.open){ garUpdate(dt,now); if(SND.ctx&&!SND.muted) engineUpdate(dt,false); renderer.render(GAR.scene,GAR.cam); fpsEl.textContent=Math.round(fpsS)+' FPS'; return; }
@@ -57,20 +57,39 @@ if(matchView){
     const bins=768, samples=new Float32Array(bins);
     const depths=new THREE.DataTexture(samples,bins,1,THREE.RedFormat,THREE.FloatType);
     const eye=new THREE.Vector2(-1000,-1000);
+    const flashZones=Array.from({length:8},()=>new THREE.Vector3(-1,-1,0));
     function shadeSight(shader){
+      shader.uniforms.flashZones={value:flashZones};
       shader.uniforms.sightDepth={value:depths};shader.uniforms.sightOrigin={value:eye};
       shader.vertexShader='varying vec2 arenaXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n arenaXZ=(modelMatrix*vec4(transformed,1.)).xz;');
-      shader.fragmentShader='varying vec2 arenaXZ;uniform sampler2D sightDepth;uniform vec2 sightOrigin;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',`
+      shader.fragmentShader='varying vec2 arenaXZ;uniform vec3 flashZones[8];uniform sampler2D sightDepth;uniform vec2 sightOrigin;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',`
         vec2 v=arenaXZ-sightOrigin;
         float ray=fract(atan(v.x,v.y)/6.28318530718+1.);
         float d=texture2D(sightDepth,vec2(ray,.5)).r;
         if(sightOrigin.x>=0. && length(v)>d+.12){
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.047,.09),.45);
-          gl_FragColor.rgb+=.021*step(.76,fract(gl_FragCoord.y*.25));
+          float shade=1.;
+          for(int i=0;i<8;i++){
+            vec3 f=flashZones[i];
+            if(f.z<=0.)break;
+            shade=min(shade,1.-f.z*(1.-smoothstep(3.65,4.,distance(arenaXZ,f.xy))));
+          }
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.047,.09),.45*shade);
+          gl_FragColor.rgb+=.021*shade*step(.76,fract(gl_FragCoord.y*.25));
         }
         #include <dithering_fragment>`);
     }
+    // Never light tyre marks with an explosion behind cover.
+    const trackMat=TRK.mesh.material;
+    trackMat.uniforms.trackTime={value:0};
+    trackMat.uniforms.sightOrigin={value:eye};
+    trackMat.uniforms.sightDepth={value:depths};
+    trackMat.vertexShader='uniform float trackTime; uniform sampler2D sightDepth; uniform vec2 sightOrigin;\n'+trackMat.vertexShader.replace('vA=alpha;',`
+      vec2 v=position.xz-sightOrigin;
+      float ray=fract(atan(v.x,v.y)/6.28318530718+1.);
+      vA=sightOrigin.x<0.||length(v)<texture2D(sightDepth,vec2(ray,.5)).r+.12 ? .42*clamp((alpha-trackTime)/3.,0.,1.):0.;
+    `);
+    trackMat.needsUpdate=true;
     worldMat.onBeforeCompile=sh=>{xrInject(sh);shadeSight(sh);};
     groundMat.onBeforeCompile=shadeSight;worldMat.needsUpdate=groundMat.needsUpdate=true;
     const original=grid.slice(), changed=new Set(), shells=new Map();
@@ -109,7 +128,11 @@ if(matchView){
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
     return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
-      sightMask(p,depth){
+      sightMask(p,depth,flashes,time){
+        flashZones.forEach((v,i)=>{
+          const f=flashes[i];
+          if(f)v.set(f.x,f.z,clamp((400-time+f.time)/95,0,1));else v.z=0;
+        });
         if(!p){eye.set(-1000,-1000);return;}
         eye.set(p.x,p.z);
         for(let i=0;i<bins;i++){
@@ -207,6 +230,7 @@ if(matchView){
         pivot:tank.gun.getWorldPosition(piv).toArray(),
         muzzles:[tank.mgMuz[0].getWorldPosition(muz).toArray(),tank.cnMuz.getWorldPosition(muz).toArray()]}),
       resetMap(){
+        tracksClear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
         grid.set(original);
         for(const ci of changed) buildChunk(ci);
@@ -269,6 +293,11 @@ if(matchView){
       },
       impactFx(event,anchor){
         const {x,y,z,kind,weapon}=event;
+        if(kind==='rail'){
+          hitSpark(x,y,z,-event.nx,-event.nz,12);
+          FIRE.spawn(x,y,z,0,0,0,1.6,2,.15,1,.5,.9,1);
+          return;
+        }
         if(!weapon){
           if(kind==='ground')addMark({t:0,x,z,r:.24});
           else addBulletDecal(event,anchor);
@@ -288,15 +317,28 @@ if(matchView){
         const sm=mix3(P.dark,P.bg,.15);
         SMOKE.spawn(x+(rnd()-.5)*.8,y+1.35,z+(rnd()-.5)*.8,(rnd()-.5)*.7,2+rnd(),(rnd()-.5)*.7,.78,1.6,2.2,.68,...sm);
       },
-      muzzle(shot){
-        if(shot.weapon!==0) groundFlash(shot.x,shot.z,5,P.glow2,.18);
-        FIRE.spawn(shot.x,shot.y,shot.z,0,0,0,shot.weapon===0?.65:2.4,3,.09,1,1,.85,.5);
+      pastTracks,tireMarks:arenaTracks,coilUpdate,
+      beam({x,y,z,dx,dy,dz}){
+        const len=Math.hypot(dx,dy,dz);
+        if(len)railTrail({x,y,z},{x:dx/len,y:dy/len,z:dz/len},len,x+dx,y+dy,z+dz);
+      },
+      muzzle(shot,model,own){
+        const {x,z,weapon,dx,dy,dz}=shot,dir={x:dx,y:dy,z:dz};
+        if(own&&weapon===1)camPunch=Math.max(camPunch,duel?.6:.4);
+        if(duel){
+          if(model)model.coilT=0;
+          groundFlash(x,z,6,[.45,.85,1],.22);
+        }else if(weapon===2){
+          if(model?.rkMuz.length)rkBlast(model.rkMuz[0],model);
+          launchSmoke(shot,dir);
+        }else gunFlash(shot,dir,weapon===1,'gau');
       },
       effects(dt,shots,visible){
         BLASTS.setVisibility(visible);
-        LINES.begin();
+        LINES.begin();railsUpdate(dt);tracksUpdate(dt);
         const activeShells=new Set();
         for(const shot of shots){
+          if(duel)continue;
           const kind=WIDS[shot.weapon];
           let mesh=null;
           if(shot.weapon){

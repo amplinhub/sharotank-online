@@ -7,7 +7,7 @@ var GAS_RO = { ping: 1, top: 1, news: 1, matchProfile: 1 };
 function doGet(e) {
   var p = (e && e.parameter) || {}, out, lock = null, now = Date.now();
   try {
-    var ro = GAS_RO[p.a] || (p.a === 'card' && !p.pin) || (p.a === 'poll' && !gasCache().get(shFlagKey(p.nick)));
+    var ro = GAS_RO[p.a] || (p.a === 'card' && !p.pin) || (p.a === 'poll' && shIdlePoll(gasDb(),p));
     if (!ro) { lock = LockService.getScriptLock(); lock.waitLock(15000); }
     out = shHandle(gasDb(), p, now, gasHash);
   }

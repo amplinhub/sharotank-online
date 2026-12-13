@@ -51,6 +51,19 @@ function shFriends(db, pl) { var out = []; shJ(pl.friends, []).forEach(function 
 function shMe(db, pl) { return { nick: pl.nick, av: shAv(pl.av), kills: shNum(pl.kills), kbt: shJ(pl.kbt, {}), deaths: shNum(pl.deaths), med: shJ(pl.med, []), friends: shFriends(db, pl), score: shNum(pl.score) }; }
 function shPrune(db, now) { var r = db.rows('Messages'), old = now - SH_LIM.keepDays * 864e5, n = 0; while (n < r.length && shNum(r[n].time) < old) n++; if (n) db.dropHead('Messages', n); }
 function shFlagKey(nick) { return 'in:' + shLow(nick); }
+function shMailRev(db,nick){return db.flagGet && db.flagGet('mail:'+shLow(nick)) || '0';}
+function shMailChange(db,nick,now){if(db.flagSet)db.flagSet('mail:'+shLow(nick),shRid(now));}
+function shIdlePoll(db,p){
+  return !db.flagGet(shFlagKey(p.nick)) && (p.rev==null || p.rev===shMailRev(db,p.nick));
+}
+function shUnread(db,me,now){
+  var counts=Object.create(null);
+  db.rows('Messages').forEach(function(m){
+    if(String(m.toId)===String(me.id)&&!m.read&&!m.hid&&!m.del&&shNum(m.time)>=now-SH_LIM.keepDays*864e5)
+      counts[m.fromNick]=(counts[m.fromNick]||0)+1;
+  });
+  return counts;
+}
 function shInbox(db, me, now) { var inbox = [];
   db.rows('Messages').forEach(function (m) { if (String(m.toId) === String(me.id) && !m.got) { m.got = now; db.update('Messages', m); if (!m.del && !m.hid) inbox.push({ mid: String(m.mid), from: m.fromNick, kind: m.kind, text: m.text || '', amount: shNum(m.amount), time: shNum(m.time) }); } });
   if (db.flagSet) db.flagSet(shFlagKey(me.nick), null); return inbox; }
@@ -58,9 +71,12 @@ function shSince(db, me, kind, since) { return db.rows('Messages').filter(functi
 function shToday(db, me, kind, now) { var day = now - 864e5; return db.rows('Messages').filter(function (m) { return String(m.fromId) === String(me.id) && m.kind === kind && shNum(m.time) >= day; }).length; }
 
 /* news list for everyone (no login), newest last, cached for a minute */
+var SH_RELEASE = {id:'online-20261212',time:Date.parse('2026-12-12T14:26:17+03:00'),title:'Шаротанки выходят в сеть',text:'В главном меню появилась «Сетевая игра». Заходи в «Каждый за себя» или испытай «Иглу» в снайперской дуэли. В каждой комнате могут сражаться до восьми пилотов.\n\nУ ракет и подбитых танков теперь новые взрывы с огнём, дымом и ударной волной. А ещё мы готовим сайт игры. Он выйдет совсем скоро!',up:0,down:0,votes:'{}'};
 function shNewsList(db, now) {
   var hit = db.cacheGet && db.cacheGet('news', now); if (hit) return JSON.parse(hit);
-  var list = db.rows('News').filter(function (n) { return n.id !== '' && n.id != null && String(n.title || n.text || '').trim(); })
+  var rows = db.rows('News');
+  if(now>=SH_RELEASE.time && !rows.some(function(n){return n.id===SH_RELEASE.id;})) rows=rows.concat([SH_RELEASE]);
+  var list = rows.filter(function (n) { return n.id !== '' && n.id != null && String(n.title || n.text || '').trim(); })
     .map(function (n) { var t = n.time instanceof Date ? n.time.getTime() : shNum(n.time); return { id: String(n.id), t: t, title: String(n.title || ''), text: String(n.text || ''), up: shNum(n.up), down: shNum(n.down) }; })
     .sort(function (a, b) { return a.t - b.t; }).slice(-SH_LIM.news);
   var res = { ok: true, news: list, now: now }; if (db.cachePut) db.cachePut('news', JSON.stringify(res), SH_LIM.newsSecs, now);
@@ -94,7 +110,7 @@ function shHandle(db, p, now, hash) {
   if (a === 'login') { var L = shAuth(db, p, now, hash); if (typeof L === 'string') return shErr(L); L.lastSeen = now; db.update('Pilots', L); var lr = { ok: true, me: shMe(db, L) }; if (L.save) { lr.save = String(L.save); lr.saveT = shNum(L.saveT); } return lr; }
 
   /* cheap inbox check: without a "new mail" flag in the cache there is nothing to read — no sheet access at all */
-  if (a === 'poll' && db.flagGet && !db.flagGet(shFlagKey(p.nick))) return { ok: true, inbox: [] };
+  if (a === 'poll' && db.flagGet && shIdlePoll(db,p)) return { ok: true, inbox: [] };
 
   if (a === 'top') {
     var hit = db.cacheGet && db.cacheGet('top', now); if (hit) return JSON.parse(hit);
@@ -114,8 +130,8 @@ function shHandle(db, p, now, hash) {
       var old = now - SH_LIM.keepDays * 864e5, log = [];
       db.rows('Messages').forEach(function (m) { if (shNum(m.time) < old) return; var mine = String(m.fromId) === String(me.id) && String(m.toId) === String(t.id), his = String(m.fromId) === String(t.id) && String(m.toId) === String(me.id);
         if (m.del || (his && m.hid)) return;
-        if (his && !m.read && String(p.rd) === '1') { m.read = now; db.update('Messages', m); } /* the chat is open on his screen = read (background warm-ups do not count) */
-        if (mine || his) log.push({ mid: String(m.mid), out: mine, kind: m.kind, text: m.text || '', amount: shNum(m.amount), time: shNum(m.time), read: mine && shNum(m.read) ? 1 : 0 }); });
+        if (his && !m.read && String(p.rd) === '1') { m.read = now; db.update('Messages', m); shMailChange(db,me.nick,now); } /* the chat is open on his screen = read (background warm-ups do not count) */
+        if (mine || his) log.push({ mid: String(m.mid), out: mine, kind: m.kind, text: m.text || '', amount: shNum(m.amount), time: shNum(m.time), read: shNum(m.read) ? 1 : 0 }); });
       out.log = log.slice(-SH_LIM.log); } }
     return out;
   }
@@ -123,7 +139,20 @@ function shHandle(db, p, now, hash) {
   /* ---- everything below needs nick + pin ---- */
   var me2 = shAuth(db, p, now, hash); if (typeof me2 === 'string') return shErr(me2);
 
-  if (a === 'poll') { var ib = shInbox(db, me2, now); return { ok: true, inbox: ib }; }
+  if (a === 'read') {
+    var rows=db.rows('Messages'), found=false, changed=false;
+    for(var ri=rows.length-1;ri>=0;ri--){
+      var row=rows[ri];
+      if(String(row.toId)!==String(me2.id)||row.fromNick!==p.who)continue;
+      if(String(row.mid)===p.mid)found=true;
+      if(!found||row.read||row.hid||row.del)continue;
+      row.read=now;db.update('Messages',row);changed=true;
+    }
+    if(!found)return shErr('no_msg');
+    if(changed)shMailChange(db,me2.nick,now);
+    return {ok:true,rev:shMailRev(db,me2.nick),unread:shUnread(db,me2,now)};
+  }
+  if (a === 'poll') { var ib = shInbox(db, me2, now); return { ok: true, inbox: ib, rev:shMailRev(db,me2.nick), unread:shUnread(db,me2,now) }; }
 
   if (a === 'sync') {
     me2._sig = [me2.kbt, me2.med, me2.kills, me2.deaths, me2.tank, me2.tlv, me2.av, me2.rank, me2.missions, me2.saveT].join('|');
@@ -143,7 +172,7 @@ function shHandle(db, p, now, hash) {
     if (sig !== me2._sig || now - shNum(me2.lastSeen) > SH_LIM.seenMin * 60000) { me2.lastSeen = now; db.update('Pilots', me2); }
     var inbox = shInbox(db, me2, now);
     shPrune(db, now);
-    var sr = { ok: true, inbox: inbox, me: shMe(db, me2), saveT: shNum(me2.saveT) };
+    var sr = { ok: true, inbox: inbox, rev:shMailRev(db,me2.nick), unread:shUnread(db,me2,now), me: shMe(db, me2), saveT: shNum(me2.saveT) };
     if (me2.save && shNum(me2.saveT) > shNum(p.sb) && String(me2.save) !== String(p.save || '')) sr.save = String(me2.save);
     return sr;
   }
@@ -171,7 +200,7 @@ function shHandle(db, p, now, hash) {
       var amt = Math.floor(shNum(p.amount)); if (amt < SH_LIM.scrapMin || amt > SH_LIM.scrapMax) return shErr('bad');
       if (shToday(db, me2, 'scrap', now) >= SH_LIM.scrapPerDay) return shErr('limit'); msg.amount = amt;
     } else return shErr('bad');
-    db.append('Messages', msg); me2.lastSeen = now; db.update('Pilots', me2); if (db.flagSet) db.flagSet(shFlagKey(to.nick), '1');
+    db.append('Messages', msg); shMailChange(db,to.nick,now); me2.lastSeen = now; db.update('Pilots', me2); if (db.flagSet) db.flagSet(shFlagKey(to.nick), '1');
     return { ok: true, mid: msg.mid, to: to.nick, text: msg.text, muted: muted ? shNum(me2.muteT) : 0, left: p.kind === 'scrap' ? SH_LIM.scrapPerDay - shToday(db, me2, 'scrap', now) : SH_LIM.msgPerDay - shToday(db, me2, 'msg', now) };
   }
 
@@ -179,11 +208,14 @@ function shHandle(db, p, now, hash) {
   if (a === 'del') {
     var dm = null; db.rows('Messages').forEach(function (m) { if (String(m.mid) === String(p.mid)) dm = m; }); if (!dm) return { ok: true, gone: 1 };
     if (String(dm.fromId) === String(me2.id)) dm.del = now; else if (String(dm.toId) === String(me2.id)) dm.hid = now; else return shErr('no_msg');
-    db.update('Messages', dm); return { ok: true };
+    db.update('Messages', dm); shMailChange(db,dm.toNick,now); return { ok: true };
   }
 
   if (a === 'vote') {
-    var nw = null; db.rows('News').forEach(function (n) { if (String(n.id) === String(p.id)) nw = n; }); if (!nw) return shErr('no_news');
+    var nw = null; db.rows('News').forEach(function (n) { if (String(n.id) === String(p.id)) nw = n; }); if(!nw && p.id===SH_RELEASE.id && now>=SH_RELEASE.time){
+      nw=Object.assign({},SH_RELEASE); db.append('News',nw);
+    }
+    if (!nw) return shErr('no_news');
     var v = Number(p.v), vs = shJ(nw.votes, {}); if (v === 1 || v === -1) vs[me2.id] = v; else delete vs[me2.id];
     var up = 0, dn = 0; Object.keys(vs).forEach(function (k) { if (vs[k] === 1) up++; else if (vs[k] === -1) dn++; });
     nw.votes = JSON.stringify(vs); nw.up = up; nw.down = dn; db.update('News', nw);

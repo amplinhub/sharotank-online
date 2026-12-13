@@ -117,3 +117,21 @@ export function rocketLoft(x0,y0,z0,tx,ty,tz,losClear,colTop){
   const apex=Math.max(height+3.5,y0+distance*.5*Math.tan(ang)*.75);
   return {ang,hx,hz,wp:{x:x0+hx*distance*.5,y:apex,z:z0+hz*distance*.5}};
 }
+
+// Arena paint is mirrored across the centre line. Exclude paving and concrete pads.
+export function softArenaGround(matchDistrict,x,z){
+  if(matchDistrict==='cem'){
+    z=Math.min(z,160-z);
+    if(z>=75||((x-80)/15)**2+((z-80)/13)**2<=1)return false;
+    if(z>=33&&z<=40&&x>=30&&x<=130||z>=60&&Math.abs(x-80)<4)return false;
+    if(z>=13&&z<=60&&[50,80,110].some(c=>Math.abs(x-c)<2.5))return false;
+    return (x-80)**2+(z-24)**2>34&&!(Math.abs(z-70)<2.2&&Math.abs(Math.abs(x-80)-40)<2.2);
+  }
+  if(matchDistrict==='junk'){
+    x=Math.min(x,160-x);
+    return !(x>=74&&z>=96||x>=58&&x<=66&&z>=14&&z<=126||
+      Math.abs(x-16)<=5.5&&Math.abs(z-84)<=5.5||
+      Math.abs(x-34)<2.3&&Math.abs(z-72)<2.3||Math.abs(x-30)<2.3&&Math.abs(z-146)<2.3);
+  }
+  return false;
+}

@@ -7,7 +7,7 @@ export function createMatchMenu(panel,social,{exit,resetInput}){
     const button=document.getElementById(id).cloneNode(true);
     button.removeAttribute('id');button.onclick=action;grid.append(button);return button;
   };
-  campaignButton('bDrv2',()=>{setOpen(false);social.open();});
+  campaignButton('bDrv2',()=>{setOpen(false);social.open();}).classList.add('arenaProfile');
   const exitButton=campaignButton('bHelp',exit);
   exitButton.classList.add('arenaExit');
   exitButton.querySelector('span').textContent='Выйти в меню';
@@ -21,13 +21,14 @@ export function createMatchMenu(panel,social,{exit,resetInput}){
   let rows=[],myId,rosterKey='',selected=null,lastKill=0,busy=false;
 
   function updateSound(){audio.classList.toggle('on',document.getElementById('bSnd').classList.contains('on'));}
-  function blocked(){return !menu.hidden||!profile.hidden;}
+  const reply=document.getElementById('drvReply');
+  function blocked(){return !reply.hidden||!menu.hidden||!profile.hidden;}
   function syncControls(){
     if(panel.hidden)return;
     document.body.classList.toggle('arena-ui-blocked',blocked());
     if(blocked())resetInput();
   }
-  new MutationObserver(syncControls).observe(profile,{attributes:true,attributeFilter:['hidden']});
+  for(const dialog of [profile,reply])new MutationObserver(syncControls).observe(dialog,{attributes:true,attributeFilter:['hidden']});
   function closePopup(){popup.hidden=true;selected=null;popup.remove();}
   function setOpen(open){
     menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));closePopup();
@@ -120,6 +121,7 @@ export function createMatchMenu(panel,social,{exit,resetInput}){
     rows=[];rosterKey='';body.replaceChildren();clearFeed();document.body.classList.remove('arena-ui-blocked');
   }
   function escape(){
+    if(!reply.hidden){document.getElementById('drvRepX').click();return true;}
     if(!profile.hidden){social.close();return true;}
     if(!popup.hidden){closePopup();return true;}
     if(!menu.hidden){setOpen(false);return true;}

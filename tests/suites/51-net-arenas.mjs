@@ -8,6 +8,31 @@ import {BATTLE_MAPS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,shotSp
 const input=(arena,overrides={})=>({t:'input',match:arena.match,move:0,turn:0,yaw:0,range:24,...overrides});
 
 export const tests=[
+  {name:'анонимный след приходит при повороте камеры один раз и исчезает через 10 секунд',browser:false,run(){
+    const a=new Arena('ffa');a.join('a','А',1);a.join('b','Б',2);a.map.cells.fill(0);
+    const [p,q]=a.players.values();
+    Object.assign(p,{x:10,z:10,y:0,yaw:Math.PI});
+    Object.assign(q,{x:11,z:20,trackX:10,trackZ:20,h:0});
+    a.leaveTrack(q,100);q.x=30;
+    assert.equal(a.snapshot(300,'a').tracks,undefined);
+    p.yaw=0;
+    assert.deepEqual(a.snapshot(600,'a').tracks,[105,200,10,0,0,500]);
+    assert.equal(a.snapshot(900,'a').tracks,undefined);
+    q.x=12;a.leaveTrack(q,1000);
+    assert.equal(a.snapshot(11000,'a').tracks,undefined);
+  }},
+  {name:'Игла пробивает ряд танков и останавливается на втором танке',browser:false,run(){
+    const a=new Arena('duel');
+    for(const id of ['a','b','c','d'])a.join(id,id,1);
+    a.map.cells.fill(0);a.map.terrain.fill(0);
+    [...a.players.values()].forEach((q,i)=>Object.assign(q,{x:40,y:0,z:30+i*5,h:i===1?0:Math.PI}));
+    for(let y=0;y<16;y++)a.map.cells[a.map.index(160,y,170)]=32;
+    const shot={x:40,y:1,z:31,vx:0,vy:0,vz:100,owner:'a',weapon:1,fired:1,end:1000};
+    assert.equal(a.projectile(shot,20,.04),true);
+    assert.equal(a.projectile(shot,60,.05),false);
+    assert.deepEqual([...a.players.values()].map(q=>q.hp),[100,0,50,100]);
+    assert.deepEqual(a.impacts.filter(e=>e.kind==='rail').map(e=>e.tank),['b','c']);
+  }},
   {name:'красная четверть окружности отмечает сторону попадания и затухает',browser:false,run(){
     const strokes=[];
     let points;
@@ -71,7 +96,7 @@ export const tests=[
     const arena=new Arena('ffa'); arena.join('a','А',0);arena.map.cells.fill(0);
     const p=arena.players.get('a');
     assert.equal(arena.phase,'waiting');
-    Object.assign(p,{x:20,z:20,y:0,h:Math.PI/2});
+    Object.assign(p,{x:20,z:20,y:0,h:Math.PI/2,yaw:Math.PI/2,aimYaw:Math.PI/2});
     arena.input('a',input(arena,{weapon:1,joy:{x:1,y:0,magnitude:1},yaw:Math.PI/2,fire:true}),100);
     for(let now=133;now<=529;now+=33)arena.tick(now,.033);
     assert.ok(p.x>20.3);
@@ -184,7 +209,13 @@ export const tests=[
     assert.equal(arena.visible(p,q),false);
     assert.equal(arena.snapshot(33,'a').players[1].hidden,true);
     arena.recordImpact({x:q.x,y:0,z:q.z,kind:'ground',weapon:1},33);
-    assert.equal(arena.snapshot(33,'a').impacts.length,0);
+    const lit=arena.snapshot(33,'a');
+    assert.equal(lit.impacts.length,1);
+    assert.equal(lit.players[1].hidden,true);
+    assert.equal(lit.impacts[0].remote,true);
+    assert.equal(lit.flashes.length,1);
+    assert.equal(arena.snapshot(433,'a').players[1].hidden,true);
+    assert.equal(arena.snapshot(433,'a').flashes.length,0);
     map.cells.fill(0);
     for(let x=156;x<=164;x++)map.cells[map.index(x,0,166)]=32;
     assert.ok(arena.visible(p,q));
