@@ -99,6 +99,7 @@ export const tests=[{name:'постоянные комнаты через мен
         if(msg.t==='respawn') respawnRequest=msg;
       });
     });
+    p.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
     p.on('pageerror',e=>errors.push(String(e)));
     await p.goto(origin+'/?sheets='+encodeURIComponent(sheets.url)); await p.tap('#bMatches');
     assert.equal(await p.locator('#netArena input').inputValue(),'Первый');
@@ -128,12 +129,14 @@ export const tests=[{name:'постоянные комнаты через мен
     const west=p.frames().find(f=>f.url().endsWith('#match-cem'));
     await west.waitForFunction(()=>window.testTurretDrawn);
     const metrics=await west.evaluate(()=>{
-      const {renderer,collisionGrid}=window.testMatchWorld;
+      const {renderer,collisionGrid,pastTracks}=window.testMatchWorld;
+      pastTracks([105,200,10,0,0,500]);
       const {step,cells}=collisionGrid();
       let checksum=0;
       for(const cell of cells) checksum=(Math.imul(checksum,31)+cell)|0;
       return {quality:window.__dbg.Q,step,checksum,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled};
     });
+    await west.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const checksum=new BattleMap('cem').cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
     assert.deepEqual(metrics,{quality:'high',step:.25,checksum,pixelRatio:2,shadows:true});
     const debrisCount=await west.evaluate(()=>{
@@ -155,12 +158,20 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.tap('#bSwap');
     await p.waitForSelector('.arenaTankReadout[aria-label*="Ракеты"]');
     await p.waitForFunction(()=>document.querySelector('.arenaWeaponName')?.textContent==='Ракеты');
+    assert.equal(await p.locator('.arenaWeapon .wdrum.spin .wd .w').count(),3);
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
     const ticket=randomBytes(32).toString('hex');
     assert.equal((await profileCall({a:'matchTicket',connection:second.id,ticket,nick:'Второй',pin:'1234'})).ok,true);
     assert.equal((await profileCall({a:'matchProfile',connection:randomBytes(18).toString('hex'),ticket})).ok,false);
     second.ws.send(JSON.stringify({t:'profile',ticket}));
+    const from={nick:'Второй',pin:'1234'};
+    assert.ok((await profileCall({...from,a:'friend',who:'Первый',on:'1'})).ok);
+    assert.ok((await profileCall({...from,a:'send',to:'Первый',kind:'msg',text:'Привет из боя'})).ok);
+    await p.waitForFunction(()=>document.querySelector('#bDrv .mailBadge')?.textContent==='1');
+    await p.locator('#drvNotes .dnB').filter({hasText:'Привет из боя'}).waitFor();
+    assert.equal(await p.locator('.arenaProfile .mailBadge').textContent(),'1');
+    await p.locator('#drvNotes .dnote').first().waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testKillFeed=true;});
     await p.locator('.arenaKillFeed li').filter({hasText:'Четвёртый'}).waitFor();
     assert.equal(await p.locator('.arenaKillFeed li').filter({hasText:'Третий'}).locator('svg').count(),1);
@@ -173,6 +184,8 @@ export const tests=[{name:'постоянные комнаты через мен
     await rival.getByRole('button',{name:'Второй',exact:true}).tap();
     await p.locator('#netArena .dmenu').getByRole('button',{name:'Чат'}).tap();
     await p.locator('#drvTxt').waitFor();
+    await p.waitForFunction(()=>!document.querySelector('#bDrv .mailBadge'));
+    await p.locator('#drvChat').filter({hasText:'Привет из боя'}).waitFor();
     const sameMatch=lastInput.match;
     await p.keyboard.down('KeyW');
     await p.waitForTimeout(200);

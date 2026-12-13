@@ -60,3 +60,9 @@ export const sfxBeam=()=>{ sO(1800,160,0.5,0.14,'sawtooth'); sNz(0.5,'highpass',
 export const sfxCreak=()=>{ sO(70,38,1.0,0.13,'sawtooth'); sNz(0.8,'lowpass',300,2,0.2); };
 export const sfxWrench=()=>{ for(let k=0;k<4;k++) setTimeout(()=>sNz(0.07,'bandpass',2400+k*300,4,0.12),k*90); };
 
+
+export function sfxRail(){
+  const gain=SND.sk,pan=SND.sp;
+  for(let i=0;i<6;i++) setTimeout(()=>{ const prior=[SND.sk,SND.sp]; SND.sk=gain; SND.sp=pan; sO(700+i*260,1100+i*300,0.05,0.035,'square'); sndOff(prior); },i*45);
+  sNz(0.5,'highpass',1800,0.7,0.3); sO(2400,160,0.45,0.18,'sawtooth'); sfxCannon();
+}

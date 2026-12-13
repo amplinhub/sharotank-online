@@ -23,7 +23,19 @@ function drvAgo(seen,now){ if(!seen) return ''; const m=Math.max(0,Math.round(((
   if(d<30){ const w=Math.round(d/7); return w===1?'был неделю назад':`был ${w} ${ruN(w,'неделю','недели','недель')} назад`; } const mo=Math.round(d/30); return mo===1?'был месяц назад':mo<12?`был ${mo} ${ruN(mo,'месяц','месяца','месяцев')} назад`:'давно не заходил'; }
 function drvLoad(){ try{ const d=JSON.parse(localStorage.getItem(DRV_KEY)||'null'); if(d) for(const k of DRV_SAVE) if(d[k]!=null) DRV[k]=d[k]; }catch(_){ /* приватный режим */ }
   DRV.st=Object.assign({ram:0,civ:0,flag:0,msg:0,gift:0},DRV.st); DRV.cache=Object.assign({top:null,topT:0,cards:{},news:null,newsT:0,nv:{},gone:{},delQ:[]},DRV.cache); const old=Date.now()-8*864e5; for(const k of Object.keys(DRV.cache.gone)) if(DRV.cache.gone[k]<old) delete DRV.cache.gone[k]; }
-function drvSave(){ DRV.ls=false; if(CLOUD.lock) return; try{ const o={}; for(const k of DRV_SAVE) o[k]=DRV[k]; localStorage.setItem(DRV_KEY,JSON.stringify(o)); }catch(_){ /* приватный режим */ } }
+function mailBadge(count){
+  return count>0?'<span class="mailBadge" aria-label="Непрочитанных сообщений '+count+'"><svg viewBox="0 0 16 12" aria-hidden="true"><rect x="1" y="1" width="14" height="10" rx="2"/><path d="M2 2l6 5 6-5"/></svg>'+(count>10?'10+':count)+'</span>':'';
+}
+function refreshMail(){
+  const count=Object.values(DRV.unread).reduce((n,v)=>n+(v|0),0);
+  for(const button of document.querySelectorAll('#bDrv,#bDrv2,.arenaProfile')){
+    if(button.dataset.unread===String(count))continue;
+    button.dataset.unread=count;
+    button.querySelector('.mailBadge')?.remove();
+    if(count)button.insertAdjacentHTML('beforeend',mailBadge(count));
+  }
+}
+function drvSave(){ refreshMail(); DRV.ls=false; if(CLOUD.lock) return; try{ const o={}; for(const k of DRV_SAVE) o[k]=DRV[k]; localStorage.setItem(DRV_KEY,JSON.stringify(o)); }catch(_){ /* приватный режим */ } }
 function drvApi(){ return window.SHT_SHEETS||null; }
 const drvOn=()=>!OFFLINE&&!!(drvApi()&&drvApi().url());
 async function drvCall(a,p,auth){ const S=OFFLINE?null:drvApi(); if(!S) return {ok:false,err:'nourl'}; const q=Object.assign({},p||{}); if(auth){ if(!DRV.nick) return {ok:false,err:'auth'}; q.nick=DRV.nick; q.pin=DRV.pin; } return S.call(a,q); }
@@ -63,7 +75,7 @@ function drvOnlineTick(dt){
   if(drvChatOpen()&&(DRV.chatT=(DRV.chatT==null?12:DRV.chatT)-dt)<=0){ DRV.chatT=12; drvCardFetch(DRVUI.who,true); }
   if(DRV.cache.delQ.length&&(DRV.delT=(DRV.delT||0)-dt)<=0){ DRV.delT=20; drvDelFlush(); } }
 const drvChatOpen=()=>!$('#drivers').hidden&&DRVUI.view==='card'&&DRVUI.pane==='chat'&&DRVUI.who!==DRV.nick&&DRV.friends.includes(DRVUI.who);
-async function drvPoll(){ if(DRV.busy) return; DRV.busy=true; try{ const r=await drvCall('poll',{},true); if(r.ok) for(const m of r.inbox||[]) drvInbox(m); } finally{ DRV.busy=false; } }
+async function drvPoll(){ if(DRV.busy) return; DRV.busy=true; try{ const r=await drvCall('poll',{rev:DRV.mailRev||'initial'},true); if(r.ok)drvDelivery(r); } finally{ DRV.busy=false; } }
 function drvBossWin(e){ const f=DRV.fight&&DRV.fight.e===e?DRV.fight:null; DRV.fight=null; if(DRV.dbg){ DRV.dbg=false; return; } if(!f||!DRV_BOSSN[e.type]) return;
   medalGive('first'); medalGive(e.type); if(f.lost<f.max*MED_N.clean) medalGive('clean'); if(f.t<MED_N.fast) medalGive('fast');
   const bo=DRV.st.bossOn||(DRV.st.bossOn={}); const L=bo[UP.tank]||(bo[UP.tank]=[]); if(!L.includes(e.type)) L.push(e.type);
@@ -80,19 +92,28 @@ async function drvSync(){ if(DRV.busy) return; DRV.busy=true;
     const sent=cloudParams(p); /* v31.0: the whole progress rides along when it changed */
     DRV.dirty=false; /* changes made while the request is in flight set it again */
     const r=await drvCall('sync',p,true); if(!r.ok){ DRV.dirty=true; return; } drvMerge(r.me); drvSave(); cloudReply(r,sent);
-    for(const m of r.inbox||[]) drvInbox(m); if(!$('#drivers').hidden) drvRender(true); }
+    drvDelivery(r); if(!$('#drivers').hidden) drvRender(true); }
   finally{ DRV.busy=false; } }
-function drvInbox(m){ const c=DRV.cache.cards[m.from]; if(c){ c.log=c.log||[]; c.log.push({mid:m.mid,out:false,kind:m.kind,text:m.text,amount:m.amount,time:m.time}); }
-  const open=!$('#drivers').hidden&&DRVUI.view==='card'&&DRVUI.who===m.from;
+function drvDelivery(r){
+  for(const m of r.inbox||[])drvInbox(m);
+  if(r.unread){
+    DRV.unread=r.unread;
+    DRV.mailRev=r.rev;
+    drvSave();
+    if(!$('#drivers').hidden&&DRVUI.view!=='card')drvRender(true);
+  }
+}
+function drvInbox(m){ const c=DRV.cache.cards[m.from]; if(c){ c.log=c.log||[]; if(!m.mid||!c.log.some(row=>row.mid===m.mid))c.log.push({mid:m.mid,out:false,kind:m.kind,text:m.text,amount:m.amount,time:m.time}); }
+  const open=drvChatOpen()&&DRVUI.who===m.from;
   if(open){ drvChatSync(); DRV.chatT=1.5; } else { DRV.unread[m.from]=(DRV.unread[m.from]|0)+1; if(!$('#drivers').hidden) drvRender(true); } drvSave();
   if(m.kind==='scrap'){ ST.scrap+=m.amount; save(); drvNote(`ПОСЫЛКА ОТ ${m.from}`,`+${m.amount} лома`); sfxPickup(1); }
-  else drvNote(`ВХОДЯЩЕЕ СООБЩЕНИЕ ОТ ${m.from}`,m.text,{reply:m.from}); }
+  else drvNote(`ВХОДЯЩЕЕ СООБЩЕНИЕ ОТ ${m.from}`,!netArenaPanel.hidden&&[...m.text].length>32?[...m.text].slice(0,32).join('')+'…':m.text,{reply:m.from}); }
 async function drvTop(){ const r=await drvCall('top',{}); if(!r.ok) return; DRV.cache.top=r.list; DRV.cache.topT=Date.now(); DRV.cache.topNow=r.now; drvSave();
   /* warm the cards people are likely to open: friends first, then the leaders */
   const want=DRV.friends.concat(r.list.slice(0,8).map(x=>x.n)).filter((n,i,a)=>n!==DRV.nick&&a.indexOf(n)===i);
   DRV.preQ=want.filter(n=>{ const c=DRV.cache.cards[n]; return !c||Date.now()-c.t>300000; }); DRV.preT=1;
   if(!$('#drivers').hidden&&DRVUI.view!=='card') drvRender(true); }
-async function drvCardFetch(who,quiet){ const rd=drvChatOpen()&&DRVUI.who===who?'1':''; const r=await drvCall('card',rd?{who,rd}:{who},true); if(!r.ok){ if(!quiet&&DRVUI.view==='card'&&DRVUI.who===who) drvMsg(DRV_ERR[r.err]||'Ошибка',true); return; }
+async function drvCardFetch(who,quiet){ const r=await drvCall('card',{who},true); if(!r.ok){ if(!quiet&&DRVUI.view==='card'&&DRVUI.who===who) drvMsg(DRV_ERR[r.err]||'Ошибка',true); return; }
   r.t=Date.now(); r.log=(r.log||[]).filter(m=>!(m.mid&&DRV.cache.gone[m.mid])); const old=DRV.cache.cards[r.nick]; if(old&&old.log){ const loc=old.log.filter(m=>m.st); if(loc.length) r.log=r.log.concat(loc); } DRV.cache.cards[r.nick]=r; const ks=Object.keys(DRV.cache.cards); if(ks.length>40){ ks.sort((a,b)=>DRV.cache.cards[a].t-DRV.cache.cards[b].t); delete DRV.cache.cards[ks[0]]; }
   drvSave(); if(DRVUI.view==='card'&&DRVUI.who===r.nick){ if(DRVUI.menu) return; if(drvChatOpen()&&DRVUI.caKey) drvChatSync(); else drvRender(true); } }
 
@@ -108,7 +129,7 @@ function drvOpen(){ const D=$('#drivers'); clearTimeout(DRVUI.closeT); D.classLi
 function drvClose(){ const D=$('#drivers'); DRVUI.matchChat=''; drvMenuClose(); D.classList.add('out'); drvTkStop(); clearTimeout(DRVUI.closeT); DRVUI.closeT=setTimeout(()=>{ D.hidden=true; D.classList.remove('out'); },190); }
 function drvTab(t){ if(DRVUI.tab===t&&DRVUI.view===t) return; DRVUI.tab=DRVUI.view=t; drvMsg(''); DRVUI.stag=true; drvRender(); drvAnim($('#drvBody')); }
 function drvCardOpen(who){ DRVUI.view='card'; DRVUI.who=who; DRVUI.med=''; DRVUI.caKey=''; DRVUI.txt=''; DRVUI.pane='chat'; DRVUI.seen=new Set(); DRVUI.menu=null; DRV.chatT=12; drvMsg('');
-  if(DRV.unread[who]){ delete DRV.unread[who]; drvSave(); } drvRender(); drvAnim($('#drvCard')); if(who!==DRV.nick) drvCardFetch(who); }
+  drvRender(); drvAnim($('#drvCard')); if(who!==DRV.nick) drvCardFetch(who); }
 
 async function drvMatchTicket(connection){
   if(!drvOn()||!DRV.nick||!/^\d{4}$/.test(DRV.pin)||!crypto.getRandomValues)return null;
@@ -153,7 +174,7 @@ const drvOnline=(x,now)=>x&&x.seen&&((now||Date.now())-x.seen)<360000;
 function drvRow(x,i,now,j){ const me=x.n===DRV.nick, fr=DRV.friends.includes(x.n), un=DRV.unread[x.n]|0, pl=i<0?'—':i+1;
   return `<li style="--i:${Math.min(j==null?i:j,14)}" class="${me?'me':''}${i>=0&&i<3?' p'+(i+1):''}" data-who="${drvEsc(x.n)}"><span class="n">${pl}</span><span class="av">${avSvg(x.av)}${drvOnline(x,now)?'<i class="on"></i>':''}</span>`+
     `<span class="nm">${drvEsc(x.n)}<small>${me?'<em>это ты</em> · '+drvEsc(x.t?drvTank(x.t):'—'):`<span class="${drvOnline(x,now)?'onl':''}">${drvEsc(drvAgo(x.seen,now)||'—')}</span>`}</small></span>`+
-    (un?`<span class="dun">${un}</span>`:'<span></span>')+`<b>${x.s}<small>очк.</small></b>`+(me?'<i></i>':`<button class="dstar${fr?' on':''}" data-star="${drvEsc(x.n)}" aria-label="${fr?'Убрать из друзей':'В друзья'}">${fr?'★':'☆'}</button>`)+'</li>'; }
+    '<span>'+mailBadge(un)+'</span>'+`<b>${x.s}<small>очк.</small></b>`+(me?'<i></i>':`<button class="dstar${fr?' on':''}" data-star="${drvEsc(x.n)}" aria-label="${fr?'Убрать из друзей':'В друзья'}">${fr?'★':'☆'}</button>`)+'</li>'; }
 function drvMine(){ return {n:DRV.nick,av:DRV.av,s:drvScore(),k:DRV.kills,m:Object.keys(DRV.medals).length,t:UP.tank,seen:Date.now()}; }
 function drvList(){ const L=(DRV.cache.top||[]).map(x=>x.n===DRV.nick?drvMine():x); if(!L.some(x=>x.n===DRV.nick)) L.push(drvMine()); return L.sort((a,b)=>b.s-a.s); }
 function drvRender(bg){ const B=$('#drvBody');
@@ -186,13 +207,12 @@ function drvVoteBtns(n){ const my=DRV.cache.nv[n.id]|0;
 function drvNewsVotes(id){ const el=document.querySelector(`.dnw[data-nid="${CSS.escape(id)}"] .dvs`), n=(DRV.cache.news||[]).find(x=>x.id===id); if(el&&n) el.innerHTML=drvVoteBtns(n); }
 const THUMB_SVG='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H3V10z"/><path d="M7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>';
 function drvNewsHtml(){ const L=DRV.cache.news||[];
-  const release='<article class="dnw releaseNews"><h4>Шаротанки выходят в сеть</h4><p>В главном меню появилась «Сетевая игра». Заходи в «Каждый за себя» или испытай «Иглу» в снайперской дуэли. В каждой комнате могут сражаться до восьми пилотов.</p><p>У ракет и подбитых танков теперь новые взрывы с огнём, дымом и ударной волной. А ещё мы готовим сайт игры. Он выйдет совсем скоро!</p></article>';
   let h='<div class="dnews">', day='';
   for(const n of L){ const d=new Date(n.t), dl=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'});
     if(dl!==day){ day=dl; h+=`<div class="dday">${dl}</div>`; }
     h+=`<article class="dnw" data-nid="${drvEsc(n.id)}"><h4>${drvEsc(n.title)}</h4>${n.text?`<p>${drvEsc(n.text).replace(/\n/g,'<br>')}</p>`:''}`+
       `<footer><small>${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small><span class="dvs">${drvVoteBtns(n)}</span></footer></article>`; }
-  return h+release+'</div>'; }
+  return h+'</div>'; }
 
 /* the card */
 function drvCardData(who){ if(who===DRV.nick) return {nick:DRV.nick,av:DRV.av,kills:DRV.kills,kbt:DRV.kbt,deaths:DRV.deaths,med:Object.keys(DRV.medals),tank:UP.tank,tlv:drvTlv(),rank:MS.rank,me:true};
@@ -234,6 +254,7 @@ function drvActions(r,me,fr){ const A=$('#drvCA'), key=`${DRVUI.who}|${me}|${fr}
     DRVUI.seen=new Set(); }
   if(DRVUI.pane==='chat'&&fr&&!me) drvChatSync(); }
 function drvChatSync(){ const box=$('#drvChat'); if(!box) return; const c=DRV.cache.cards[DRVUI.who], log=(c&&c.log)||[], near=box.scrollHeight-box.scrollTop-box.clientHeight<40||!box.childElementCount;
+  box.onscroll=null;
   if(!log.length){ box.innerHTML='<p class="dempty1">Сообщений пока нет — напиши первым.</p>'; return; }
   let day='', h='';
   for(const m of log){ const d=new Date(m.time), dl=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}), k=drvMk(m);
@@ -241,7 +262,21 @@ function drvChatSync(){ const box=$('#drvChat'); if(!box) return; const c=DRV.ca
     const fresh=!DRVUI.seen.has(k); DRVUI.seen.add(k);
     const st=m.st==='pend'?'<i class="dst">◷</i>':m.st==='err'?'<i class="dst err">!</i>':m.out?(m.read?'<i class="dst rd" title="Прочитано">✓✓</i>':'<i class="dst" title="Доставлено">✓</i>'):'';
     h+=`<div data-k="${drvEsc(k)}" class="dmsg ${m.out?'out':'in'}${m.kind==='scrap'?' gift':''}${m.st?' '+m.st:''}${fresh?' fresh':''}">${m.kind==='scrap'?`<b>⬢ ${m.amount} лома</b>`:drvEsc(m.text)}<small>${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}${st}</small></div>`; }
-  box.innerHTML=h; if(near) box.scrollTop=box.scrollHeight; }
+  box.innerHTML=h; if(near) box.scrollTop=box.scrollHeight;
+  const lastIn=log.findLast(m=>!m.out&&m.mid);
+  if(!lastIn||lastIn.read)return;
+  const who=DRVUI.who,mid=lastIn.mid;
+  const confirm=async()=>{
+    if(lastIn.read||document.hidden||!drvChatOpen()||who!==DRVUI.who||!box.isConnected||!box.clientHeight||
+      box.scrollHeight-box.scrollTop-box.clientHeight>40||DRV.reading===mid)return;
+    DRV.reading=mid;
+    const r=await drvCall('read',{who,mid},true);
+    if(DRV.reading===mid)DRV.reading=null;
+    if(r.ok){lastIn.read=1;drvDelivery(r);}
+  };
+  box.onscroll=()=>{if(!lastIn.read)confirm();};
+  requestAnimationFrame(()=>requestAnimationFrame(confirm));
+}
 const drvMk=m=>m.k||m.mid||(m.time+'|'+m.kind+'|'+m.text+'|'+m.amount);
 /* v30.9: tap a bubble → «Удалить» (and «Повторить» for one that failed) */
 function drvMenuClose(){ const o=document.querySelector('.dmenu'); if(o){ o.classList.add('out'); setTimeout(()=>o.remove(),140); } document.querySelectorAll('.dmsg.sel').forEach(e=>e.classList.remove('sel')); DRVUI.menu=null; }
@@ -308,7 +343,7 @@ function drvNote(head,body,opt){ const box=$('#drvNotes'), el=document.createEle
 
 /* ---- quick reply from a note; a solo game pauses while the box is open (not in co-op) ---- */
 function drvReplyOpen(who){ const R=$('#drvReply'); R.dataset.who=who; $('#drvRepTo').textContent=who; $('#drvRepTx').value=''; $('#drvRepCnt').textContent='0/50'; $('#drvRepMsg').textContent=''; R.hidden=false;
-  PAUSED=!LB.inGame; setTimeout(()=>$('#drvRepTx').focus(),30); sfxClick(); }
+  PAUSED=netArenaPanel.hidden&&!LB.inGame; setTimeout(()=>$('#drvRepTx').focus(),30); sfxClick(); }
 function drvReplyClose(){ $('#drvReply').hidden=true; PAUSED=false; if(document.activeElement) document.activeElement.blur(); canvas.focus(); }
 async function drvReplySend(){ const R=$('#drvReply'), who=R.dataset.who, t=$('#drvRepTx').value.replace(/\s+/g,' ').trim(); if(!t) return; const b=$('#drvRepGo'); b.disabled=true; $('#drvRepMsg').textContent='Отправляю…';
   if(!DRV.friends.includes(who)){ const f=await drvCall('friend',{who,on:'1'},true); if(f.ok){ DRV.friends=f.friends; medalsCheck(); } }
@@ -360,7 +395,7 @@ $('#drivers').addEventListener('click',e=>{ const mb=e.target.closest('.dmenu bu
   if(b.dataset.vote){ drvVote(b.dataset.nid,+b.dataset.vote); return; }
   if(b.dataset.av!=null){ DRV.av=+b.dataset.av; DRV.dirty=true; DRV.syncT=Math.min(DRV.syncT,1); drvSave(); sfxClick(); if(DRV.nick) drvRender(); else drvRegRender(); return; }
   if(b.dataset.med){ DRVUI.med=DRVUI.med===b.dataset.med?'':b.dataset.med; sfxClick(); drvCardRender(); return; }
-  if(b.dataset.pane){ DRVUI.pane=b.dataset.pane; sfxClick(); drvCardRender(); drvAnim($('#drvCA')); return; }
+  if(b.dataset.pane){ DRVUI.pane=b.dataset.pane; if(drvChatOpen())drvCardFetch(DRVUI.who,true); sfxClick(); drvCardRender(); drvAnim($('#drvCA')); return; }
   if(b.dataset.q5){ drvAmt(b.dataset.q5); sfxClick(); return; }
   if(b.dataset.gift!=null){ drvSend('scrap'); return; } if(b.dataset.say!=null){ drvSend('msg'); return; }
   if(b.dataset.who){ sfxClick(); drvCardOpen(b.dataset.who); } });
@@ -369,4 +404,4 @@ $('#drivers').addEventListener('input',e=>{ const t=e.target;
   if(t.id==='drvAmt'||t.id==='drvAmtN') drvAmt(t.value);
   if(t.id==='drvTxt'){ DRVUI.txt=t.value; const c=$('#drvCnt'); if(c) c.textContent=t.value.length+'/50'; } });
 $('#drivers').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='drvTxt'){ e.preventDefault(); drvSend('msg'); } });
-if(!matchView) drvLoad();
+if(!matchView){drvLoad();refreshMail();}

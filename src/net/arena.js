@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,WRECK_SINK,battleVisible,viewBehindBodies} from '../lib/battle-rules.js';
-import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxThud,sfxTick} from '../lib/sound.js';
+import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxRail,sO,sfxThud,sfxTick} from '../lib/sound.js';
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
 import {drawMatchSight,drawDamageArcs} from './match-sight.js';
@@ -186,18 +186,23 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if((msg.removed?.length??0)<2048)catchup=false;
     world?.breakPanes(msg.panes,!newRound&&visibility(self));
     if(world&&previous&&!newRound){
-      const canSee=visibility(self);
-      for(const shot of msg.shots)if(!knownShots.has(shot.id)&&canSee(shot.x,shot.z)){
-        world.muzzle(shot);
-        playSoundAt(listener,shot.x,shot.z,shotSounds[shot.weapon]);
+      if(msg.tracks)world.pastTracks(msg.tracks);
+      const launches=msg.launches??msg.shots.filter(s=>!knownShots.has(s.id)).map(s=>{
+        const speed=Math.hypot(s.vx,s.vy,s.vz)||1;
+        return {...s,dx:s.vx/speed,dy:s.vy/speed,dz:s.vz/speed};
+      });
+      for(const shot of launches){
+        world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
+        playSoundAt(listener,shot.x,shot.z,msg.mode==='duel'?sfxRail:shotSounds[shot.weapon]);
       }
+      for(const beam of msg.beams??[])world.beam(beam);
     }
     if(world&&!newRound){
       const canSee=visibility(self);
       for(const hit of msg.impacts){
-        if(hit.kind==='wreck'||hit.id<=lastImpact||msg.time-hit.time>=300||!canSee(hit.x,hit.z))continue;
+        if(hit.kind==='wreck'&&!hit.remote||hit.id<=lastImpact||msg.time-hit.time>=300||!hit.remote&&!canSee(hit.x,hit.z))continue;
         world.impactFx(hit,assets.get(hit.wreck?'w'+hit.wreck:'p'+hit.tank)?.mesh);
-        playSoundAt(listener,hit.x,hit.z,hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
+        playSoundAt(listener,hit.x,hit.z,hit.kind==='rail'?sfxTick:hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
       }
     }
     if(msg.impacts.length)lastImpact=Math.max(lastImpact,msg.impacts.at(-1).id);
@@ -360,6 +365,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         }
         return;
       }
+      world.coilUpdate(dt,tank);
+      if(p.id===id||!state.pilot)world.tireMarks(p,obj);
       obj.wheel+=(p.vx*Math.sin(p.h)+p.vz*Math.cos(p.h))*dt/.56;
       for(const spin of tank.spins)spin.rotation.x=obj.wheel;
       for(let i=0;i<2;i++)tank.wheels[i].rotation.y=p.steer;
@@ -386,11 +393,13 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(self?.hp&&now-sent>33){sent=now;sendInput();}
     }
     const depth=depthFor(visible);
-    world.effects(dt,motion.sample('shots',state.shots,drawTime),visibility(self,world.viewDepth));
+    const visibleFx=visibility(self,world.viewDepth);
+    world.effects(dt,motion.sample('shots',state.shots,drawTime),(x,z)=>visibleFx(x,z)||
+      state.flashes?.some(f=>(f.x-x)**2+(f.z-z)**2<=16));
     if(tracking)spreadUntil=now;
     const sinceShot=state.pilot?.lastShot==null?Infinity:state.time-state.pilot.lastShot;
     const alpha=Math.max(0,Math.min(1,1-Math.min(now-spreadUntil,sinceShot-1000)/280));
-    world.sightMask(self,depth);
+    world.sightMask(self,depth,state.flashes??[],state.time);
     drawMatchSight(sight,self,world.groundH,depth,project,w,h,bore,alpha,true);
     if(damageArcs.length){
       damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
@@ -414,7 +423,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   function selectWeapon(index){
     if(state?.mode==='duel'||ui.blocked()||!state?.players.some(p=>p.id===id&&p.hp))return;
     const next=(index+3)%3;
-    if(next!==weapon){weapon=next;sfxClick();}
+    if(next!==weapon){weapon=next;sfxClick();sO(1400,700,.06,.06,'square');}
   }
   for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
     if(panel.hidden)return;
