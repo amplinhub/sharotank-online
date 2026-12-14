@@ -92,7 +92,7 @@ if(matchView){
     trackMat.needsUpdate=true;
     worldMat.onBeforeCompile=sh=>{xrInject(sh);shadeSight(sh);};
     groundMat.onBeforeCompile=shadeSight;worldMat.needsUpdate=groundMat.needsUpdate=true;
-    const original=grid.slice(), changed=new Set(), shells=new Map();
+    const original=grid.slice(), changed=new Set(), shells=new Map(), trails=new Map(), port=new THREE.Vector3();
     const initialLamps=LAMPS.map(l=>l.alive);
     const viewTrace={}, muzzleHeight=duel?IGLA_HEIGHT:tank.gun.getWorldPosition(piv).y, decals=[];
     const decalGeometry=new THREE.PlaneGeometry(.24,.24);
@@ -233,7 +233,7 @@ if(matchView){
         pivot:tank.gun.getWorldPosition(piv).toArray(),
         muzzles:[tank.mgMuz[0].getWorldPosition(muz).toArray(),tank.cnMuz.getWorldPosition(muz).toArray()]}),
       resetMap(){
-        tracksClear();RAILS.length=0;camPunch=0;
+        tracksClear();trails.clear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
         grid.set(original);
         for(const ci of changed) buildChunk(ci);
@@ -321,24 +321,42 @@ if(matchView){
         SMOKE.spawn(x+(rnd()-.5)*.8,y+1.35,z+(rnd()-.5)*.8,(rnd()-.5)*.7,2+rnd(),(rnd()-.5)*.7,.78,1.6,2.2,.68,...sm);
       },
       pastTracks,tireMarks:arenaTracks,coilUpdate,
-      beam({x,y,z,dx,dy,dz}){
+      beam({id,x,y,z,dx,dy,dz}){
         const len=Math.hypot(dx,dy,dz);
-        if(len)railTrail({x,y,z},{x:dx/len,y:dy/len,z:dz/len},len,x+dx,y+dy,z+dz);
+        if(!len)return;
+        const last=id&&trails.get(id);
+        const continuous=last&&last.end.distanceToSquared({x,y,z})<.0001;
+        const trail=railTrail({x,y,z},{x:dx/len,y:dy/len,z:dz/len},len,x+dx,y+dy,z+dz,continuous?last:null);
+        if(id)trails.set(id,trail);
+        return trail;
       },
       muzzle(shot,model,own){
-        const {x,z,weapon,dx,dy,dz}=shot,dir={x:dx,y:dy,z:dz};
+        const {weapon,dx,dy,dz}=shot,dir={x:dx,y:dy,z:dz};
+        const ports=weapon===2?model?.rkMuz:model?.mgMuz;
+        let nozzle=weapon===1?model?.cnMuz:null;
+        if(weapon!==1&&ports?.length){
+          const i=weapon===2?'rkIndex':'mgIndex';
+          nozzle=ports[model[i]||0];
+          model[i]=((model[i]||0)+1)%ports.length;
+        }
+        const at=nozzle?nozzle.getWorldPosition(port):shot;
         if(own&&weapon===1)camPunch=Math.max(camPunch,duel?.6:.4);
         if(duel){
           if(model)model.coilT=0;
-          groundFlash(x,z,6,[.45,.85,1],.22);
+          groundFlash(at.x,at.z,6,[.45,.85,1],.22);
         }else if(weapon===2){
-          if(model?.rkMuz.length)rkBlast(model.rkMuz[0],model);
-          launchSmoke(shot,dir);
-        }else gunFlash(shot,dir,weapon===1,'gau');
+          if(nozzle)rkBlast(nozzle,model);
+          launchSmoke(at,dir);
+          hitSpark(at.x,at.y,at.z,dx,dz,6);
+        }else{
+          gunFlash(at,dir,weapon===1,'gau');
+          if(weapon===1)hitSpark(at.x,at.y,at.z,-dx,-dz,8);
+        }
       },
       effects(dt,shots,visible){
         BLASTS.setVisibility(visible);
         LINES.begin();railsUpdate(dt);tracksUpdate(dt);
+        for(const [id,t] of trails)if(t.lines[0].t>=.35)trails.delete(id);
         const activeShells=new Set();
         for(const shot of shots){
           if(duel)continue;

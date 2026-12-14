@@ -30,6 +30,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   const muzzle=new THREE.Vector3();
   const shotSounds=[()=>sfxMg('gau'),sfxCannon,sfxRocket];
   let worldFrame,world,frame,socket,state,id,openedFromMenu;
+  const shotsToDraw=[];
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
   let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=1,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
   let touchTarget=null,aimUntil=0,spreadUntil=0;
@@ -98,7 +99,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     drop(true);if(!keepSeat)forget();message('');motors.stop();
     document.body.classList.remove('arena-duel');
     clearWorld();motion.clear();prediction.reset();resetInput();hud.hide();
-    state=id=null;knownShots.clear();explodedWrecks.clear();touchTarget=null;damageArcs=[];lastDamage=0;pending=[];fallen.clear();catchup=true;
+    state=id=null;knownShots.clear();shotsToDraw.length=0;explodedWrecks.clear();touchTarget=null;damageArcs=[];lastDamage=0;pending=[];fallen.clear();catchup=true;
     rtt=null;sentPing=sent=0;ping.hidden=true;ping.textContent='Пинг —';
     engineUpdate(.1,false,engine,baseTank);
     view.hidden=play.hidden=defeat.hidden=true;ui.clear();
@@ -271,7 +272,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       prediction.reset();
       aimUntil=spreadUntil=0;
       document.body.classList.toggle('arena-duel',msg.mode==='duel');
-      knownShots.clear();explodedWrecks.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
+      knownShots.clear();shotsToDraw.length=0;explodedWrecks.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
       damageArcs=[];lastDamage=0;
       ui.clearFeed();
       if(changeMap)clearWorld();
@@ -300,7 +301,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         return {...s,dx:s.vx/speed,dy:s.vy/speed,dz:s.vz/speed};
       });
       for(const shot of launches){
-        world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
+        shotsToDraw.push(shot);
         playSoundAt(listener,shot.x,shot.z,msg.mode==='duel'?sfxRail:shotSounds[shot.weapon]);
       }
       for(const beam of msg.beams??[])world.beam(beam);
@@ -477,6 +478,19 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         }
         return;
       }
+      // Same emissive decay as campaign robots. Only visible models receive hitAt.
+      if(p.hitAt!=null&&obj.lastHit!==p.hitAt){
+        obj.lastHit=p.hitAt;obj.flash=1;
+      }
+      if(obj.flash>0){
+        const f=obj.flash;
+        for(const m of Object.values(tank.mats))m.emissive.setRGB(f,p.id===id?0:f,p.id===id?0:f);
+        obj.flash=Math.max(0,f-dt*7);
+        if(!obj.flash)obj.clearFlash=true;
+      }else if(obj.clearFlash){
+        for(const m of Object.values(tank.mats))m.emissive.setRGB(0,0,0);
+        obj.clearFlash=false;
+      }
       world.coilUpdate(dt,tank);
       if(p.id===id||!state.pilot)world.tireMarks(p,obj);
       obj.wheel+=(p.vx*Math.sin(p.h)+p.vz*Math.cos(p.h))*dt/.56;
@@ -504,6 +518,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(now-sentPing>1100){sentPing=now;socket.send(JSON.stringify({t:'ping',at:now}));}
       if(self?.hp&&now-sent>33){sent=now;socket.send(JSON.stringify({...input,seq:++prediction.seq}));}
     }
+    for(const shot of shotsToDraw)world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
+    shotsToDraw.length=0;
     const depth=depthFor(visible);
     const visibleFx=visibility(self,world.viewDepth);
     world.effects(dt,motion.sample('shots',state.shots,drawTime),(x,z)=>visibleFx(x,z)||

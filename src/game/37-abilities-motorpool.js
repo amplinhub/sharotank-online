@@ -240,6 +240,22 @@ function renderPark(){ $('#gScrap').textContent=Math.floor(ST.scrap); const pk=C
   $('#gUps').innerHTML=h; }
 
 
-function railTrail(muz,mdir,L,ex,ey,ez){
-  { const ox=mdir.z*0.26, oz=-mdir.x*0.26; for(const s2 of [-1,1]) RAILS.push({a:[muz.x+ox*s2,muz.y,muz.z+oz*s2],b:[ex+ox*s2*0.3,ey,ez+oz*s2*0.3],t:0}); } for(let s=1.2;s<L;s+=1.6) FIRE.spawn(muz.x+mdir.x*s,muz.y+mdir.y*s,muz.z+mdir.z*s,0,0,0,0.5,1.5,0.18,1,0.45,0.85,1);
+function railTrail(muz,mdir,L,ex,ey,ez,trail){
+  // Extend both rails together. Never join across a hidden portion of the flight.
+  const ox=mdir.z*.26,oz=-mdir.x*.26;
+  if(!trail){
+    trail={lines:[],next:1.2,end:new THREE.Vector3()};
+    for(const side of [-1,1]){
+      const line={a:[muz.x+ox*side,muz.y,muz.z+oz*side],b:[],t:0,side};
+      trail.lines.push(line);RAILS.push(line);
+    }
+  }
+  for(const line of trail.lines){
+    line.b[0]=ex+ox*line.side*.3;line.b[1]=ey;line.b[2]=ez+oz*line.side*.3;line.t=0;
+  }
+  let s=trail.next;
+  for(;s<L;s+=1.6) FIRE.spawn(muz.x+mdir.x*s,muz.y+mdir.y*s,muz.z+mdir.z*s,0,0,0,.5,1.5,.18,1,.45,.85,1);
+  trail.next=s-L;
+  trail.end.set(ex,ey,ez);
+  return trail;
 }

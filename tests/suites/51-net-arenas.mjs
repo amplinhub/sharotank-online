@@ -27,10 +27,13 @@ export const tests=[
     a.map.cells.fill(0);a.map.terrain.fill(0);
     [...a.players.values()].forEach((q,i)=>Object.assign(q,{x:40,y:0,z:30+i*5,h:i===1?0:Math.PI}));
     for(let y=0;y<16;y++)a.map.cells[a.map.index(160,y,170)]=32;
-    const shot={x:40,y:1,z:31,vx:0,vy:0,vz:100,owner:'a',weapon:1,fired:1,end:1000};
+    const shot={id:"bolt",x:40,y:1,z:31,vx:0,vy:0,vz:100,owner:'a',weapon:1,fired:1,end:1000};
     assert.equal(a.projectile(shot,20,.04),true);
     assert.equal(a.projectile(shot,60,.05),false);
     assert.deepEqual([...a.players.values()].map(q=>q.hp),[100,0,50,100]);
+    assert.deepEqual(a.beams.map(b=>b.id),['bolt','bolt']);
+    assert.equal(a.snapshot(60,'c').players.find(p=>p.id==='c').hitAt,60);
+    assert.equal(a.snapshot(300,'c').players.find(p=>p.id==='c').hitAt,undefined);
     assert.deepEqual(a.impacts.filter(e=>e.kind==='rail').map(e=>e.tank),['b','c']);
   }},
   {name:'красная четверть окружности отмечает сторону попадания и затухает',browser:false,run(){
@@ -154,9 +157,9 @@ export const tests=[
   {name:'башня следует за задним ходом до ручного наведения',browser:false,run(){
     const a=new Arena('ffa');a.join('a','А',1);const p=a.players.get('a');
     Object.assign(p,{speed:-8,vz:-8,vx:0,yaw:0,aimYaw:0});
-    for(let i=0;i<29;i++)a.aimAndFire(p,i*50,.05);
-    assert.equal(p.following,false);a.aimAndFire(p,1500,.05);assert.ok(p.following);
-    a.input('a',input(a,{aiming:true}),1550);assert.equal(p.following,false);
+    for(let i=0;i<9;i++)a.aimAndFire(p,i*50,.05);
+    assert.equal(p.following,false);a.aimAndFire(p,500,.05);assert.ok(p.following);
+    a.input('a',input(a,{aiming:true}),550);assert.equal(p.following,false);
   }},
   {name:'две комнаты, восемь мест и совместное продолжение раунда',browser:false,run(){
     assert.deepEqual(modes,['ffa','duel']);
