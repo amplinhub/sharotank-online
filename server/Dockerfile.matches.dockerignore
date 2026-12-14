@@ -15,3 +15,7 @@ src/lib/**
 !src/lib/drive.js
 !src/lib/voxel-hit.js
 !src/lib/battle-rules.js
+
+!server/match-audio.mjs
+!server/match-sessions.mjs
+!src/lib/battle-motion.js

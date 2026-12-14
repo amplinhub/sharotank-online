@@ -33,7 +33,7 @@ function drive(arena,p,now,frame){
     if(gap<distance){target=q;distance=gap;}
   }
   const yaw=target?Math.atan2(target.x-p.x,target.z-p.z):p.h+.3;
-  const input={t:'input',match:arena.match,move:0,turn:0,
+  const input={t:'input',seq:frame,match:arena.match,move:0,turn:0,
     joy:{x:Math.sin(yaw),y:Math.cos(yaw),magnitude:distance>14?.75:.25},
     aiming:true,hb:false,yaw,range:Math.min(distance,65),height:target?target.y+1:0,
     weapon:(Math.floor(frame/180)+p.slot)%3,fire:true};

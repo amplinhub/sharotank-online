@@ -135,3 +135,5 @@ export function softArenaGround(matchDistrict,x,z){
   }
   return false;
 }
+
+export const RESERVE_MS=30000;

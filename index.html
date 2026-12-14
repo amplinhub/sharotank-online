@@ -106,7 +106,7 @@
     <div class="slogo"><span class="scn" aria-hidden="true">球坦克</span><h1>Шаротанк <em>Онлайн</em></h1></div>
     <p class="stag">Город захватили роботы. Садись в танк и отбей его.</p>
     <div class="sbtn"><button class="go sgo" id="bGo">Поехали</button>
-      <div class="srow"><button class="go alt" id="bMatches">Сетевая игра</button></div>
+      <div class="srow"><button class="go" id="arenaBack" hidden>Вернуться в бой</button><button class="go alt" id="bMatches">Сетевая игра</button></div>
       <div class="srow"><button class="go alt" id="bOnline" hidden>С другом</button><button class="go alt" id="bDrv">Личный профиль</button></div></div>
   </div>
 </div>
@@ -211,6 +211,7 @@
 <div id="load"><div class="ld"><div class="lcn" id="loadCn">Sharotank Online</div><div class="big" style="font-size:16px" id="loadRu">ЗАГРУЗКА</div><div class="bar"><i></i></div><div class="lbl" id="loadq">воксели · фонари · такси</div></div></div>
 
 <section id="netArena" hidden aria-label="Сетевая игра">
+  <div id="arenaLink" hidden role="status"><span></span><button class="go" id="arenaRetry" hidden>Повторить подключение</button><button class="ghost" id="arenaLinkExit">Выйти в меню</button></div>
   <div class="tr arenaTop">
     <div class="trh"><div class="fps arenaInfo"><h2></h2><span class="arenaPing" hidden>Пинг —</span></div><button class="chip mbtn arenaMenuToggle" aria-expanded="false" aria-controls="arenaMenu"><span class="burg" aria-hidden="true"><i></i><i></i><i></i></span>Меню</button></div>
     <div class="trm" id="arenaMenu" hidden>
