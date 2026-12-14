@@ -7,7 +7,7 @@ const TUT_KEY='sharotank_tut_v1';
 const TUT={done:false,hints:{},on:false,step:-1,t:0,fire:false,tg:[],okT:0,wait:0,kb:null,sig:'',hint:null,hintT:0,mgPing:0,startT:0,beacon:null};
 addEventListener('keydown',e=>{ const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||!$('#netArena').hidden) return; sInit(); if(ctrlOpen){ if(e.code==='Escape'||e.code==='Enter') ctrlClose(); return; } if(helpOpen){ closeHelp(); }
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
-  if(e.repeat) return; keys[e.code]=true;
+  if(e.repeat) return; keys[e.code]=true;if(e.code==='KeyF')rememberTap();
   if(GAR.open){ if(e.code==='Escape') closeGarage(); return; }
   if(mcOpen&&(e.code==='Enter'||e.code==='KeyE')){ acceptMC(); return; }
   if(e.code==='KeyR'){ useRepair(); return; } if(e.code==='KeyT'){ useAmmo(); return; } if(e.code==='KeyG'){ useArt(); return; } if(e.code==='KeyE'&&!mcOpen&&!GAR.open){ abilPress(); return; } if(mcOpen&&e.code==='Escape'){ closeMC(); return; }
@@ -18,7 +18,7 @@ addEventListener('pointermove',e=>{ if(e.pointerType==='mouse'&&!(e.target.close
 canvas.addEventListener('pointerdown',e=>{ sInit(); if(helpOpen){ closeHelp(); return; }
   if(GAR.open){ GAR.drag={id:e.pointerId,x:e.clientX,y:e.clientY}; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} return; }
   if(e.pointerType==='mouse'&&e.button===1){ e.preventDefault(); midAim(e); return; }
-  if(e.pointerType==='mouse'&&e.button===0){ mouse.down=true; mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; canvas.focus(); }
+  if(e.pointerType==='mouse'&&e.button===0){ mouse.down=true;rememberTap(); mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; canvas.focus(); }
   else if(e.pointerType!=='mouse') beginSwipe(e); });
 canvas.addEventListener('pointermove',e=>{ if(GAR.open&&GAR.drag&&e.pointerId===GAR.drag.id){ GAR.ang-=(e.clientX-GAR.drag.x)*0.008; GAR.hgt=clamp(GAR.hgt+(e.clientY-GAR.drag.y)*0.01,1.0,7); GAR.drag.x=e.clientX; GAR.drag.y=e.clientY; GAR.idle=0; } });
 const endDrag=e=>{ if(GAR.drag&&e.pointerId===GAR.drag.id) GAR.drag=null; };
@@ -30,7 +30,7 @@ let resetFire;
 { const fb=$('#bFire'); let fid=null;
   resetFire=()=>{ fid=null; TCH.fire=false; fb.classList.remove('on'); };
   const end=e=>{ if(e.pointerId===fid) resetFire(); };
-  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true; if(!TCH.active&&aimMode!=='swipe') aimMode='stick'; fb.classList.add('on'); });
+  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true;rememberTap(); if(!TCH.active&&aimMode!=='swipe') aimMode='stick'; fb.classList.add('on'); });
   fb.addEventListener('pointerup',end); fb.addEventListener('pointercancel',end); fb.addEventListener('lostpointercapture',end); fb.addEventListener('contextmenu',e=>e.preventDefault()); }
 $('#bSwap').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); cycleWeapon(1); });
 function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=null;
@@ -41,7 +41,12 @@ function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=
   const reset=()=>{ id=null; kn.style.transform=''; el.classList.remove('live'); onEnd(); };
   const end=e=>{ if(e.pointerId===id) reset(); };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('lostpointercapture',end); el.addEventListener('contextmenu',e=>e.preventDefault()); return reset; }
-let swipe=null;
+let swipe=null,storyTap=0,swipeGuide=false;
+function rememberTap(){
+  if(!$('#netArena').hidden||GAR.open||TK.dead||transit||helpOpen||ctrlOpen||PAUSED)return;
+  const wait=[mgT,cnT,rkT][wcur];
+  if(Math.max(wswap,wait)<=.14)storyTap=performance.now()+180;
+}
 function resetAimStick(){ swipe=null; TCH.active=false; }
 function beginSwipe(e){
   if(swipe||TK.dead||transit||(LOC.safe&&!TUT.fire))return;
@@ -60,6 +65,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
   if(e.pointerId!==swipe?.id)return;
+  swipeGuide=event==='pointerup'&&TCH.active&&e.pointerType==='touch'&&matchMedia('(pointer:coarse)').matches;
   if(event==='pointerup'&&!TCH.active)touchAim(e);
   resetAimStick();
 });
@@ -78,5 +84,10 @@ function updateAim(){ if(AIMIDLE.on)aimIdleApply();
     const dx=Math.sin(AIM.yawRel), dz=Math.cos(AIM.yawRel);
     if(raycast(TK.x+dx*1.6,1.2+TK.y,TK.z+dz*1.6,dx,0,dz,AIM.dist)){ AIM.x=TK.x+dx*(1.6+RH.t); AIM.y=1.2+TK.y; AIM.z=TK.z+dz*(1.6+RH.t); }
     else { AIM.x=TK.x+dx*AIM.dist; AIM.y=0; AIM.z=TK.z+dz*AIM.dist; } }
-  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIMIDLE.on=false; AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3]; if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(lk[1]-TK.x,lk[3]-TK.z); AIM.dist=Math.hypot(lk[1]-TK.x,lk[3]-TK.z); } } }
+  const lk=findLock(); AIM.lockE=lk?lk[0]:null; if(lk){ AIMIDLE.on=false; if(swipeGuide&&aimMode==='swipe'&&!AIM.manual){
+      const e=lk[0],d=Math.hypot(e.x-TK.x,e.z-TK.z);
+      const lead=Math.min(.32,d/(WEAP[wcur].speed||48)),error=Math.abs(wrapA(TK.tYaw-Math.atan2(e.x-TK.x,e.z-TK.z)))*d;
+      const f=1-Math.exp(-22*AIMIDLE.dt*(.7+.3*Math.min(1,error/3)));
+      AIM.x=lerp(AIM.x,lk[1]+(e.vx||0)*lead,f); AIM.z=lerp(AIM.z,lk[3]+(e.vz||0)*lead,f);AIM.y=lk[2];
+    }else{AIM.x=lk[1]; AIM.y=lk[2]; AIM.z=lk[3];} if(aimMode!=='mouse'&&!TCH.active){ AIM.yawRel=Math.atan2(AIM.x-TK.x,AIM.z-TK.z); AIM.dist=Math.hypot(AIM.x-TK.x,AIM.z-TK.z); } } }
 

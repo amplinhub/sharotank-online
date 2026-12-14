@@ -20,13 +20,13 @@ function voice(ctx){
       this.id=id;
       set(motor.frequency,idle+rev*rpm);
       set(whine.frequency,(290+690*rpm)*harmonic);
-      set(overtone.gain,.08*harmonic);
+      set(overtone.gain,.14*harmonic);
       set(filter.frequency,Math.max(145,(650+1350*rpm)*(1-loss*.09)*(1-.28*Math.cos(angle))));
       set(pan.pan,.91*Math.sin(angle));
       set(surface.frequency,[0,460,1600,920,620,2450][ground]);
       set(surface.Q,ground===5?5:.85);
       set(noise.gain,ground?rpm*rumble*(ground===4?.65:.32):0);
-      set(mix.gain,.063*gain/31);
+      set(mix.gain,.145*Math.pow(gain/31,.72));
     },
     quiet(){this.id=null;mix.gain.setTargetAtTime(0,ctx.currentTime,.06);},
     stop(){sources.forEach(s=>s.stop());pan.disconnect();}

@@ -63,7 +63,7 @@ function ammoRingUpdate(dt){ if(!AMO.R){ AMO.R=ringTex(512); AMO.m=ringMesh(AMO.
   const size=ARM.reach/RING_K; AMO.m.scale.set(size,1,size); AMO.m.position.set(TK.x,RYS.v+0.11,TK.z); AMO.m.material.opacity=have<=0?0.95:0.75;
   const sp=toScreen(TK.x+ARM.reach*Math.cos(0.5),RYS.v+0.1,TK.z+ARM.reach*Math.sin(0.5)); AMO.num.style.transform=`translate(${sp[0]}px,${sp[1]+22}px) translate(-50%,-50%)`;
   const ico=id==='cn'&&isRail()?AM_ICO.rail:AM_ICO[id]||AM_ICO.mg, txt=`${ico}<b>${have}</b><small>/${cap}</small>`; AMO.num.classList.toggle('empty',have<=0);
-  if(txt!==AMO.lastTxt){ const rv=AMO.num.querySelector('.rv'); if(AMO.dirtyN&&AMO.lastTxt){ const old=rv.querySelector('span:not(.old)'); if(old){ old.className='old'; setTimeout(()=>old.remove(),300); } const n=document.createElement('span'); n.className='in'; n.innerHTML=txt; rv.appendChild(n); }
+  if(txt!==AMO.lastTxt){ const rv=AMO.num.querySelector('.rv'); if(AMO.lastTxt){ const old=rv.querySelector('span:not(.old)'); if(old){ old.className='old'; setTimeout(()=>old.remove(),300); } const n=document.createElement('span'); n.className='in'; n.innerHTML=txt; rv.appendChild(n); }
     else { let cur=rv.querySelector('span:not(.old)'); if(!cur){ cur=document.createElement('span'); rv.appendChild(cur); } cur.innerHTML=txt; } AMO.lastTxt=txt; AMO.dirtyN=false; } }
 /* ---- enemy ring: red segments around the hovered / locked target ---- */
 const ERG={R:null,m:null,e:null,ghost:1,flash:0,lastHp:0,last:-1};

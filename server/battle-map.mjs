@@ -33,7 +33,7 @@ export class BattleMap {
   trace={};
   constructor(id){
     const {metadata,original,terrain,side}=loadDistrict(id);
-    this.meta=metadata;
+    this.district=id;this.meta=metadata;this.foot=metadata.foot;
     [this.nx,this.ny,this.nz]=metadata.size;
     this.step=metadata.step;
     this.size=this.nx*this.step;
@@ -69,7 +69,7 @@ export class BattleMap {
     return this.height(x,z);
   }
   contacts(x,z,h){
-    return voxelContacts(x,z,this.scratch,h,this.meta.foot,this.step,this.get);
+    return voxelContacts(x,z,this.scratch,h,this.foot,this.step,this.get);
   }
   clear(x,z,h){return x>=1.6&&x<=this.size-1.6&&z>=1.6&&z<=this.size-1.6&&!this.contacts(x,z,h);}
   ramPanes(x,z){

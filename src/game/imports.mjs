@@ -1,5 +1,7 @@
 /* Заголовок склейки: что игра берёт из настоящих модулей src/lib (tools/vite-game-concat.js кладёт этот файл первым).
    Правило: файл игры, ставший модулем, переезжает в src/lib, а его экспорты добавляются сюда. */
+import {pulse,reticle} from '@lib/../net/feedback.js';
+import {needleFoot,pace} from '@lib/feel.js';
 import { setupArena } from '@lib/../net/arena.js';
 import { SHT } from '@lib/state.js';
 import { $, TAU, clamp, lerp, wrapA, rnd, mulberry32, hash3, smooth, wmOnce, REDUCED } from '@lib/util.js';
@@ -10,4 +12,4 @@ import { bindParticles, G, _q, _v, DEB, LINES, SMOKE, FIRE, setSmoke, Puffs, fla
 import { driveTank, BASE_ENGINE, BASE_DRIVE, BASE_RELOAD, CANNON, CANNON_DAMAGE, turretYaw, gunPitch, spreadDirection, solvePitch, applyGravity, segSphere } from '@lib/drive.js';
 import { carveHit, carveRam, castGrid, findDetached, voxelContacts } from '@lib/voxel-hit.js';
 
-import { softArenaGround, VIEW_HALF_ANGLE, VIEW_NEAR, VIEW_RANGE, paneDistance, IGLA_HEIGHT, BATTLE_MAPS, BATTLE_STEP, BATTLE_WEAPONS, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';
+import { DUEL_GUN, softArenaGround, VIEW_HALF_ANGLE, VIEW_NEAR, VIEW_RANGE, paneDistance, IGLA_HEIGHT, BATTLE_MAPS, BATTLE_STEP, BATTLE_WEAPONS, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';

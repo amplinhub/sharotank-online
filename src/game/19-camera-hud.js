@@ -1,11 +1,38 @@
-/* ================= CAMERA ================= */
+let adaptive=true,zoomEase=0;
+try{adaptive=localStorage.getItem('dynamic-camera')!=='off';}catch{}
+function cameraPref(on){
+  adaptive=on;
+  for(const b of document.querySelectorAll('.camToggle')){
+    b.textContent='Дин. камера '+(on?'✓':'—');
+    b.setAttribute('aria-pressed',String(on));
+    b.onclick=()=>{cameraPref(!adaptive);try{localStorage.setItem('dynamic-camera',adaptive?'on':'off');}catch{}};
+  }
+}
+cameraPref(adaptive);
 const camLook=new THREE.Vector3(40,0,40);
-function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0){ const lx=TK.x+TK.vx*0.32+look*clamp((AIM.x-TK.x)*0.2,-6,6), lz=TK.z+TK.vz*0.32+look*clamp((AIM.z-TK.z)*0.2,-5,5);
-  const k=1-Math.exp(-(look?5:10)*dt); camLook.x+=(lx-camLook.x)*k; camLook.z+=(lz-camLook.z)*k;
-  const portrait=innerWidth<innerHeight; const H=portrait?54:40, Z=portrait?26:22;
-  let sx=0,sy=0; if(!REDUCED&&shake>0){ const s=shake*shake*0.9; sx=(rnd()-0.5)*s; sy=(rnd()-0.5)*s; } shake=Math.max(0,shake-dt*1.6);
-  camera.position.set(camLook.x+sx,H,camLook.z+Z+sy); camera.lookAt(camLook.x+sx*0.5,0,camLook.z+sy*0.5);
-  const bf=portrait?48:36, nf=bf-camPunch*2.4; if(Math.abs(camera.fov-nf)>0.01){ camera.fov=nf; camera.updateProjectionMatrix(); } camPunch=Math.max(0,camPunch-dt*3.5); }
+function campaignPace(){
+  const spec=chs();
+  return pace(TK,ENG_V[UP.engine]*spec.spd,ENG_A[UP.engine]*spec.acc,spec.truck?.55:1);
+}
+function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace()){
+  const portrait=innerWidth<innerHeight,bf=portrait?48:36;
+  const v=adaptive?velocity:0;
+  zoomEase=adaptive?lerp(zoomEase,v,1-Math.exp(-4*dt)):0;
+  const H=(portrait?54:40)*(1+.05*zoomEase),Z=(portrait?26:22)*(1+.05*zoomEase);
+  const dx=AIM.x-TK.x,dz=AIM.z-TK.z;
+  const span=2*Math.hypot(H,Z)*Math.tan(bf*Math.PI/360);
+  const weight=adaptive&&look?Math.min(.24,.15*span/Math.max(.01,Math.hypot(dx/camera.aspect,dz))):0;
+  const k=adaptive?1-Math.exp(-10*dt):1;
+  camLook.x+=(TK.x+weight*dx-camLook.x)*k;camLook.z+=(TK.z+weight*dz-camLook.z)*k;
+  const j=adaptive&&!REDUCED?shake*shake*.75:0;
+  const sx=j*Math.sin(shake*52),sy=j*Math.cos(shake*45);
+  shake=Math.max(0,shake-dt*2.6);
+  camera.position.set(camLook.x+sx,H,camLook.z+Z+sy);
+  camera.lookAt(camLook.x+sx*.5,0,camLook.z+sy*.5);
+  const nf=bf-(adaptive&&!REDUCED?camPunch*2.4:0);
+  if(Math.abs(camera.fov-nf)>.01){camera.fov=nf;camera.updateProjectionMatrix();}
+  camPunch=Math.max(0,camPunch-dt*3.5);
+}
 function resize(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=innerWidth/innerHeight; camera.fov=innerWidth<innerHeight?48:36; camera.updateProjectionMatrix();
   const u=renderer.getDrawingBufferSize(new THREE.Vector2()).y/(2*Math.tan(camera.fov*Math.PI/360)); if(SMOKE){ SMOKE.mat.uniforms.uScale.value=u; FIRE.mat.uniforms.uScale.value=u; }
   if(GAR.cam) setGarView(); }
@@ -16,6 +43,7 @@ const ret=$('#ret'), imp=$('#imp'), wst=$('#wst'), wbar=$('#wbar'), spdEl=$('#sp
 const sv=new THREE.Vector3();
 function toScreen(x,y,z,width=innerWidth,height=innerHeight){ sv.set(x,y,z).project(camera); return [(sv.x*0.5+0.5)*width,(-sv.y*0.5+0.5)*height,sv.z<1]; }
 const WIDS=['mg','cn','rk'];
+const storyCross=reticle(ret);
 function ammoTxt(id){ return ST.ammo[id]>0?String(Math.floor(ST.ammo[id])):'пусто'; }
 function updateWeaponUI(){ WEAP=buildWeapons(); const a=wAllowed(); $('#bSwap').classList.toggle('one',a.length<2) /* v30.12: one weapon — no СМЕНА button */; if(!a.includes(wcur)) wcur=a[0]; const mains=a.filter(i=>i<2); if(!mains.includes(lastMain)) lastMain=mains.length?mains[0]:0;
   const nm=[WEAP[0].name,chs().abil==='rail'?'Рельсотрон':UP.tank==='krep'?'Трёхствольная пушка':'Пушка','Ракеты'];
@@ -49,6 +77,7 @@ function hudUpdate(dt){ const a=TCH.active?[mouse.x,mouse.y]:toScreen(AIM.x,AIM.
   else if(wcur===0){ const mg=WEAP[0]; if(mgLock){ txt='Перегрев'; bad=true; } else if(mg.spin&&mgSpin>0&&mgSpin<0.92){ txt='Раскрутка'; } else txt=mgSpin>=0.92?'Огонь':'Готов'; frac=mgHeat; bad=bad||mgHeat>0.75; }
   else if(wcur===1){ txt=cnT>0?'Перезарядка':'Готов'; frac=cnT>0?1-cnT/WEAP[1].reload:1; }
   else { txt=rkQ>0?'Залп':(rkT>0?'Перезарядка':'Готов'); frac=rkT>0?1-rkT/WEAP[2].reload:1; }
+  storyCross.update(wcur===0&&!wswap?mgLock?1-mgHeat:1:frac,!ST.ammo[WIDS[wcur]],isRail()&&wcur===1?'rail':WIDS[wcur],AIM.lockE,!bad&&!safe&&!rkQ);
   wst.textContent=txt; wst.classList.toggle('bad',bad); wst.classList.toggle('safe',safe); wbar.style.width=(frac*100).toFixed(0)+'%'; wbar.classList.toggle('bad',bad);
   $('#bFire').classList.toggle('safe',!!LOC.safe); }
 let toastT=0; function toast(s){ const t=$('#toast'); t.textContent=s; t.hidden=false; toastT=2.6; }

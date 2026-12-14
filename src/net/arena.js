@@ -1,7 +1,9 @@
+import {magnet} from '../lib/feel.js';
+import {reticle,roundDisplay,pulse} from './feedback.js';
 import {RemoteEngines} from './match-engines.js';
 import {LocalMotion} from './match-prediction.js';
 import * as THREE from 'three';
-import {RESERVE_MS,ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,WRECK_SINK,battleVisible,viewBehindBodies} from '../lib/battle-rules.js';
+import {BATTLE_WEAPONS,DUEL_GUN,RESERVE_MS,ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_PROTOCOL,RESPAWN_DELAY,WRECK_SOLID,WRECK_SINK,battleVisible,viewBehindBodies} from '../lib/battle-rules.js';
 import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxRail,sO,sfxThud,sfxTick} from '../lib/sound.js';
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
@@ -28,13 +30,37 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   const engine={vF:0,load:0},baseTank={tank:'base',engine:0};
   const vector=new THREE.Vector3(),ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const muzzle=new THREE.Vector3();
+  const display=roundDisplay(panel,status),cross=reticle(panel.querySelector('.arenaAimTarget'));
+  const taps=[],pressed=new Set();
+  const held=key=>keys.has(key)||pressed.has(key);
+  let assist=false,lock=null,mouseMode=false,preview=null,cancel=false;
+  function press(){
+    sInit();
+    const p=state?.pilot;
+    if(!p||p.death!==null||deadline||ui.blocked()||state.result)return;
+    pulse(el('bFire'),[{scale:'.88',filter:'brightness(1.6)'},{scale:'1'}],120);
+    taps.push(weapon);
+    if(p.weapon!==weapon||p.reload||p.swap||p.hot||!p.ammo[weapon]||preview||p.salvo||(!weapon&&p.spin<.92))return;
+    preview={weapon,until:performance.now()+Math.max(350,(rtt||0)+200)};
+    cross.shot();
+    (state.mode==='duel'?sfxRail:shotSounds[weapon])();
+  }
+  function guide(me,dt){
+    lock=null;
+    if(!assist||!me?.hp||aimDrag||ui.blocked()||state.result)return;
+    const duel=state.mode==='duel';
+    const hit=magnet(me,state.players,me.x+Math.sin(aim)*range,me.z+Math.cos(aim)*range,duel,(duel?DUEL_GUN:BATTLE_WEAPONS[weapon]).speed,dt);
+    if(!hit)return;
+    aim=Math.atan2(hit.x-me.x,hit.z-me.z);range=Math.hypot(hit.x-me.x,hit.z-me.z);
+    aimHeight=hit.y;lock=hit.id;touchTarget=null;
+  }
   const shotSounds=[()=>sfxMg('gau'),sfxCannon,sfxRocket];
   let worldFrame,world,frame,socket,state,id,openedFromMenu;
   const shotsToDraw=[];
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
   let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=1,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
   let touchTarget=null,aimUntil=0,spreadUntil=0;
-  const aiming=now=>Boolean(aimDrag)||now<aimUntil;
+  const aiming=now=>lock!=null||Boolean(aimDrag)||now<aimUntil;
   let damageArcs=[],lastDamage=0;
   const roomCounts=new Map([...modes.querySelectorAll('[data-mode]')]
     .map(button=>[button.dataset.mode,button.querySelector('small')]));
@@ -92,13 +118,13 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     worldFrame?.remove();worldFrame=world=null;
     sight.hidden=true;width=height=0;lastRender=0;
   }
-  function resetInput(){keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
+  function resetInput(){cancel=true;taps.length=0;pressed.clear();preview=lock=null;mouseMode=assist=false;keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
   function clear(keepSeat=false){
     stopRoomRefresh();
     clearInterval(monitor);monitor=null;deadline=retryAt=restoredUntil=0;
     drop(true);if(!keepSeat)forget();message('');motors.stop();
     document.body.classList.remove('arena-duel');
-    clearWorld();motion.clear();prediction.reset();resetInput();hud.hide();
+    display.clear();clearWorld();motion.clear();prediction.reset();resetInput();hud.hide();
     state=id=null;knownShots.clear();shotsToDraw.length=0;explodedWrecks.clear();touchTarget=null;damageArcs=[];lastDamage=0;pending=[];fallen.clear();catchup=true;
     rtt=null;sentPing=sent=0;ping.hidden=true;ping.textContent='Пинг —';
     engineUpdate(.1,false,engine,baseTank);
@@ -269,7 +295,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     motors.update(msg.pilot&&msg.pilot.death===null?msg.engines:[],msg.mode==='duel');
     const self=msg.players.find(p=>p.id===id),listener=self||msg.players.find(p=>!p.hidden);
     if(newRound){
-      prediction.reset();
+      resetInput();display.clear();prediction.reset();
       aimUntil=spreadUntil=0;
       document.body.classList.toggle('arena-duel',msg.mode==='duel');
       knownShots.clear();shotsToDraw.length=0;explodedWrecks.clear();pending=[];fallen.clear();catchup=true;lastImpact=0;
@@ -278,10 +304,22 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(changeMap)clearWorld();
       else world?.resetMap();
     }
+    if(!self?.hp&&oldSelf?.hp)resetInput();
     if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
+    display.update(msg,id,received);
+    if(!newRound&&msg.pilot&&previous?.pilot){
+      if(msg.pilot.confirms>previous.pilot.confirms)cross.hit(self?.kills>oldSelf?.kills);
+      if(msg.pilot.crash&&msg.pilot.crash.time!==previous.pilot.crash?.time){
+        const c=msg.pilot.crash;
+        world?.crashFx(c);
+        if([6,16,17].includes(c.m))sfxClang();else if(c.m===3)sO(2100,770,.12,.06);else sfxThud(c.speed/12);
+      }
+    }
     for(const hit of msg.pilot?.hits??[]){
       if(hit.id<=lastDamage)continue;
       lastDamage=hit.id;
+      const shift=2+Math.min(3,hit.amount*.08);
+      pulse(panel.querySelector('.arenaPilotHud'),[{translate:(-shift*Math.sin(hit.yaw))+'px '+(-shift*Math.cos(hit.yaw))+'px'},{translate:'0px 0px'}],140);
       const duration=hit.weapon===0?115:380;
       const started=received-Math.max(0,msg.time-hit.time);
       if(received-started<duration)damageArcs.push({...hit,started,duration});
@@ -302,6 +340,10 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       });
       for(const shot of launches){
         shotsToDraw.push(shot);
+        if(shot.owner===id){
+          if(preview?.weapon===shot.weapon&&preview.until>=received){preview=null;continue;}
+          cross.shot();
+        }
         playSoundAt(listener,shot.x,shot.z,msg.mode==='duel'?sfxRail:shotSounds[shot.weapon]);
       }
       for(const beam of msg.beams??[])world.beam(beam);
@@ -317,8 +359,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(msg.impacts.length)lastImpact=Math.max(lastImpact,msg.impacts.at(-1).id);
     knownShots=new Set(msg.shots.map(s=>s.id));
     play.hidden=Boolean(msg.pilot)||msg.players.length>=ROOM_LIMIT;
-    defeat.hidden=!msg.pilot||Boolean(self?.hp);
-    const driving=Boolean(self?.hp&&world);
+    defeat.hidden=!!msg.result||!msg.pilot||Boolean(self?.hp);
+    const driving=Boolean(!msg.result&&self?.hp&&world);
     if(!driving&&document.body.classList.contains('arena-driving'))resetInput();
     document.body.classList.toggle('arena-driving',driving);
     const seconds=Math.ceil(msg.left/1000);
@@ -373,7 +415,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     iframe.onload=()=>{
       if(iframe!==worldFrame)return;
       try{
-        world=iframe.contentWindow.openMatchWorld('high',state.mode==='duel');
+        const selected=document.querySelector('#qseg button.on')?.dataset.q;
+        world=iframe.contentWindow.openMatchWorld(selected==='med'||selected==='low'?selected:'high',state.mode==='duel');
         world.breakPanes(state.panes,false);
         for(const batch of pending)applyVoxels({...batch,audible:false});
         pending=[];
@@ -394,15 +437,15 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(ui.blocked()){
       return {t:'input',match:state.match,move:0,turn:0,yaw:aim,range,height:aimHeight,weapon,fire:false};
     }
-    const horizontal=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
-    const turn=Number(keys.has('KeyA')||keys.has('ArrowLeft'))-Number(keys.has('KeyD')||keys.has('ArrowRight'));
+    const horizontal=Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown'));
+    const turn=Number(held('KeyA')||held('ArrowLeft'))-Number(held('KeyD')||held('ArrowRight'));
     const joy=touch.mActive&&!horizontal&&!turn
       ?{x:touch.mx,y:touch.my,magnitude:Math.min(1,(Math.hypot(touch.mx,touch.my)-.2)/.6)}:null;
     engine.load=joy?.magnitude||Math.abs(horizontal);
     if(touchTarget?.moved&&aimDrag){
       aimAt(touchTarget.x,touchTarget.y,prediction.pose||state.players.find(p=>p.id===id));
     }
-    return {t:'input',match:state.match,move:horizontal,turn,joy,aiming:aiming(performance.now()),hb:keys.has('Space'),yaw:aim,range,height:aimHeight,weapon,
+    return {t:'input',match:state.match,move:horizontal,turn,joy,aiming:aiming(performance.now()),hb:held('Space'),yaw:aim,range,height:aimHeight,weapon,
       fire:keys.has('KeyF')||firePointer!==null||Boolean(touch.fire)};
   }
   function render(now){
@@ -417,12 +460,16 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const drawTime=motion.time(now);
     const visible=motion.sample('players',state.players.filter(p=>!p.hidden),drawTime);
     const index=visible.findIndex(p=>p.id===id);
-    const input=visible[index]?.hp?inputFrame():null;
+    guide(prediction.pose||visible[index],dt);
+    if(preview&&preview.until<now)preview=null;
+    const input=visible[index]?.hp&&!state.result?inputFrame():null;
     if(input)visible[index]=prediction.frame(input,dt)||visible[index];
     const self=visible[index];
-    const focus=self||visible[0]||{x:80,y:0,z:80,yaw:0};
+    const focus=self||visible[0]||{x:80,y:0,z:80,h:0,vx:0,vz:0,yaw:0};
     const tracking=aiming(now)&&!ui.blocked();
-    if(state.pilot?.following&&!tracking){aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
+    if(state.pilot?.following&&!tracking){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
+    const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
+    if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
     world.follow(focus,visible,now===lastRender?5:dt,w,h,aim,range,tracking?1:0);
     lastRender=now;
     SND.tick=Math.max(0,SND.tick-dt);SND.cl=Math.max(0,(SND.cl||0)-dt);
@@ -510,13 +557,21 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     for(const item of state.scrap||[]){
       const {mesh}=model('loot'+item.id,()=>world.makeLoot(item,colors[item.slot]));
       const age=(state.time-item.born)/1000;
-      mesh.position.set(item.x,world.groundH(item.x,item.z)+.48+Math.max(0,.65+age*3-9*age*age)+.09*Math.sin(age*5),item.z);
+      const glide=mesh.userData.appeared?1-Math.exp(-dt*28):1;
+      mesh.userData.appeared=true;
+      mesh.position.set(mesh.position.x+(item.x-mesh.position.x)*glide,world.groundH(item.x,item.z)+.48+Math.max(0,.65+age*3-9*age*age)+.09*Math.sin(age*5),mesh.position.z+(item.z-mesh.position.z)*glide);
       mesh.rotation.y=age*3;mesh.scale.setScalar(Math.min(1,(10-age)*3));
     }
     for(const [key,obj] of assets)if(!seen.has(key)){remove(obj);assets.delete(key);}
     if(socket?.readyState===WebSocket.OPEN){
       if(now-sentPing>1100){sentPing=now;socket.send(JSON.stringify({t:'ping',at:now}));}
-      if(self?.hp&&now-sent>33){sent=now;socket.send(JSON.stringify({...input,seq:++prediction.seq}));}
+      if(input&&now-sent>33){
+        sent=now;
+        const tap=taps[0]===weapon;
+        socket.send(JSON.stringify({...input,seq:++prediction.seq,tap,cancel:cancel&&!tap,lock:lock??undefined,mouse:mouseMode||undefined}));
+        if(tap)taps.shift();
+        cancel=false;pressed.clear();
+      }
     }
     for(const shot of shotsToDraw)world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
     shotsToDraw.length=0;
@@ -529,11 +584,18 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const alpha=Math.max(0,Math.min(1,1-Math.min(now-spreadUntil,sinceShot-1000)/280));
     world.sightMask(self,depth,state.flashes??[],state.time);
     drawMatchSight(sight,self,world.groundH,depth,project,w,h,bore,alpha,true);
+    if(self?.hp&&!state.result)display.warning(state.pilot,now,damageArcs);
     if(damageArcs.length){
       damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
       if(self)drawDamageArcs(sight.getContext('2d'),self,damageArcs,now,project);
     }
     const desired=touchTarget?[(touchTarget.x+1)*w/2+view.offsetLeft,(1-touchTarget.y)*h/2+view.offsetTop]:self&&screen(self.x+Math.sin(aim)*range,aimHeight??self.y,self.z+Math.cos(aim)*range);
+    if(self?.hp&&state.pilot){
+      const p=state.pilot,w=state.mode==='duel'?DUEL_GUN:BATTLE_WEAPONS[p.weapon];
+      const age=Math.max(0,now-receivedAt);
+      const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/(1000*(w.reload||1/w.rate)),(p.swap-age)/350);
+      cross.update(progress,!p.ammo[p.weapon],state.mode==='duel'?'rail':w.id,lock!=null,!p.hot&&!p.salvo);
+    }
     hud.render(now,self,state.pilot,range,bore,screen,desired,state.mode==='duel');
     if(!defeat.hidden){
       const death=state.pilot.death;
@@ -551,7 +613,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   function selectWeapon(index){
     if(state?.mode==='duel'||ui.blocked()||!state?.players.some(p=>p.id===id&&p.hp))return;
     const next=(index+3)%3;
-    if(next!==weapon){weapon=next;sfxClick();sO(1400,700,.06,.06,'square');}
+    if(next!==weapon){taps.length=0;preview=null;cancel=true;weapon=next;sfxClick();sO(1400,700,.06,.06,'square');}
   }
   for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
     if(panel.hidden)return;
@@ -565,12 +627,15 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(type==='keydown'){
       if(e.code==='KeyQ'){if(!e.repeat)selectWeapon(weapon+1);}
       else if(e.code.startsWith('Digit')){if(!e.repeat)selectWeapon(Number(e.code.at(-1))-1);}
-      else keys.add(e.code);
+      else {if(e.code==='KeyF'&&!e.repeat)press();if(!e.repeat)pressed.add(e.code);keys.add(e.code);}
     }else keys.delete(e.code);
   },true);
   window.addEventListener('blur',resetInput);
   window.addEventListener('pointerdown',e=>{
+    if(!panel.hidden&&e.target.closest('#bFire'))press();
     if(!panel.hidden&&e.target.closest('#bSwap')){
+      if(ui.blocked()||state?.result)return;
+      pulse(el('bSwap'),[{scale:'.85'},{scale:'1'}],125);
       e.preventDefault();e.stopImmediatePropagation();selectWeapon(weapon+1);
     }
   },true);
@@ -587,6 +652,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     }
   }
   function mouseAim(e){
+    mouseMode=true;assist=false;lock=null;
     aimUntil=performance.now()+220;
     touchTarget=null;
     const b=view.getBoundingClientRect();
@@ -607,6 +673,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   view.onpointerdown=e=>{
     if(deadline||ui.blocked()||e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
+      mouseMode=assist=false;lock=null;
       const me=state?.players.find(p=>p.id===id);
       if(aimDrag||!world||!me?.hp)return;
       if(!touchTarget){
@@ -616,7 +683,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       }
       aimDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
     }else{
-      firePointer=e.pointerId;
+      firePointer=e.pointerId;press();
       mouseAim(e);
     }
     view.setPointerCapture(e.pointerId);
@@ -625,6 +692,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(e.pointerId===firePointer)firePointer=null;
     if(e.pointerId===aimDrag?.id){
       if(touchTarget?.moved)aimAt(touchTarget.x,touchTarget.y,prediction.pose||state?.players.find(p=>p.id===id));
+      assist=e.type==='pointerup'&&e.pointerType==='touch'&&matchMedia('(pointer:coarse)').matches;
       aimDrag=null;
     }
   };

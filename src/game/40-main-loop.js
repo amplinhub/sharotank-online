@@ -8,7 +8,7 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(GAR.open){ garUpdate(dt,now); if(SND.ctx&&!SND.muted) engineUpdate(dt,false); renderer.render(GAR.scene,GAR.cam); fpsEl.textContent=Math.round(fpsS)+' FPS'; return; }
   if(PAUSED){ renderer.render(scene,camera); return; }
   const inp=readInput(); if(helpOpen||ctrlOpen||transit||TK.dead){ inp.throttle=0; inp.steer=0; inp.fire=false; inp.joy=null; } if(SHD.on){ inp.throttle=0; inp.steer=0; inp.joy=null; inp.hb=true; }
-  tankUpdate(dt,inp); if(!transit) gatesUpdate(dt);
+  gateFrame(dt);tankUpdate(dt,inp); if(!transit) gatesUpdate(dt);
   if(transit) { renderer.render(scene,camera); return; }
   const T=tank; T.root.position.set(TK.x,TK.y,TK.z); T.root.rotation.y=TK.h; T.susp.rotation.set(TK.pitch,0,TK.roll);
   const sk=STAB_K[UP.stab]; T.stab.rotation.set(-TK.pitch*sk,0,-TK.roll*sk);
@@ -16,6 +16,10 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(T.bogies) rszBogies(T);
   for(const sp of T.spinners) sp.rotation.y+=dt*2.5;
   const gh=groundH(TK.x,TK.z); shadowM.visible=false; shadowsBegin(); shadowAdd(TK.x,TK.z,3.9,TK.y-gh,0.55); tankTracks(dt);
+  if(TK.redFlash>0){
+    TK.redFlash=Math.max(0,TK.redFlash-dt*6);
+    for(const m of Object.values(T.mats))m.emissive.setRGB(TK.redFlash*.9,0,0);
+  }
   T.root.updateMatrixWorld(true);
   aimIdleTick(dt,inp); updateAim(); if(TUT.fire&&!TCH.active) tutAim();
   /* v30.5: aim from the turret's own axis, not the hull centre — on «РСЗО-537» the mount sits 1.7 m forward and close side targets were missed by ~2 m */
@@ -23,15 +27,24 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   const w=WEAP[wcur]; const tgt=Math.hypot(AIM.x-_tPiv.x,AIM.z-_tPiv.z)>0.8?Math.atan2(AIM.x-_tPiv.x,AIM.z-_tPiv.z):AIM.yawRel;
   TK.tYaw=turretYaw(TK.tYaw,tgt,wcur===0?3.4:2.4,dt); T.turret.rotation.y=wrapA(TK.tYaw-TK.h);
   const arc=chs().arc; if(arc){ const rel=clamp(wrapA(TK.tYaw-TK.h),-arc,arc); TK.tYaw=TK.h+rel; T.turret.rotation.y=rel; } const arcOk=!arc||Math.abs(wrapA(tgt-TK.h))<arc+0.15;
+  if(TK.redFlash>0){
+    TK.redFlash=Math.max(0,TK.redFlash-dt*6);
+    for(const m of Object.values(T.mats))m.emissive.setRGB(TK.redFlash*.9,0,0);
+  }
   T.root.updateMatrixWorld(true); T.gun.getWorldPosition(piv);
   const depL=chs().dep?chs().dep(T.turret.rotation.y):-0.32; TK.gPitch=gunPitch(TK.gPitch,solvePitch(piv.x,piv.y,piv.z,AIM.x,AIM.y,AIM.z,(wcur===1&&isRail())?RAILW:w),depL,dt); T.gun.rotation.x=-TK.gPitch;
   if(wswap>0) T.gun.rotation.x+=Math.sin((1-wswap/0.35)*Math.PI)*0.6;
+  if(TK.redFlash>0){
+    TK.redFlash=Math.max(0,TK.redFlash-dt*6);
+    for(const m of Object.values(T.mats))m.emissive.setRGB(TK.redFlash*.9,0,0);
+  }
   T.root.updateMatrixWorld(true); tankDamageUniforms(T);
   LINES.begin();
-  weaponsUpdate(dt,inp.fire&&(!LOC.safe||TUT.fire)&&!TK.dead&&arcOk); projUpdate(dt); predictImpact();
+  if(helpOpen||ctrlOpen||TK.dead||transit||SHD.on||LOC.safe&&!TUT.fire)storyTap=0;
+  weaponsUpdate(dt,(inp.fire||storyTap>now)&&(!LOC.safe||TUT.fire)&&!TK.dead&&arcOk); projUpdate(dt); predictImpact();
   navUpdate(dt); enemiesUpdate(dt); tgtUpdate(dt); arenaGlassTick(); brkUpdate(dt); bossUI(dt); dronesUpdate(dt); mlrsUpdate(dt); drvTick(dt); gibsUpdate(dt); pickupsUpdate(dt); fallersUpdate(dt); delaysUpdate(dt); holdUpdate(dt,now/1000); v9Update(dt,now/1000); v10Update(dt); v11Update(dt); v12Update(dt,now/1000);
   enemyShadows(); campShadows(); shadowsEnd(); cratesUpdate(dt,now); sfxLUpdate(dt); campDecorUpdate(now/1000); ridesUpdate(dt); victoryFlagsUpdate(dt,now/1000); tracksUpdate(dt); shockUpdate(dt); lightsT-=dt; if(lightsT<=0){ lightsT=0.5; lightsRefresh(); } lodUpdate(dt);
-  carsUpdate(dt); debUpdate(dt); rigidUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt); flashUpdate(dt); LINES.end();
+  streetFrame(dt);carsUpdate(dt); debUpdate(dt); rigidUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt); flashUpdate(dt); LINES.end();
   soldiersUpdate(dt,now/1000); zonesUpdate(); hqUpdate(); tutUpdate(dt,now/1000);
   T.beacon.visible=(now%1200)<600; SND.tick=Math.max(0,SND.tick-dt); SND.pk=Math.max(0,(SND.pk||0)-dt); SND.etk=Math.max(0,(SND.etk||0)-dt); SND.cl=Math.max(0,(SND.cl||0)-dt); ramCD-=dt;
   if(TK.hp<maxHP()*0.4&&!LOC.safe&&rnd()<0.25*(1-TK.hp/maxHP())+0.04){ const sm=mix3(P.dark,P.bg,0.2); SMOKE.spawn(TK.x-Math.sin(TK.h)*1.1,TK.y+1.6,TK.z-Math.cos(TK.h)*1.1,(rnd()-0.5)*0.6,1.4,(rnd()-0.5)*0.6,0.6,1.3,1.4,0.5,sm[0],sm[1],sm[2]); }
@@ -74,7 +87,7 @@ if(matchView){
             if(f.z<=0.)break;
             shade=min(shade,1.-f.z*(1.-smoothstep(3.65,4.,distance(arenaXZ,f.xy))));
           }
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.047,.09),.45*shade);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.047,.09),.56*shade);
           gl_FragColor.rgb+=.021*shade*step(.76,fract(gl_FragCoord.y*.25));
         }
         #include <dithering_fragment>`);
@@ -127,9 +140,9 @@ if(matchView){
     }
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
-    const contactsBuffer=[];
-    const predictionMap={size:NX*VS,height:groundH,meta:{water:LOC.water},scratch:contactsBuffer,
-      contacts:(x,z,h)=>tankContacts(x,z,contactsBuffer,h)};
+    let nearby=[];const contactsBuffer=[];
+    const predictionMap={district:LOC_ID,size:NX*VS,height:groundH,meta:{water:LOC.water},scratch:contactsBuffer,
+      contacts:(x,z,h)=>voxelContacts(x,z,contactsBuffer,h,duel?needleFoot:SAMP,VS,get)};
     return {predictionMap,renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
       sightMask(p,depth,flashes,time){
         flashZones.forEach((v,i)=>{
@@ -196,7 +209,7 @@ if(matchView){
       },
       drawRings(rings,p,own,enemy,dt,project){
         const {armor,ammo,label,name}=rings;
-        const weapon=BATTLE_WEAPONS[p.weapon], have=p.ammunition??0, frac=p.hp*.01;
+        const weapon=duel?DUEL_GUN:BATTLE_WEAPONS[p.weapon], have=p.ammunition??0, frac=p.hp*.01;
         const rr=own?3.35:2.75, size=rr/RING_K, y=ringY(p.x,p.z,rr*.8)+.1;
         const col=enemy?'#ff3b30':armCol(frac);
         rings.ghost=rings.ghost===null?frac:Math.max(frac,rings.ghost-dt*.5);
@@ -206,8 +219,15 @@ if(matchView){
           drawSegs(armor.R,frac,rings.ghost,col,rings.ghost-frac,null,own);
           drawAmmo(ammo.R,have/weapon.capacity,Math.PI/2-.12,p.weapon?weapon.capacity:1,'#ffc94a');
           label.style.setProperty('--armor-color',col);
-          label.innerHTML=`<span>${ARM_ICO}${Math.ceil(p.hp)}<small>/100</small></span><span>${AM_ICO[weapon.id]}${have}<small>/${weapon.capacity}</small></span>`;
+          const changedAmmo=rings.ammoKey!==p.weapon+':'+have;
+          const healed=p.hp>rings.hp;
+          if(changedAmmo||p.hp!==rings.hp){
+          rings.hp=p.hp;rings.ammoKey=p.weapon+':'+have;
+          label.innerHTML=`<span>${ARM_ICO}${Math.ceil(p.hp)}<small>/100</small></span><span>${AM_ICO[duel?"rail":weapon.id]}${have}<small>/${weapon.capacity}</small></span>`;
+          if(own&&changedAmmo)pulse(label.lastChild,[{transform:'translateY(-7px) rotateX(80deg)',opacity:.4},{transform:'translateY(1px) rotateX(-10deg)',opacity:1},{transform:'none'}],165);
+          if(own&&healed)pulse(label.firstChild,[{color:'#69ffc5',scale:'1.32'},{scale:'1'}],360);
           label.setAttribute('aria-label',`Броня ${Math.ceil(p.hp)} из 100. ${weapon.name}, ${have} из ${weapon.capacity}`);
+          }
         }
         armor.mesh.scale.set(size,1,size);armor.mesh.position.set(p.x,y,p.z);armor.mesh.material.opacity=.72;
         ammo.mesh.scale.set(size,1,size);ammo.mesh.position.set(p.x,y+.015,p.z);ammo.mesh.material.opacity=.85;
@@ -233,6 +253,7 @@ if(matchView){
         pivot:tank.gun.getWorldPosition(piv).toArray(),
         muzzles:[tank.mgMuz[0].getWorldPosition(muz).toArray(),tank.cnMuz.getWorldPosition(muz).toArray()]}),
       resetMap(){
+        fixtures.forEach(f=>f.used=false);jets.length=arcsFX.length=0;
         tracksClear();trails.clear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
         grid.set(original);
@@ -269,6 +290,10 @@ if(matchView){
           if(!material) continue;
           const x=i%NX, y=Math.floor(i/(NX*NZ)), z=Math.floor(i/NX)%NZ;
           if(observable((x+.5)*VS,(z+.5)*VS)) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
+          if(fromRam.has(i)&&y*VS<1.6&&(material===M.METAL||material===M.CRED)&&observable((x+.5)*VS,(z+.5)*VS)){
+            const driver=nearby.find(p=>p.hp&&Math.hypot(p.x-x*VS,p.z-z*VS)<3.6)||TK;
+            breakFixture((x+.5)*VS,(z+.5)*VS,driver.vx,driver.vz);
+          }
           grid[i]=0; markDirty(x,y,z);
         }
         for(const ci of dirty){buildChunk(ci);changed.add(ci);}
@@ -294,6 +319,10 @@ if(matchView){
         }
         return impacts;
       },
+      crashFx(c){
+        if(c.speed>5)shake=Math.max(shake,Math.min(.85,c.speed*.063));
+        materialBurst(c.x,c.y,c.z,c.m);
+      },
       impactFx(event,anchor){
         const {x,y,z,kind,weapon}=event;
         if(kind==='rail'){
@@ -306,11 +335,13 @@ if(matchView){
           else addBulletDecal(event,anchor);
           FIRE.spawn(x,y+.025,z,0,.18,0,.21,1,.10,.85,1,.75,.36);
           SMOKE.spawn(x,y+.03,z,0,.6,0,.28,.8,.34,.34,...P.dark);
+          if(event.tank)skipTracer(x,y,z);
           if(kind==='hard')hitSpark(x,y,z,-event.nx,-event.nz,8);
           return;
         }
         if(kind==='ground'||kind==='wreck')addMark({t:0,x,z,r:kind==='wreck'?1.7:weapon===1?.82:.65});
         if(y<.6&&inWater(x,z))waterPulse(x,z,1.5);
+        if(kind==='wreck')for(let i=0;i<10+detailLevel*5;i++)debSpawn(x,y,z,(rnd()-.5)*12,2+rnd()*7,(rnd()-.5)*12,...(i%3?P.metal:P.rust),.09+rnd()*.23);
         const scale=kind==='wreck'?1.6:1;
         groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
         sparkBurst(x,y,z,Math.round(18*scale));
@@ -379,14 +410,19 @@ if(matchView){
           mark.anchor.getWorldQuaternion(_q);
           mark.mesh.quaternion.setFromUnitVectors(decalZ,decalPose.copy(mark.normal).applyQuaternion(_q));
         }
-        debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);
+        streetFrame(dt,nearby,visible);debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);
         flashUpdate(dt,visible); LINES.end();
         if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; }
       },
+      cameraPref,
       follow(player,opponents,dt,width,height,angle,range,look){
+        nearby=opponents;
+        shadowsBegin();
+        for(const p of opponents)if(p.hp)shadowAdd(p.x,p.z,duel?4.5:3.9,p.y-groundH(p.x,p.z),.45);
+        shadowsEnd();
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
-        camUpdate(dt,look); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        camUpdate(dt,look,pace(player)); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();
@@ -414,5 +450,5 @@ function dbgBoss(t){ const i=STORY.findIndex(m=>m.boss&&m.k===t); if(i<0||transi
   if(menuOpen) $('#bMenu').click(); TK.hp=Math.max(TK.hp,maxHP()); toast('Отладка · бой: '+(ENAME[t]||t)); goLocation(STORY[i].loc,DBG_SIDE[STORY[i].loc]); }
 $('#bDbg').addEventListener('click',()=>{ const r=$('#dbgBoss'); r.hidden=!r.hidden; $('#bDbg').textContent=r.hidden?'Отладка ▸':'Отладка ▾'; });
 document.querySelectorAll('#dbgBoss [data-boss]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); dbgBoss(b.dataset.boss); }));
-window.__dbg={meiChat:()=>meiChat(),get MEI_TANK(){return MEI_TANK},get MEI_BUY(){return MEI_BUY},setAimMode:m=>{ aimMode=m; },get TRAIN(){return TRAIN},get FORD(){return FORD},get TOWER(){return TOWER},get PROT(){return PROT},get WAVE(){return WAVE},get FAIL(){return FAIL},get CAMPP(){return CAMPP},get RAGS(){return RAGS},get BUBS(){return BUBS},get CHAT(){return CHAT},get JAM(){return JAM},get MEI(){return MEI},get VOX_W(){return VOX_W},pplTank,ragStart,civDie,pplSay,chatReinf,chatTick,meiAdvice,storyKind,towerFall,CLOUD,cloudNow,cloudMerge,cloudArrive,cloudTick,LION_AIM,tankFoot,FOOT,footSet,tankContacts,tankVsPost,lampTryDodge,lampSidestep,SHRC,FLEET_FOOT,makeMechanic,makeLyingMech,mechIdle,lyingUpdate,makeTank,MD,TUT,get TUT_W1(){return TUT_W1},get TUT_TG(){return TUT_TG},tutRestart,tutHintShow,get ctrlOpen(){return ctrlOpen},get mcOpen(){return mcOpen},VFLAGS,victoryFlag,flagAmbush,get ENTRY(){return ENTRY},sfxDrumRoll,get GAMB(){return GAMB},HQ,get LAMPS(){return LAMPS},dbgWall,coverFind,coverAt,lifeTry,lifeBusy,mlrsVK,AMMO_CAP,wrapA,get PAUSED(){return PAUSED},findLock,DRV,drvKill,drvBossWin,drvSync,drvTop,drvOpen,drvTab,drvCardOpen,drvNote,medalsCheck,get MEDALS(){return MEDALS},get AVATARS(){return AVATARS},get MLRS(){return MLRS},tankStep:(dt,inp)=>tankUpdate(dt,inp),mlrsPress,rszBogies,enemyHit,enemiesLeft,droneDie,get LOC_ID(){return LOC_ID},get WEAP(){return WEAP},get BOSS(){return BOSS},ARENA,get transit(){return transit},GD,gdLaunch,gdBoom,EW,rdDie,MAG,magPress,makePickup,CDK,get gdOk(){return gdOk()},autoQ,CAS,sun,SHR,get REALSH(){return REALSH},get GTILE(){return GTILE},DYN,get qMode(){return qMode},ARM,civMake,gaitPose,makeSoldier,CIVL:CIV,GAR,losClear,navOk,CHASSIS,selectTank,SHD,STL,BEE,shieldToggle,get tank(){return tank},buildGameTank,forceWin:()=>completeMission(),killTank,STORY,MXTRA,SEEN,radioSay,openMC,zontOn,eShoot,get proj(){return proj},RDR,ART,CIV,FLG,TLS,AIMIDLE,useArt,computeFlagPoints,flagPoints,MISSIONS,missionAt,objUI,get LOCS(){return LOCS},TK,UP,ST,updateWeaponUI,get LOC(){return LOC_ID},get Q(){return Q},goLocation,openGarage,closeGarage,rebuild,explode:(x,z)=>explode(x,1,z,1.7,1,0,-1,0,'shell',null),
+window.__dbg={get fixtures(){return fixtures},get jets(){return jets},get arcsFX(){return arcsFX},ram,meiChat:()=>meiChat(),get MEI_TANK(){return MEI_TANK},get MEI_BUY(){return MEI_BUY},setAimMode:m=>{ aimMode=m; },get TRAIN(){return TRAIN},get FORD(){return FORD},get TOWER(){return TOWER},get PROT(){return PROT},get WAVE(){return WAVE},get FAIL(){return FAIL},get CAMPP(){return CAMPP},get RAGS(){return RAGS},get BUBS(){return BUBS},get CHAT(){return CHAT},get JAM(){return JAM},get MEI(){return MEI},get VOX_W(){return VOX_W},pplTank,ragStart,civDie,pplSay,chatReinf,chatTick,meiAdvice,storyKind,towerFall,CLOUD,cloudNow,cloudMerge,cloudArrive,cloudTick,LION_AIM,tankFoot,FOOT,footSet,tankContacts,tankVsPost,lampTryDodge,lampSidestep,SHRC,FLEET_FOOT,makeMechanic,makeLyingMech,mechIdle,lyingUpdate,makeTank,MD,TUT,get TUT_W1(){return TUT_W1},get TUT_TG(){return TUT_TG},tutRestart,tutHintShow,get ctrlOpen(){return ctrlOpen},get mcOpen(){return mcOpen},VFLAGS,victoryFlag,flagAmbush,get ENTRY(){return ENTRY},sfxDrumRoll,get GAMB(){return GAMB},HQ,get LAMPS(){return LAMPS},dbgWall,coverFind,coverAt,lifeTry,lifeBusy,mlrsVK,AMMO_CAP,wrapA,get PAUSED(){return PAUSED},findLock,DRV,drvKill,drvBossWin,drvSync,drvTop,drvOpen,drvTab,drvCardOpen,drvNote,medalsCheck,get MEDALS(){return MEDALS},get AVATARS(){return AVATARS},get MLRS(){return MLRS},tankStep:(dt,inp)=>tankUpdate(dt,inp),mlrsPress,rszBogies,enemyHit,enemiesLeft,droneDie,get LOC_ID(){return LOC_ID},get WEAP(){return WEAP},get BOSS(){return BOSS},ARENA,get transit(){return transit},GD,gdLaunch,gdBoom,EW,rdDie,MAG,magPress,makePickup,CDK,get gdOk(){return gdOk()},autoQ,CAS,sun,SHR,get REALSH(){return REALSH},get GTILE(){return GTILE},DYN,get qMode(){return qMode},ARM,civMake,gaitPose,makeSoldier,CIVL:CIV,GAR,losClear,navOk,CHASSIS,selectTank,SHD,STL,BEE,shieldToggle,get tank(){return tank},buildGameTank,forceWin:()=>completeMission(),killTank,STORY,MXTRA,SEEN,radioSay,openMC,zontOn,eShoot,get proj(){return proj},RDR,ART,CIV,FLG,TLS,AIMIDLE,useArt,computeFlagPoints,flagPoints,MISSIONS,missionAt,objUI,get LOCS(){return LOCS},TK,UP,ST,updateWeaponUI,get LOC(){return LOC_ID},get Q(){return Q},goLocation,openGarage,closeGarage,rebuild,explode:(x,z)=>explode(x,1,z,1.7,1,0,-1,0,'shell',null),
   crater:(x,z)=>craterAt(x,z,1.6,0.3),sim:(n)=>{const o=[];for(let i=0;i<n;i++){tankUpdate(1/60,{throttle:1,steer:0,hb:false,joy:null,fire:false});if(i%4===0)o.push([+TK.z.toFixed(1),+TK.y.toFixed(3),+TK.pitch.toFixed(3),TK.air?1:0]);}return o;},damage:(a,dx,dz)=>damageTank(a,dx,dz,0),groundH,GATES,get gx(){return gx},get GS(){return GS},get ROADS(){return ROADS},get VS(){return VS},get,raycast,RH,get XRK(){return xrK},XR,HOLD,NAV,navPath,VEHS,pvSet,pvRender,renderer,scene,CRATES,get hitStop(){return hitStop},ENEMIES,PICKUPS,DRONES,MS,AIM,spawnEnemy,killEnemy,eRemove,LOC_STATE,toScreen,craterAt,get xr(){return XR.r.value},get wcur(){return wcur},switchWeapon};

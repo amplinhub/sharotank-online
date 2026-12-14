@@ -1,3 +1,4 @@
+import {needleOverlap} from '../lib/feel.js';
 import {clamp,wrapA} from '../lib/drive.js';
 import {moveBattleTank,aimBattleTank} from '../lib/battle-motion.js';
 import {IGLA_HEIGHT,WRECK_SOLID} from '../lib/battle-rules.js';
@@ -31,7 +32,7 @@ export class LocalMotion {
     const duel=state.mode==='duel';
     const arena=this.arena={map,duel,pivot:duel?IGLA_HEIGHT:2,
       passable:(x,z,h)=>x>=1.6&&z>=1.6&&x<=map.size-1.6&&z<=map.size-1.6&&!map.contacts(x,z,h),
-      clearOfTanks:(p,x,z)=>!bodies.some(q=>(q.x-x)**2+(q.z-z)**2<5.76)};
+      clearOfTanks:(p,x,z,h=p.h)=>!bodies.some(q=>duel?needleOverlap(x,z,h,q):(q.x-x)**2+(q.z-z)**2<5.76)};
     const p={...self,yV:self.vy,jyaw,joyRev,air,wet,bodyPitchV,rollV,previousSpeed,acceleration,fastTime,aimKick,pitchKick,following:state.pilot.following};
     this.history=this.history.filter(f=>f.seq>ack);
     for(const f of this.history)step(arena,p,f.input,f.dt);
@@ -44,7 +45,7 @@ export class LocalMotion {
     const err=this.offset??={};
     for(const k of axes)err[k]=(err[k]||0)+delta(prev,p,k);
     if(Math.hypot(err.x,err.z)>2)this.offset=null;
-    this.tau=distance<.05 ? .045 : distance<.3 ? .055 : distance<1 ? .036 : .022;
+    this.tau=distance<.05 ? .07 : distance<.3 ? .085 : distance<1 ? .036 : .022;
   }
   frame(input,dt){
     if(!this.base)return null;
@@ -57,7 +58,7 @@ export class LocalMotion {
     if(this.offset){
       const decay=Math.exp(-dt/this.tau);
       for(const k of axes)view[k]+=this.offset[k]*=decay;
-      if(!this.arena.passable(view.x,view.z,view.h)||!this.arena.clearOfTanks(p,view.x,view.z)){
+      if(!this.arena.passable(view.x,view.z,view.h)||!this.arena.clearOfTanks(p,view.x,view.z,view.h)){
         view.x=p.x;view.z=p.z;view.h=p.h;this.offset=null;
       }
     }

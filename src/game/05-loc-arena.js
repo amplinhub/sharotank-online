@@ -12,7 +12,8 @@ function ocyl(cx,cy,cz,r,hl,yaw,pitch,roll,m,ri){ const R=Math.hypot(r,hl), a=c(
     const x1=wx*cY-wz*sY, z1=wx*sY+wz*cY, y2=wy*cP+z1*sP, z2=-wy*sP+z1*cP, lx=x1*cR+y2*sR, ly=-x1*sR+y2*cR, q=lx*lx+ly*ly;
     if(Math.abs(z2)>hl||q>r2||q<i2) continue; const v=fn?m(lx,ly,z2):m; if(v>=0) put(x,y,z,v); } }
 /* half-world mirror: fortifications are built once on the first half and copied voxel-for-voxel, so both teams get the same cover */
-function mirrorHalf(axis,lamp0){ if(axis==='z'){ const hz=NZ>>1; for(let y=0;y<NY;y++) for(let z=0;z<hz;z++){ const r=NX*(z+NZ*y); grid.copyWithin(NX*((NZ-1-z)+NZ*y),r,r+NX); } }
+function mirrorHalf(axis,lamp0){
+  for(const f of fixtures.slice())fixtures.push(axis==='z'?{...f,z:WZ-f.z}:{...f,x:WX-f.x}); if(axis==='z'){ const hz=NZ>>1; for(let y=0;y<NY;y++) for(let z=0;z<hz;z++){ const r=NX*(z+NZ*y); grid.copyWithin(NX*((NZ-1-z)+NZ*y),r,r+NX); } }
   else { const hx=NX>>1; for(let y=0;y<NY;y++) for(let z=0;z<NZ;z++){ const r=NX*(z+NZ*y); for(let x=0;x<hx;x++) grid[r+NX-1-x]=grid[r+x]; } }
   const n=LAMPS.length; for(let i=lamp0;i<n;i++){ const l=Object.assign({},LAMPS[i]); if(axis==='z') l.z=WZ-l.z; else l.x=WX-l.x; LAMPS.push(l); } }
 /* side helper: s=0 first half (as written), s=1 mirrored; X/Z map a first-half coordinate to the given side */
@@ -336,7 +337,7 @@ function paintJunk(s){ const dirt=mix3(P.side,[0.42,0.34,0.24],0.4), oil=mix3(di
 /* ---------- 3. CAR DEALERSHIP (east of the River quarter) · mirror across z=80 · gate W ---------- */
 const AUTO_BEDS=[[3,3,19,10],[26,3,70,9],[90,3,103,9],[118,3,146,9],[151,3,158,20],[151,42,158,60],[42,66,60,72.5],[100,67,122,72.5]];
 const AUTO_ROWS=[[17,22.2,1],[23.4,28.6,-1],[35.6,40.8,1],[42,47.2,-1],[54.2,59.4,1]], AUTO_MED=[22.8,41.4];
-function bigLamp(x,z){ box(x-0.18,0,z-0.18,x+0.18,8.2,z+0.18,M.METAL); box(x-1.6,8.0,z-0.12,x+1.6,8.25,z+0.12,M.METAL);
+function bigLamp(x,z){ fixtures.push({x,z,big:true}); box(x-0.18,0,z-0.18,x+0.18,8.2,z+0.18,M.METAL); box(x-1.6,8.0,z-0.12,x+1.6,8.25,z+0.12,M.METAL);
   for(const s of [-1,1]){ box(x+s*1.6-0.4,7.75,z-0.3,x+s*1.6+0.4,8.0,z+0.3,M.LAMP); LAMPS.push({x:x+s*1.6,y:7.85,z,r:5.2,col:'lamp',size:3.4}); }
   cyl(x,z,1.15,0,0.85,(X,Y,Z)=>{ const a=Math.atan2((Z+0.5)*VS-z,(X+0.5)*VS-x); return (((a+4)*3)|0)%2?M.AWN:M.MID; },0.35); }
 function parkSign(x,z){ box(x-0.06,0,z-0.06,x+0.06,2.4,z+0.06,M.METAL); box(x-0.6,2.0,z-0.1,x+0.6,3.3,z+0.1,M.CBLUE); box(x-0.32,2.15,z-0.14,x-0.14,3.1,z+0.14,M.WALL); box(x-0.14,2.92,z-0.14,x+0.25,3.1,z+0.14,M.WALL); box(x-0.14,2.56,z-0.14,x+0.25,2.72,z+0.14,M.WALL); box(x+0.17,2.7,z-0.14,x+0.3,2.95,z+0.14,M.WALL); }

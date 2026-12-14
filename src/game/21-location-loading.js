@@ -4,7 +4,7 @@ let ready=false;
 function spotFree(x0,z0,x1,z1,h){ if(x0<3||z0<3||x1>WX-3||z1>WZ-3) return false; for(let x=c(x0);x<=c(x1);x++) for(let z=c(z0);z<=c(z1);z++){ if(inWater(x*VS,z*VS)) return false; for(let y=1;y<=c(h||1.4);y++) if(get(x,y,z)) return false; } return true; }
 function benchZ(x,z){ box(x-0.22,0.42,z-0.85,x+0.22,0.55,z+0.85,M.FURN); box(x-0.24,0.55,z-0.85,x-0.1,1.0,z+0.85,M.FURN); box(x-0.18,0,z-0.75,x+0.18,0.42,z-0.6,M.METAL); box(x-0.18,0,z+0.6,x+0.18,0.42,z+0.75,M.METAL); }
 function binAt(x,z){ cyl(x,z,0.28,0,0.85,M.METAL); cyl(x,z,0.32,0.85,0.95,M.DARK); }
-function hydrant(x,z){ cyl(x,z,0.16,0,0.7,M.CRED); cyl(x,z,0.2,0.7,0.8,M.CRED); box(x-0.28,0.4,z-0.07,x+0.28,0.52,z+0.07,M.CRED); }
+function hydrant(x,z){ fixtures.push({x,z,jet:true}); cyl(x,z,0.16,0,0.7,M.CRED); cyl(x,z,0.2,0.7,0.8,M.CRED); box(x-0.28,0.4,z-0.07,x+0.28,0.52,z+0.07,M.CRED); }
 function planter(x,z,R){ box(x-0.6,0,z-0.6,x+0.6,0.55,z+0.6,M.WALL); sphere(x,0.95,z,0.6,R()<0.25?M.BLOS:M.LEAF,0.3); }
 function bollards(x,z,vert){ for(const k of [-1,0,1]){ const bx=vert?x:x+k*1.2, bz=vert?z+k*1.2:z; cyl(bx,bz,0.13,0,0.85,M.METAL); box(bx-0.14,0.62,bz-0.14,bx+0.14,0.7,bz+0.14,M.LAMP); } }
 function railing(x,z,len,vert){ for(let k=0;k<=len;k+=1.5){ const px=vert?x:x+k, pz=vert?z+k:z; box(px-0.07,0,pz-0.07,px+0.07,0.95,pz+0.07,M.METAL); }
@@ -38,9 +38,16 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); clearW
   if(SMOKE){ scene.remove(SMOKE.mesh); scene.remove(FIRE.mesh); SMOKE.geo.dispose(); FIRE.geo.dispose(); }
   setSmoke(new Puffs(qq.puffs,false),new Puffs(Math.round(qq.puffs*0.5),true));
   marks.length=0; destroyed=0; dirty.clear(); FLOORS.length=0; VEHS.length=0; tracksClear(); for(const m of TRINGS) m.visible=false;
-  LOC.gen(mulberry32(7)); streetDress(LOC_ID,mulberry32(11)); for(const cr of CARS) cr.n0=carCount(cr); lastDestroyed=0;
+  cratesToPush.length=0;fixtures.length=jets.length=arcsFX.length=0;
+  LOC.gen(mulberry32(7));swipeGuide=false;
+  if(BATTLE_MAPS.includes(LOC_ID)&&WX===160){
+    for(const x of [22,46,114,138])for(const z of [34,70,90,126]){
+      if(spotFree(x-.6,z-.6,x+.6,z+.6))hydrant(x,z);
+    }
+  }
+ streetDress(LOC_ID,mulberry32(11)); for(const cr of CARS) cr.n0=carCount(cr); lastDestroyed=0;
   const st=LOC.safe?null:LOC_STATE[LOC_ID]; if(st&&st.Q===q){ grid=st.grid; st.cars.forEach((d,i)=>{ if(CARS[i]&&d) CARS[i].dead=true; }); }
-  for(let i=0;i<chunks.length;i++) buildChunk(i); makeLampVisuals();
+  for(let i=0;i<chunks.length;i++) buildChunk(i); makeLampVisuals(); citySetup();gateSetup();
   for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),new THREE.MeshBasicMaterial({color:0xffffff})); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,WATER_Y,(r[1]+r[3])/2); m.userData.water=1; addExtra(m); }
   if(LOC_ID==='camp'){ for(const [x,z,ry] of SOLDIER_SPOTS){ const s=makeSoldier(x,z,ry,scene); EXTRAS.push(s.g); SOLDIERS.push(s); } }
   scene.fog.near=LOC.fog[0]; scene.fog.far=LOC.fog[1];

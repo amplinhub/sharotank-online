@@ -251,14 +251,14 @@ function garFloorText(g,sx,sz){ const nm=((CHASSIS[UP.tank]||CHASSIS.base).name|
 function setGarView(){ const W=innerWidth,H=innerHeight, portrait=W<H&&W<=820; GAR.cam.aspect=W/H; GAR.cam.fov=portrait?50:32;
   if(portrait) GAR.cam.setViewOffset(W,H,0,H*0.27,W,H); else { const pw=Math.min(430,W*0.44); GAR.cam.setViewOffset(W,H,pw/2,0,W,H); }
   GAR.cam.updateProjectionMatrix(); }
-function garRebuildModel(){ if(GAR.model){ GAR.turn.remove(GAR.model.root); disposeTank(GAR.model); } GAR.model=makeTank(true,GAR.mode==='park'&&GAR.pick!==UP.tank?Object.assign({},UP,(UP.per&&UP.per[GAR.pick])||perDefault(GAR.pick),{tank:GAR.pick}):UP); garApplyView(); GAR.model.root.position.y=0.16; GAR.model.root.scale.setScalar((CHASSIS[GAR.model.chid]||CHASSIS.base).garS||1); GAR.turn.add(GAR.model.root); garApplyView(); }
+function garRebuildModel(){ endInstall(); if(GAR.model){ GAR.turn.remove(GAR.model.root); disposeTank(GAR.model); } GAR.model=makeTank(true,GAR.mode==='park'&&GAR.pick!==UP.tank?Object.assign({},UP,(UP.per&&UP.per[GAR.pick])||perDefault(GAR.pick),{tank:GAR.pick}):UP); garApplyView(); GAR.model.root.position.y=0.16; GAR.model.root.scale.setScalar((CHASSIS[GAR.model.chid]||CHASSIS.base).garS||1); GAR.turn.add(GAR.model.root); garApplyView(); }
 function garApplyView(){ if(!GAR.model) return; const w=(CHASSIS[GAR.model.chid]||CHASSIS.base).w; let v=GAR.view; if(v!=='cn'&&!w.includes(0)) v='cn'; if(v==='cn'&&!w.includes(1)) v='mg'; GAR.model.mg.visible=v==='mg'; GAR.model.cn.visible=v==='cn'; }
 function openGarage(mode){ if(GAR.open||TK.dead||FADE.busy) return; FADE.busy=true; fadeOn(); setTimeout(()=>{ FADE.busy=false; openGarage0(mode); fadeOff(); },180); }
 function openGarage0(mode){ if(GAR.open||TK.dead) return; sNz(0.5,'bandpass',700,0.8,0.08,0.1); sO(160,90,0.35,0.06,'sine'); GAR.mode=mode||'gar'; GAR.pick=UP.tank||'base'; $('#gTitle').innerHTML=GAR.mode==='park'?'АВТОПАРК <span class="cjk">车队</span>':`ГАРАЖ <span class="cjk">车库</span><small>${chs().name} · улучшения этого танка</small>`; $('#gHull').hidden=GAR.mode==='park'; $('#gPick').hidden=GAR.mode!=='park'; if(!GAR.scene) garInit(); GAR.dG.visible=GAR.mode!=='park'; GAR.dP.visible=GAR.mode==='park'; for(const g of GAR.lo) g.visible=Q==='low'; for(const g of GAR.hi) g.visible=Q!=='low'; garPalette(); GAR.open=true; document.body.classList.add('garage'); $('#garage').hidden=false;
   TK.vx=TK.vz=TK.vF=0; mouse.down=false; GAR.view=(wcur<2?wcur:lastMain)===1?'cn':'mg'; GAR.ang=0.75; GAR.idle=0; garRebuildModel(); setGarView(); renderGarage(); sfxWrench(); $('#gMeiAv').innerHTML=RAV.mei; $('#gMei').hidden=true; meiGarageOpen(); }
 function closeGarage(){ if(!GAR.open||FADE.busy) return; FADE.busy=true; fadeOn(); setTimeout(()=>{ FADE.busy=false; closeGarage0(); fadeOff(); },180); }
 function garOccReset(){ for(const [o] of GOCC.fade) if(o.userData.occM){ o.material=o.userData.occM0; o.userData.occM.dispose(); o.userData.occM=null; } GOCC.fade.clear(); }
-function closeGarage0(){ if(!GAR.open) return; garOccReset(); sNz(0.4,'bandpass',1000,0.8,0.06,0.05); sO(90,170,0.3,0.05,'sine'); GAR.open=false;
+function closeGarage0(){ endInstall(); if(!GAR.open) return; garOccReset(); sNz(0.4,'bandpass',1000,0.8,0.06,0.05); sO(90,170,0.3,0.05,'sine'); GAR.open=false;
   if(GAR.mode==='gar'&&LOC_ID==='camp'&&needsHangarTraining()){ MS.camp.hangarTraining=2; objUI(); radioSay('Теперь заезжай в штаб за следующим заданием.','mei'); }
   document.body.classList.remove('garage'); $('#garage').hidden=true;
   const DR=GAR.mode==='park'?{x:27.5,z:63.3,h:Math.PI/2}:CAMP_DOOR; STL.on=false; buildGameTank(); updateWeaponUI(); Object.assign(TK,{x:DR.x,z:DR.z,h:DR.h,tYaw:DR.h,vx:0,vz:0,vF:0,prevVF:0,aL:0}); save(); canvas.focus(); }
@@ -297,8 +297,8 @@ $('#gpanel').addEventListener('click',e=>{ const b=e.target.closest('button'); i
   if(b.id==='gRepair'){ const mh=maxHP(), miss=Math.max(0,mh-TK.hp); const amt=Math.min(miss,ST.scrap/0.6); const frac=miss>0?amt/miss:1; ST.scrap=Math.max(0,ST.scrap-Math.ceil(amt*0.6-1e-6)); TK.hp+=amt; if(TK.hp>mh-0.5) TK.hp=mh;
     for(let i=0;i<5;i++) TK.dmgS[i]*=(1-frac); if(frac>=0.999) TK.dmgS.fill(0); sfxWrench(); renderGarage(); save(); if(amt>0) meiBuy('rep'); return; }
   if(b.dataset.buy){ const u=UPDEF.find(x=>x.k===b.dataset.buy), l=UP[u.k]; if(l>=u.max) return; const cost=u.cost[l]; if(ST.scrap<cost) return; ST.scrap-=cost; UP[u.k]=l+1;
-    if(u.k==='armor') TK.hp+=(ARM_HP[l+1]-ARM_HP[l])*chs().hp; if(u.k==='ammo') refillAmmo(); if(u.v) GAR.view=u.v; sfxBuy(); garRebuildModel(); renderGarage(); save(); meiBuy(u.k); return; }
-  if(b.dataset.mg){ const k=b.dataset.mg, m=MGS[k]; if(!UP.own[k]){ if(ST.scrap<m.cost) return; ST.scrap-=m.cost; UP.own[k]=1; sfxBuy(); meiBuy('mg'); } else sfxClick(); UP.mg=k; GAR.view='mg'; garRebuildModel(); renderGarage(); save(); } });
+    if(u.k==='armor') TK.hp+=(ARM_HP[l+1]-ARM_HP[l])*chs().hp; if(u.k==='ammo') refillAmmo(); if(u.v) GAR.view=u.v; sfxBuy(); installModel(u.k); renderGarage(); save(); meiBuy(u.k); return; }
+  if(b.dataset.mg){ const k=b.dataset.mg, m=MGS[k]; if(!UP.own[k]){ if(ST.scrap<m.cost) return; ST.scrap-=m.cost; UP.own[k]=1; sfxBuy(); meiBuy('mg'); } else sfxClick(); UP.mg=k; GAR.view='mg'; installModel('mg'); renderGarage(); save(); } });
 $('#gpanel').addEventListener('pointerover',e=>{ const c_=e.target.closest('[data-view]'); if(!c_||!c_.dataset.view||c_.dataset.view===GAR.view) return; GAR.view=c_.dataset.view; garApplyView(); document.querySelectorAll('#gpanel .gcard').forEach(x=>x.classList.toggle('focus',x.dataset.view===GAR.view)); });
 /* v30.8: workshop ambience in the garage and the motor pool — a hammer now and then, a power tool, the lift */
 const GAMB={t:2.5,last:''};
@@ -308,7 +308,13 @@ function garAmb(dt){ if(!SND.ctx||SND.muted) return; GAMB.t-=dt; if(GAMB.t>0) re
   else if(k==='tool'){ const d=1.2+rnd()*1.6, f=260+rnd()*120; sO(f*0.5,f,0.25,0.02,'sawtooth'); setTimeout(()=>{ sO(f,f*1.06,d,0.025,'sawtooth'); sNz(d,'highpass',4200,0.8,0.022); },220); setTimeout(()=>sO(f,f*0.3,0.5,0.02,'sawtooth'),220+d*1000); }
   else if(k==='lift'){ sO(62,82,2.4,0.05,'sine'); sO(124,160,2.4,0.018,'triangle'); setTimeout(()=>{ sNz(0.5,'highpass',2500,0.7,0.03); sO(140,60,0.18,0.06,'square'); },2400); }
   else { sNz(0.35,'highpass',3500,1,0.04); setTimeout(()=>sNz(0.25,'highpass',3800,1,0.03),450); } }
-function garUpdate(dt,t){ GAR.idle+=dt; garAmb(dt); if(GAR.idle>2.5&&!GAR.drag) GAR.ang+=dt*0.22; const r=GAR.dist*(innerWidth<innerHeight?1.25:1);
+function garUpdate(dt,t){
+  if(GAR.install){
+    const i=GAR.install;i.t+=dt;
+    i.mat.opacity=(.72+.28*Math.cos(i.t*13))*clamp((1.25-i.t)*2,0,1);
+    if(i.t>=1.25)endInstall();
+  }
+ GAR.idle+=dt; garAmb(dt); if(GAR.idle>2.5&&!GAR.drag) GAR.ang+=dt*0.22; const r=GAR.dist*(innerWidth<innerHeight?1.25:1);
   GAR.cam.position.set(Math.sin(GAR.ang)*r,GAR.hgt,Math.cos(GAR.ang)*r); GAR.cam.lookAt(0,1.15,0);
   const M_=GAR.model; if(M_){ for(const sp of M_.spinners) sp.rotation.y+=dt*2.5; for(const b of M_.barrels) b.rotation.z+=dt*0.6; M_.beacon.visible=(t%1200)<600; tankDamageUniforms(M_); }
   const ts=t/1000, park=GAR.mode==='park'; GAR.mech.g.visible=park; GAR.mech2.g.visible=park; for(const L of GAR.lie) L.g.visible=!park;
@@ -327,3 +333,37 @@ function garOcclude(dt){ const M_=GAR.model; if(!M_) return;
     if(o.userData.occM){ o.userData.occM.opacity=f.a*(o.userData.occM0.opacity==null?1:o.userData.occM0.opacity); o.userData.occM.depthWrite=f.a>0.9; }
     if(f.t<=0&&f.a>0.995){ if(o.userData.occM){ o.material=o.userData.occM0; o.userData.occM.dispose(); o.userData.occM=null; } GOCC.fade.delete(o); } } }
 
+
+// Compare local geometry before and after installation, ignoring the animated turntable.
+function garageParts(model){
+  const found=new Map();
+  model.root.traverse(o=>{
+    if(!o.isMesh||o.material===outlineMat)return;
+    const path=[];
+    for(let p=o;p!==model.root;p=p.parent)path.push(...p.position.toArray(),...p.scale.toArray());
+    const key=JSON.stringify([o.geometry.type,o.geometry.parameters,o.material?.color?.getHex(),path]);
+    found.set(key,o);
+  });
+  return found;
+}
+function installModel(key){
+  const old=garageParts(GAR.model);
+  garRebuildModel();
+  const T=GAR.model,parts=[];
+  for(const [k,o] of garageParts(T))if(!old.has(k))parts.push(o);
+  if(!parts.length){
+    const node=({rk:T.rk,cal:T.cn,load:T.cn,mg:T.mg,stab:T.turret})[key]||T.susp;
+    node.traverse(o=>{if(o.isMesh&&o.material!==outlineMat)parts.push(o);});
+  }
+  const mat=new THREE.LineBasicMaterial({color:0xffda77,transparent:true,depthWrite:false});
+  const lines=parts.slice(0,90).map(o=>{
+    const l=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,35),mat);
+    l.scale.setScalar(1.015);l.renderOrder=12;o.add(l);return l;
+  });
+  GAR.install={mat,lines,t:0};
+}
+function endInstall(){
+  if(!GAR.install)return;
+  for(const l of GAR.install.lines){l.parent?.remove(l);l.geometry.dispose();}
+  GAR.install.mat.dispose();GAR.install=null;
+}

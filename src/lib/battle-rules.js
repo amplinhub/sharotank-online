@@ -3,7 +3,7 @@ import {clamp,wrapA,CANNON,CANNON_DAMAGE,BASE_RELOAD} from './drive.js';
 export const BATTLE_MAPS = ['cem','junk','auto'];
 export const BATTLE_MAP_NAMES = {cem:'Кладбище',junk:'Свалка',auto:'Парковка'};
 export const BATTLE_MODES = ['ffa','duel'];
-export const BATTLE_PROTOCOL = 4;
+export const BATTLE_PROTOCOL = 5;
 export const ROOM_LIMIT = 8;
 export const DUEL_GUN = {...CANNON,name:'Рельсотрон',id:'cn',capacity:30,speed:240,g:0,radius:1.35,reload:1.65,life:1.6};
 export const IGLA_HEIGHT=1.78;

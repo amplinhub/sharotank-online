@@ -858,3 +858,31 @@ body.arena-driving #bFire.on{color:#0a1322}
 #arenaLink:not([data-kind=failed]) #arenaLinkExit{display:none}
 #arenaLink[data-kind=failed]{display:grid;gap:12px;top:50%;transform:translate(-50%,-50%)}
 #arenaLink[data-kind=failed] button{font-size:14px;padding:12px}
+
+/* Compact sight and match feedback */
+.focusRing,.confirmMark{position:absolute;pointer-events:none;inset:-7px;display:grid;place-items:center}
+.focusRing{border-radius:50%;background:conic-gradient(#ffca55 var(--fill),#06132188 0);mask:radial-gradient(closest-side,transparent 90%,#000 92%);opacity:.96}
+.focusRing.charged{background:#b9faff;opacity:.65}
+.focusRing[data-type=mg]{clip-path:polygon(0 0,46% 0,46% 100%,54% 100%,54% 0,100% 0,100% 100%,0 100%)}
+.focusRing[data-type=rk]{rotate:45deg;inset:-5px;border-radius:22%;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;padding:2px}
+.focusRing[data-type=rail]{inset:-9px;scale:1 .8}
+.focusRing.empty{mask:none;background:linear-gradient(135deg,transparent 47%,#ff6760 48% 52%,transparent 53%);border:2px solid #ff6760}
+.confirmMark{opacity:0;color:white;font:700 23px/1 sans-serif;text-shadow:0 1px 4px black}
+:is(#ret,.arenaAimTarget).captured i{border-color:#ffcd52;filter:drop-shadow(0 1px 1px #172132)}
+.captured .focusRing.charged{background:#ffcd52;opacity:1}
+#ret.safe .focusRing{display:none}
+#bFire:active,#bSwap:active,#bFire.on{scale:.93;filter:brightness(1.45)}
+.camToggle{border:1px solid #94adc555;border-radius:6px;background:#0a172680;color:inherit;font:600 10px system-ui;padding:4px 7px;float:right;cursor:pointer}
+.camToggle[aria-pressed=true]{color:#ffce67}
+#arenaMenu .camToggle{float:none;margin:6px 0}
+#netArena .urgent{color:#ffbc63;background:#371907ed;box-shadow:0 0 0 3px #371907ed,0 2px 0 3px #ff9b37;animation:beatClock 1s ease-out infinite}
+@keyframes beatClock{from{text-shadow:0 0 9px #ff641c;color:white}}
+.scoreCard{position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(540px,94vw);max-height:82dvh;overflow:auto;z-index:6;padding:clamp(8px,2vw,22px);background:#091422f5;border:1px solid #a7c2db42;border-radius:16px;color:#eff7ff;font:600 clamp(10px,2.4vw,14px) system-ui;box-shadow:0 16px 72px #02081488;pointer-events:auto;box-sizing:border-box}
+.scoreCard h3{font:700 1.4em var(--f-disp);margin:0 0 .75em;color:#ffce67}
+.scoreCard table{width:100%;border-collapse:collapse;text-align:right}
+.scoreCard :is(td,th){padding:.6em .32em;border-bottom:1px solid #aaccee20}
+.scoreCard :is(td,th):nth-child(2){text-align:left;max-width:27vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scoreCard th,.scoreCard footer{color:#aec3d8;font-weight:500}
+.scoreCard .mine{background:#ffce671c;color:#ffce67}
+.scoreCard footer{margin-top:1em;text-align:center}
+@media(max-height:480px){.scoreCard :is(td,th){padding:.25em}.scoreCard{font-size:11px}}
