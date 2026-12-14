@@ -19,6 +19,12 @@ function loadDistrict(id){
 
 export class BattleMap {
   removed=[];
+  debris=new Set();
+  markRemoval(index){
+    this.removed.push(index);
+    const x=Math.floor(index%this.nx*this.step),z=Math.floor(Math.floor(index/this.nx)%this.nz*this.step);
+    this.debris.add(x+z*this.size);
+  }
   rammed=new Set();
   chipped=new Set();
   falls=new Map();
@@ -72,7 +78,7 @@ export class BattleMap {
   detach(rem){
     findDetached(this.cells,this.nx,this.ny,this.nz,rem,14000,group=>{
       const start=this.removed.length;
-      for(const index of group){this.cells[index]=0;this.removed.push(index);}
+      for(const index of group){this.cells[index]=0;this.markRemoval(index);}
       this.falls.set(start,group.length);
     });
   }
@@ -83,7 +89,7 @@ export class BattleMap {
     const remove=(vx,vy,vz)=>{
       const index=this.index(vx,vy,vz);
       this.cells[index]=0;
-      this.removed.push(index);this.rammed.add(index);
+      this.markRemoval(index);this.rammed.add(index);
     };
     for(let k=0;k<this.scratch.length;k+=6){
       const cx=this.scratch[k],cy=this.scratch[k+1],cz=this.scratch[k+2];
@@ -102,7 +108,7 @@ export class BattleMap {
     const rem=carveHit(this.cells,this.nx,this.ny,this.nz,this.step,x,y,z,radius,hit,this.blastResistance,
       (cx,cy,cz)=>{
         const index=this.index(cx,cy,cz);
-        this.removed.push(index);
+        this.markRemoval(index);
         if(radius<.6)this.chipped.add(index);
       });
     if(rem.length) this.detach(rem);

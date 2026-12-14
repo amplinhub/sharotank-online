@@ -852,3 +852,9 @@ body.arena-driving #bFire.on{color:#0a1322}
 .mailBadge,.mt .mailBadge{position:absolute;top:2px;right:3px;display:inline-flex;align-items:center;gap:3px;min-height:17px;padding:1px 5px;border-radius:10px;background:#ca2439;color:#fff;font:700 11px/1.2 monospace;letter-spacing:0;pointer-events:none;box-shadow:0 0 0 1px #161927}
 .drvL .mailBadge{right:auto;left:1px;top:1px}
 .mailBadge svg,.mt .mailBadge svg,#bDrv .mailBadge svg{width:12px;height:10px;fill:none;stroke:#fff;stroke-width:1.5;margin:0}
+
+#arenaLink{position:absolute;z-index:20;left:50%;top:24%;transform:translateX(-50%);width:max-content;max-width:90vw;box-sizing:border-box;padding:12px 16px;background:#081324ed;border-left:3px solid var(--acc);font:600 13px var(--f-mono);color:var(--acc);text-align:center}
+#arenaLink[data-kind=ok]{color:#61f3ac;border-color:currentColor;pointer-events:none}
+#arenaLink:not([data-kind=failed]) #arenaLinkExit{display:none}
+#arenaLink[data-kind=failed]{display:grid;gap:12px;top:50%;transform:translate(-50%,-50%)}
+#arenaLink[data-kind=failed] button{font-size:14px;padding:12px}

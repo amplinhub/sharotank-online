@@ -7,6 +7,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { BATTLE_PROTOCOL } from '../src/lib/battle-rules.js';
 import { Arena, modes } from './arena.mjs';
 
+import {Seats} from './match-sessions.mjs';
+const seats=new Seats();
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 const pagesOrigin=process.env.MATCH_PAGES_ORIGIN;
 const profileUrl=process.env.MATCH_PROFILE_URL?new URL(process.env.MATCH_PROFILE_URL):null;
@@ -42,7 +44,7 @@ const sockets=new WebSocketServer({server,path:'/matches',maxPayload:1024,verify
   try { return new URL(origin).host===req.headers.host; } catch { return false; }
 }});
 sockets.on('connection',(ws,req)=>{
-  const id=randomUUID();
+  let id=randomUUID();
   let room=null;
   ws.alive=true;
   ws.on('pong',()=>{ws.alive=true;});
@@ -51,6 +53,13 @@ sockets.on('connection',(ws,req)=>{
     let m;
     try { m=JSON.parse(data); } catch { return; }
     if (!m || typeof m!=='object') return;
+    if(room&&ws.room!==room)return;
+    if(room&&m.t==='leave'){
+      ws.room=null;
+      if(ws.token)seats.detach(ws,Date.now(),true);
+      else room.leave(id);
+      ws.close(1000);return;
+    }
     if(m.t==='ping'){
       const now=Date.now();
       if(typeof m.at==='number'&&Number.isFinite(m.at)&&now-(ws.lastPing||0)>=500){
@@ -61,10 +70,16 @@ sockets.on('connection',(ws,req)=>{
     if (!room && m.t==='join' && rooms.has(m.mode)) {
       if (m.version!==BATTLE_PROTOCOL) { ws.close(1008,'protocol-version'); return; }
       room=rooms.get(m.mode);
-      const name=String(m.name||'').trim().slice(0,20)||('Пилот '+id.slice(0,4));
-      room.join(id,name,Date.now());
+      if(m.resume!==undefined){
+        const p=seats.resume(room,m.resume,ws,Date.now());
+        if(!p){room=null;ws.close(1008,'expired');return;}
+        id=p.id;ws.matchProfile=p.profile;
+      }
+      const name=room.players.get(id)?.name||String(m.name||'').trim().slice(0,20)||('Пилот '+id.slice(0,4));
+      ws.recover=m.recover===true;
+      if(!ws.token&&room.join(id,name,Date.now())&&ws.recover)seats.attach(room,id,ws);
       ws.room=room; ws.playerId=id; ws.pilotName=name;
-      ws.send(JSON.stringify({t:'joined',id,drive:'campaign',profiles:Boolean(profileUrl)}));
+      ws.send(JSON.stringify({t:'joined',id,token:ws.token,drive:'campaign',profiles:Boolean(profileUrl)}));
     } else if(room && m.t==='profile' && profileUrl && !ws.profileCheck && typeof m.ticket==='string' && /^[a-f0-9]{64}$/.test(m.ticket)){
       ws.profileCheck=true;
       const body=new URLSearchParams({a:'matchProfile',connection:id,ticket:m.ticket});
@@ -75,15 +90,21 @@ sockets.on('connection',(ws,req)=>{
         if(player)player.profile=ws.matchProfile;
       }).catch(()=>{});
     } else if (room && m.t==='play' && !room.players.has(id)) {
-      room.join(id,ws.pilotName,Date.now(),ws.matchProfile);
+      if(room.join(id,ws.pilotName,Date.now(),ws.matchProfile)&&ws.recover){
+        ws.send(JSON.stringify({t:'seat',token:seats.attach(room,id,ws)}));
+      }
     } else if (room) room.input(id,m,Date.now());
   });
-  ws.on('close',()=>room?.leave(id));
+  ws.on('close',()=>{
+    if(ws.token)seats.detach(ws,Date.now());
+    else ws.room?.leave(id);
+  });
 });
 let last=Date.now();
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(.1,(now-last)/1000);
   last=now;
+  seats.expire(now);
   for (const room of rooms.values()) {
     room.tick(now,dt);
 
@@ -109,5 +130,5 @@ setInterval(()=>{
     if (!ws.alive) ws.terminate();
     else { ws.alive=false; ws.ping(); }
   }
-},10000);
+},3000);
 server.listen(Number(process.env.MATCH_PORT||4174),process.env.MATCH_HOST||'127.0.0.1',()=>console.log('Шаротанк: '+JSON.stringify(server.address())));

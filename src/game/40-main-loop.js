@@ -127,7 +127,10 @@ if(matchView){
     }
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
-    return {renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
+    const contactsBuffer=[];
+    const predictionMap={size:NX*VS,height:groundH,meta:{water:LOC.water},scratch:contactsBuffer,
+      contacts:(x,z,h)=>tankContacts(x,z,contactsBuffer,h)};
+    return {predictionMap,renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
       sightMask(p,depth,flashes,time){
         flashZones.forEach((v,i)=>{
           const f=flashes[i];
