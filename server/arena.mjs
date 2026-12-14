@@ -65,7 +65,7 @@ export class Arena {
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
       weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
-      salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hits:[]});
+      salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hitAt:null,hits:[]});
     return true;
   }
   start(now){
@@ -117,6 +117,7 @@ export class Arena {
   damage(p,amount,now,attacker,hit){
     if(!p.hp)return;
     if(hit){
+      if(Number.isInteger(hit.weapon)&&amount>0)p.hitAt=now;
       if(Number.isInteger(hit.weapon)&&Math.hypot(hit.x,hit.z)>1e-6)
         p.hits.push({id:++this.damageId,time:now,yaw:Math.atan2(-hit.x,-hit.z),amount:Math.min(p.hp,amount),weapon:hit.weapon});
       const forward=Math.sin(p.h)*hit.x+Math.cos(p.h)*hit.z;
@@ -249,7 +250,9 @@ export class Arena {
     if(this.duel){
       // Include targets between the turret and the end of the long barrel.
       shot.x=p.x;shot.y=p.y+this.pivot;shot.z=p.z;
+      shot.insideBarrel=true;
       if(!this.projectile(shot,now,reach/w.speed))return;
+      shot.insideBarrel=false;
     }
     this.shots.push(shot);
   }
@@ -295,7 +298,7 @@ export class Arena {
         this.recordImpact({x:s.x+ux*d,y:s.y+uy*d,z:s.z+uz*d,weapon:1,kind:'rail',tank:q.id,nx:-ux,ny:-uy,nz:-uz},now);
         if(s.pierced.size===2){travel=d;stop=true;break;}
       }
-      this.beams.push({x:s.x,y:s.y,z:s.z,dx:ux*travel,dy:uy*travel,dz:uz*travel});
+      if(!s.insideBarrel)this.beams.push({id:s.id,x:s.x,y:s.y,z:s.z,dx:ux*travel,dy:uy*travel,dz:uz*travel});
       if(stop)hit=travel;
     }
     map.meta.panes.forEach((pane,i)=>{
@@ -395,6 +398,7 @@ export class Arena {
         const stats={id,name,team,kills,deaths:p.deaths,profile:p.profile};
         if(!Number.isFinite(x)||(!hp&&p!==own)||p!==own&&!seen(x,z,id))return {...stats,hidden:true};
         return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
+          hitAt:p.hitAt!=null&&now-p.hitAt<200?p.hitAt:undefined,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
       pilot:own&&{motion:own.hp&&own.ack?[own.ack,own.jyaw,+own.joyRev,+own.air,+own.wet,own.bodyPitchV,own.rollV,own.previousSpeed,own.acceleration,own.fastTime,own.aimKick,own.pitchKick]:undefined,

@@ -68,7 +68,12 @@ export class Puffs{ constructor(max,additive){ this.max=max; this.n=0; for(const
   spawn(x,y,z,vx,vy,vz,sz,gr,life,a0,r,g,b){ let i; if(this.n<this.max) i=this.n++; else i=(Math.random()*this.max)|0;
     this.px[i]=x;this.py[i]=y;this.pz[i]=z;this.vx[i]=vx;this.vy[i]=vy;this.vz[i]=vz;this.sz[i]=sz;this.gr[i]=gr;this.life[i]=this.ml[i]=life;this.a0[i]=a0;this.r[i]=r;this.g[i]=g;this.b[i]=b; }
   update(dt,visible){ let i=0; const K=['px','py','pz','vx','vy','vz','sz','gr','life','ml','a0','r','g','b'];
-    while(i<this.n){ this.life[i]-=dt; if(this.life[i]<=0){ const l=--this.n; if(i!==l) for(const k of K) this[k][i]=this[k][l]; continue; }
+    while(i<this.n){
+      // Network launch events arrive between frames. Always show their first frame,
+      // even when the previous frame took longer than a short muzzle flash.
+      if(!visible||this.life[i]!==this.ml[i])this.life[i]-=dt;
+      else this.life[i]-=Math.min(dt,.008);
+      if(this.life[i]<=0){ const l=--this.n; if(i!==l) for(const k of K) this[k][i]=this[k][l]; continue; }
       const dr=Math.pow(0.25,dt); this.vx[i]*=dr; this.vy[i]*=dr; this.vz[i]*=dr; this.px[i]+=this.vx[i]*dt; this.py[i]+=this.vy[i]*dt; this.pz[i]+=this.vz[i]*dt; this.sz[i]+=this.gr[i]*dt;
       const f=this.life[i]/this.ml[i]; this.pos[i*3]=this.px[i]; this.pos[i*3+1]=this.py[i]; this.pos[i*3+2]=this.pz[i]; this.size[i]=this.sz[i]; this.alpha[i]=!visible||visible(this.px[i],this.pz[i])?this.a0[i]*f*f:0;
       this.colr[i*3]=this.r[i]; this.colr[i*3+1]=this.g[i]; this.colr[i*3+2]=this.b[i]; i++; }

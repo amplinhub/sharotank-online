@@ -5,7 +5,7 @@ export const BATTLE_MAP_NAMES = {cem:'Кладбище',junk:'Свалка',auto
 export const BATTLE_MODES = ['ffa','duel'];
 export const BATTLE_PROTOCOL = 4;
 export const ROOM_LIMIT = 8;
-export const DUEL_GUN = {...CANNON,name:'Рельсотрон',id:'cn',capacity:30,speed:155,g:0,radius:1.35,reload:1.65,life:1.6};
+export const DUEL_GUN = {...CANNON,name:'Рельсотрон',id:'cn',capacity:30,speed:240,g:0,radius:1.35,reload:1.65,life:1.6};
 export const IGLA_HEIGHT=1.78;
 export function duelDamage(heading,dx,dz){
   return dx*Math.sin(heading)+dz*Math.cos(heading)>=Math.hypot(dx,dz)*Math.SQRT1_2?100:50;

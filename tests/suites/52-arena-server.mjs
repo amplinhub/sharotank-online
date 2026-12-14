@@ -52,6 +52,7 @@ export const tests=[{name:'постоянные комнаты через мен
               msg.killFeed=[{id:990,time:msg.time,victim:'Третий',killer:'Второй',weapon:1},{id:991,time:msg.time,victim:'Четвёртый'}];
             }
             if(window.testOpponent){
+              self.hitAt=window.testHit;
               const other=msg.players.findIndex(p=>p.name==='Второй');
               if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,hidden:window.testOpponent==='hidden'};
             }
@@ -81,6 +82,7 @@ export const tests=[{name:'постоянные комнаты через мен
           const makeModel=world.makeModel;
           world.makeModel=color=>{
             const model=makeModel(color);
+            (window.testModels??=[]).push(model);
             model.turret.traverse(mesh=>{
               if(mesh.isMesh) mesh.onAfterRender=()=>{window.testTurretDrawn=true;};
             });
@@ -139,6 +141,20 @@ export const tests=[{name:'постоянные комнаты через мен
     await west.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const checksum=new BattleMap('cem').cells.reduce((sum,cell)=>(Math.imul(sum,31)+cell)|0,0);
     assert.deepEqual(metrics,{quality:'high',step:.25,checksum,pixelRatio:2,shadows:true});
+    const flashes=await west.evaluate(()=>{
+      const w=window.testMatchWorld,tank=window.testModels[0];
+      const fire=w.scene.children.find(o=>o.isPoints&&o.geometry.attributes.palpha&&o.material.blending===2);
+      const sparks=w.scene.children.find(o=>o.isLineSegments&&o.geometry.attributes.position.count===5200);
+      return [0,1,2].map(weapon=>{
+        w.muzzle({weapon,dx:0,dy:0,dz:1},tank,false);
+        w.effects(.05,[],()=>true);
+        const lit=fire.geometry.attributes.palpha.array.subarray(0,fire.geometry.drawRange.count).some(a=>a>0);
+        const lines=sparks.geometry.drawRange.count;
+        w.effects(2,[],()=>true);
+        return lit&&lines>0;
+      });
+    });
+    assert.deepEqual(flashes,[true,true,true]);
     const debrisCount=await west.evaluate(()=>{
       const world=window.testMatchWorld, index=world.collisionGrid().cells.findIndex(material=>material>0);
       const pool=world.scene.children.find(object=>object.isInstancedMesh&&object.instanceMatrix.count===2200);
@@ -197,6 +213,12 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.locator('.arenaKillFeed li').first().waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testOpponent='visible';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
+    await p.evaluate(()=>{window.testHit=123;});
+    await west.waitForFunction(()=>{
+      const colors=window.testModels.filter(m=>m.root.parent).map(m=>Object.values(m.mats)[0].emissive);
+      return colors.some(c=>c.r>0&&!c.g&&!c.b)&&colors.some(c=>c.r>0&&c.g===c.r&&c.b===c.r);
+    });
+    await west.waitForFunction(()=>window.testModels.every(m=>!m.root.parent||!Object.values(m.mats)[0].emissive.r));
     await p.evaluate(()=>{window.testOpponent='hidden';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testOpponent=null;});
@@ -289,6 +311,17 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Свалка'));
     await p.waitForFunction(()=>document.querySelector('.arenaWeaponName').textContent==='Рельсотрон');
     assert.equal(await p.locator('#bSwap').isVisible(),false);
+    const duelFrame=p.frames().find(f=>f.url().endsWith('#match-junk'));
+    await duelFrame.waitForFunction(()=>window.testModels?.length);
+    assert.ok(await duelFrame.evaluate(()=>{
+      const world=window.testMatchWorld;
+      const segment=x=>world.beam({id:'test',x,y:2,z:5,dx:8,dy:0,dz:0});
+      const a=segment(10),b=segment(18);
+      const pair=a===b&&a.lines.length===2&&a.lines.every(l=>l.a[0]===10&&l.b[0]===26);
+      const model=window.testModels[0];
+      world.muzzle({weapon:1,dx:1,dy:0,dz:0},model,true);
+      return pair&&segment(35)!==a&&model.coilT===0&&model.coilM.length>0;
+    }));
     await p.evaluate(()=>{window.testDefeat=true;});
     await p.waitForSelector('.arenaDefeat .bru');
     const defeatWorld=p.frames().find(f=>f.url().endsWith('#match-junk'));

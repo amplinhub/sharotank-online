@@ -61,7 +61,7 @@ function updateSuspension(arena,p,dt,yaw){
 export function aimBattleTank(arena,p,dt){
   const fast=p.speed>9.8||p.speed< -7.6;
   p.fastTime=fast&&!p.aiming?p.fastTime+dt:0;
-  if(p.fastTime>=1.5)p.following=true;
+  if(p.fastTime>=.5-1e-9)p.following=true;
   const yaw=p.following?(Math.hypot(p.vx,p.vz)>.4?Math.atan2(p.vx,p.vz):p.yaw):p.aimYaw;
   const range=p.following?24:p.range;
   const weapon=arena.duel?DUEL_GUN:BATTLE_WEAPONS[p.weapon],pivot=p.y+(p.weapon===2?2.4:arena.pivot);
