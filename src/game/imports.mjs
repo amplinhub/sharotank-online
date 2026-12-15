@@ -1,3 +1,4 @@
+import {setupReview} from '@lib/../net/review.js';
 /* Заголовок склейки: что игра берёт из настоящих модулей src/lib (tools/vite-game-concat.js кладёт этот файл первым).
    Правило: файл игры, ставший модулем, переезжает в src/lib, а его экспорты добавляются сюда. */
 import {pulse,reticle} from '@lib/../net/feedback.js';

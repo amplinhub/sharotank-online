@@ -7,6 +7,8 @@ import {applyGravity,clamp,segSphere} from '../src/lib/drive.js';
 import {softArenaGround,DUEL_GUN,IGLA_HEIGHT,ROOM_LIMIT,duelDamage,paneDistance,BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
 import {BattleMap} from './battle-map.mjs';
 
+import {Brain,Roads,adjustSkill} from './warmup.mjs';
+
 export const modes=BATTLE_MODES;
 const ROUND_MS=300000, RESULT_MS=10000;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -15,12 +17,17 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class Arena {
   players=new Map();
   districtIndex=0;
-  constructor(mode,onResult=()=>{}){
+  get humans(){return this.players.size-this.botCount;}
+  botCount=0;
+  constructor(mode,onResult=()=>{},warmup=false){
+    this.warmup=warmup;
     this.mode=mode; this.duel=mode==='duel';this.districtIndex=Number(this.duel); this.onResult=onResult; this.reset();
   }
   reset(){
+    this.practiceReady=false;this.noises=[];this.countdown=0;this.roads=null;
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
+    this.hub=null;
     this.map=new BattleMap(this.district); if(this.duel)this.map.foot=needleFoot;
     this.scrap=[]; this.dropId=0;
     this.pivot=this.duel?IGLA_HEIGHT:this.map.meta.pivot[1];
@@ -29,17 +36,45 @@ export class Arena {
     for(const p of this.players.values()){p.fired=p.connectedHits=p.confirms=p.kills=p.deaths=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
     for(const p of this.players.values()) this.spawn(p);
   }
-  join(id,name,now,profile){
+  practice(){
+    if(!this.warmup||this.humans!==1||this.botCount)return;
+    this.roads=new Roads(this);
+    for(let i=0;i<2;i++){
+      const brain=new Brain();
+      this.join(randomUUID(),'[БОТ] '+brain.style.name+' '+(i+1),this.now,undefined,brain);
+    }
+  }
+  dismiss(){
+    for(const p of this.players.values())if(p.brain){
+      this.players.delete(p.id);this.scores.delete(p.id);
+    }
+    this.botCount=0;this.roads=null;
+  }
+  join(id,name,now,profile,brain){
+    if(this.players.size>=ROOM_LIMIT&&this.botCount)this.dismiss();
     if(this.players.size>=ROOM_LIMIT) return false;
     const used=new Set([...this.players.values()].map(p=>p.slot));
     const slot=Array.from({length:ROOM_LIMIT},(_,i)=>i).find(n=>!used.has(n));
-    const p={id,name,profile,fired:0,connectedHits:0,confirms:0,kills:0,deaths:0,slot,team:slot%2};
+    const p={id,name,profile,brain,fired:0,connectedHits:0,confirms:0,kills:0,deaths:0,slot,team:slot%2};
     p.hp=0; p.requested=true; this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
-    this.start(now);
+    if(brain)this.botCount++;
+    else if(this.warmup&&this.phase==='waiting'){
+      if(this.humans===1)this.practice();
+      else if(!this.countdown)this.countdown=now+3000;
+    }else this.start(now);
     return true;
   }
   spawn(p){
     const center=this.map.size/2;
+    // A shared, random practice district keeps the first encounters local.
+    // This point never follows any player or changes with their movement.
+    if(this.warmup&&this.phase==='waiting'&&this.humans<=1&&!this.hub){
+      for(let i=0;i<35;i++){
+        const x=35+Math.random()*(this.map.size-70),z=35+Math.random()*(this.map.size-70);
+        this.hub={x,z};
+        if(this.passable(x,z,0)&&this.passable(x,z,Math.PI/2))break;
+      }
+    }
     let x,z,h;
     {
       const rivals=[...this.players.values()].filter(q=>q!==p&&q.hp>0);
@@ -47,8 +82,14 @@ export class Arena {
         &&this.passable(tx,tz,heading)&&this.clearOfTanks(p,tx,tz,heading);
       const span=this.map.size-6;
       for(let attempt=0;attempt<180;attempt++){
-        const tx=3+Math.random()*span,tz=3+Math.random()*span,heading=Math.random()*2*Math.PI-Math.PI;
+        const near=this.hub&&attempt<145;
+        const tx=near?this.hub.x+Math.random()*48-24:3+Math.random()*span;
+        const tz=near?this.hub.z+Math.random()*48-24:3+Math.random()*span;
+        const heading=Math.random()*2*Math.PI-Math.PI;
         // A new tank needs room to move in either direction.
+        if(near&&attempt<95&&(!this.passable(tx,tz,heading+Math.PI/2)||
+          (p.brain&&!this.passable(tx-2*Math.sin(heading),tz-2*Math.cos(heading),heading))))continue;
+        if(p.brain&&near&&rivals.some(q=>this.sees({x:tx,z:tz,y:this.map.height(tx,tz),yaw:heading},q.x,q.z,q.id)))continue;
         if(!safe(tx,tz,heading)||!this.passable(tx+2*Math.sin(heading),tz+2*Math.cos(heading),heading)) continue;
         x=tx;z=tz;h=heading;break;
       }
@@ -70,12 +111,19 @@ export class Arena {
     return true;
   }
   start(now){
-    if(this.phase!=='waiting'||this.players.size<2) return;
+    if(this.phase!=='waiting'||this.humans<2) return;
     this.reset();
     this.phase='playing';this.deadline=now+ROUND_MS;
   }
   leave(id){
-    this.players.delete(id);
+    if(!this.players.delete(id))return;
+    if(this.warmup&&this.humans<2){
+      this.countdown=0;
+      if(!this.humans)this.dismiss();
+      else if(this.phase!=='result'&&(!this.botCount||this.phase==='playing')){
+        this.dismiss();this.reset();this.practice();return;
+      }
+    }
     if(!this.players.size){this.districtIndex=Number(this.duel);this.reset();}
   }
   input(id,m,now){
@@ -86,6 +134,7 @@ export class Arena {
       return;
     }
     if(!p.hp||m.t!=='input'||![m.move,m.turn,m.yaw].every(Number.isFinite))return;
+    if(!p.brain&&this.botCount&&!this.practiceReady)this.practiceReady=now||1;
     if(Number.isSafeInteger(m.seq)&&m.seq>0){
       if(m.seq<=(p.ack||0))return;
       p.ack=m.seq;
@@ -166,6 +215,10 @@ export class Arena {
         bodyPitch:p.bodyPitch,roll:p.roll,weapon:p.weapon,lastMain:p.lastMain,death:now});
       this.recordImpact({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck',wreck:this.wrecks.at(-1).id},now);
       const credited=attacker&&attacker!==p;
+      if(this.botCount&&!this.countdown){
+        if(!p.brain)adjustSkill(p,false);
+        else if(credited&&!attacker.brain)adjustSkill(attacker,true);
+      }
       if(credited){
         attacker.kills++;
         for(let i=0;i<5;i++){
@@ -210,6 +263,7 @@ export class Arena {
     });
   }
   recordImpact(impact,now){
+    if(this.botCount&&impact.weapon&&impact.kind!=='rail')this.noises.push({...impact,time:now,range:70});
     this.impacts.push({...impact,id:++this.impactId,time:now});
   }
   moveTank(p,now,dt){moveBattleTank(this,p,now,dt);}
@@ -230,6 +284,10 @@ export class Arena {
     const stopped=Math.hypot(p.vx,p.vz)<.35&&!p.air&&!p.move&&!p.joy&&!p.turn;
     p.stability=stopped?Math.min(1,p.stability+dt*(p.hb?5:2.8)):0;
 
+    if(p.brain&&p.fire){
+      const q=this.players.get(p.brain.target?.id);
+      if(!q?.hp||!this.visible(p,q))p.fire=false;
+    }
     const firing=(p.fire||p.queuedUntil>now)&&now>=p.swapUntil;
     p.spin=clamp(p.spin+(firing&&!p.hot&&p.weapon===0?2.4:-1.2)*dt,0,1);
     p.heat=Math.max(0,p.heat-dt*.38);
@@ -258,6 +316,7 @@ export class Arena {
     const muzzle=this.duel?[0,this.pivot,4.6]:this.map.meta.muzzles[weapon===0?0:1];
     const reach=weapon===2?1:muzzle[2];
     const x=p.x+sin*reach,z=p.z+cos*reach,y=p.y+(weapon===2?2.4:muzzle[1]+(reach-pivot[2])*up);
+    if(this.botCount)this.noises.push({x,y,z,owner:p.id,time:now,range:this.duel?65:[35,50,55][weapon]});
     this.launches.push({owner:p.id,weapon,x,y,z,dx:dir.x,dy:dir.y,dz:dir.z});
     if(weapon!==2&&!this.duel){
       const muzzleY=p.y+pivot[1], hit=this.map.ray(p.x,muzzleY,p.z,x,y,z);
@@ -361,7 +420,13 @@ export class Arena {
   }
   tick(now,dt){
     if(!this.players.size) return;
+    if(this.countdown&&now>=this.countdown){this.dismiss();this.start(now);}
     this.now=now;
+    if(this.botCount&&this.practiceReady){
+      this.noises=this.noises.filter(e=>now-e.time<=180);
+      const human=[...this.players.values()].find(q=>!q.brain);
+      for(const p of this.players.values())if(p.brain)p.brain.tick(this,p,now,human.skill??1);
+    }
     this.wrecks=this.wrecks.filter(w=>now<w.death+WRECK_SOLID+WRECK_SINK);
     this.launches.length=this.beams.length=0;
     while(this.tracks.length&&now-this.tracks[0].time>=10000)this.tracks.shift();
@@ -375,6 +440,7 @@ export class Arena {
         this.reset();
         const eligible=this.players.size>=2;
         if(eligible){this.phase='playing';this.deadline=now+ROUND_MS;}
+        else this.practice();
       }
       return;
     }
@@ -425,6 +491,7 @@ export class Arena {
       }
     }
     return {mode:this.mode,match:this.match,district:this.district,time:now,phase:this.phase,
+      starting:this.countdown?Math.ceil((this.countdown-now)/1000):undefined,
       engines:hear(this,own,now),tracks:this.collectTracks(own,now,bodies),
       flashes:flashes.map(({x,z,time})=>({x,z,time})),
       launches:this.launches.filter(e=>e.owner===viewer||seen(e.x,e.z,e.owner)),
@@ -434,7 +501,7 @@ export class Arena {
       killFeed:this.killFeed.filter(e=>now-e.time<5400),
       players:[...this.players.values()].map(p=>{
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
-        const stats={id,name,team,kills,deaths:p.deaths,profile:p.profile};
+        const stats={id,name,bot:p.brain?true:undefined,team,kills,deaths:p.deaths,profile:p.profile};
         if(!Number.isFinite(x)||(!hp&&p!==own)||p!==own&&!seen(x,z,id))return {...stats,hidden:true};
         return {...stats,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
           hitAt:p.hitAt!=null&&now-p.hitAt<200?p.hitAt:undefined,

@@ -19,7 +19,7 @@ async function save(result) {
   await writeFile(file+'.tmp',JSON.stringify(result));
   await rename(file+'.tmp',file);
 }
-const rooms=new Map(modes.map(mode=>[mode,new Arena(mode,r=>save(r).catch(console.error))]));
+const rooms=new Map(modes.map(mode=>[mode,new Arena(mode,r=>save(r).catch(console.error),true)]));
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.map':'application/json'};
 const server=createServer(async(req,res)=>{
   try {
@@ -29,7 +29,7 @@ const server=createServer(async(req,res)=>{
       res.setHeader('Cache-Control','no-store');
       if(pagesOrigin && req.headers.origin===pagesOrigin) res.setHeader('Access-Control-Allow-Origin',pagesOrigin);
       res.setHeader('Content-Type','application/json');
-      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.players.size,protocol:BATTLE_PROTOCOL}))));
+      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.humans,protocol:BATTLE_PROTOCOL}))));
     }
     const file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
     if (!file.startsWith(path.resolve(root)+path.sep)) { res.writeHead(403); return res.end(); }

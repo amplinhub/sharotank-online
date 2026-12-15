@@ -107,9 +107,26 @@
     <p class="stag">Город захватили роботы. Садись в танк и отбей его.</p>
     <div class="sbtn"><button class="go sgo" id="bGo">Поехали</button>
       <div class="srow"><button class="go" id="arenaBack" hidden>Вернуться в бой</button><button class="go alt" id="bMatches">Сетевая игра</button></div>
-      <div class="srow"><button class="go alt" id="bOnline" hidden>С другом</button><button class="go alt" id="bDrv">Личный профиль</button></div></div>
+      <div class="srow"><button class="go alt" id="bOnline" hidden>С другом</button><button class="go alt" id="bDrv">Личный профиль</button></div>
+      <button class="ghost" id="bReview">Оставить отзыв</button>
+    </div>
   </div>
 </div>
+
+<dialog id="review" aria-labelledby="reviewTitle">
+  <div class="card drv">
+    <div class="drvH"><h1 id="reviewTitle">Отзыв об игре</h1><button type="button" class="ghost" id="reviewClose">Закрыть</button></div>
+    <form id="reviewForm">
+      <label for="reviewText">Что понравилось или помешало играть?</label>
+      <textarea id="reviewText" rows="4" maxlength="200" required aria-describedby="reviewCount" placeholder="Напиши пару слов об игре"></textarea>
+      <output id="reviewCount" for="reviewText">0 / 200</output>
+      <p class="dlead">Автор получит отзыв по почте. Вместе с ним отправятся позывной, если есть, сведения о визитах в этом браузере, время игры, режим, тип устройства, FPS и версия игры.</p>
+      <p id="reviewError" role="alert"></p>
+      <button class="go" id="reviewSend" disabled>Отправить</button>
+    </form>
+    <p class="dlead" id="reviewThanks" role="status" hidden>Спасибо за отзыв! Он поможет улучшить игру.</p>
+  </div>
+</dialog>
 
 <div id="ctrl" hidden role="dialog" aria-label="Управление">
   <div class="card">

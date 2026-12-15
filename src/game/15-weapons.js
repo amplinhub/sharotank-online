@@ -58,8 +58,10 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
     const nx=p.x+p.vx*dt, ny=p.y+p.vy*dt, nz=p.z+p.vz*dt; const dx=nx-ox, dy=ny-oy, dz=nz-oz, len=Math.hypot(dx,dy,dz)||1e-6;
     const ux=dx/len, uy=dy/len, uz=dz/len; let hitT=Infinity, hk=null;
     if(raycast(ox,oy,oz,ux,uy,uz,len)){ hitT=RH.t; hk={hit:RH.hit,x:RH.x,y:RH.y,z:RH.z,nx:RH.nx,ny:RH.ny,nz:RH.nz}; }
-    for(let j=rigids.length-1;j>=0;j--){ const r=rigids[j], rr=r.radius*0.7, cx=r.pos.x-ox, cy=r.pos.y-oy, cz=r.pos.z-oz, tc=cx*ux+cy*uy+cz*uz; if(tc<0||tc>len) continue;
-      const q=cx*cx+cy*cy+cz*cz-tc*tc; if(q<rr*rr&&tc<hitT){ hitT=tc; hk={hit:3,ri:j,nx:-ux,ny:-uy,nz:-uz}; } }
+    for(let j=rigids.length-1;j>=0;j--){
+      const t=rigidRay(rigids[j],ox,oy,oz,ux,uy,uz,len);
+      if(t<hitT){hitT=t;hk={hit:3,ri:j,nx:-ux,ny:-uy,nz:-uz};}
+    }
     let eh=null, eT=Infinity, leg=-1;
     if(p.enemy){ if(!TK.dead&&!transit){ const t=segSphere(ox,oy,oz,ux,uy,uz,len,TK.x,TK.y+1.25,TK.z,1.45); if(t>=0){ eT=t; eh=TK; } } if(PROT.on){ const pt=protTest(ox,oy,oz,ux,uy,uz,len,true); if(pt&&pt[1]<eT){ eT=pt[1]; eh=pt[0]; } } if(FORD.list.length){ const ch=civHitTest(ox,oy,oz,ux,uy,uz,len); if(ch&&ch[1]<eT){ eT=ch[1]; eh=ch[0]; } } for(const d of RDR.list.concat(BEE.list)){ const t=segSphere(ox,oy,oz,ux,uy,uz,len,d.p.x,d.p.y,d.p.z,0.6); if(t>=0&&t<eT){ eT=t; eh=d; } } if(GD.d&&!GD.d.dead&&GD.d.st!=='rise'&&p.dodge!==GD.d){ const t=segSphere(ox,oy,oz,ux,uy,uz,len,GD.d.p.x,GD.d.p.y,GD.d.p.z,0.75); if(t>=0&&t<eT){ eT=t; eh=GD.d; } } { const t=shieldProj(ox,oy,oz,ux,uy,uz,len); if(t>=0&&t<eT){ eT=t; eh=SHD_HIT; } } }
     else { for(const e of ENEMIES){ if(e.dead||e.state==='fly') continue; const t=segSphere(ox,oy,oz,ux,uy,uz,len,e.x,e.y+e.hy,e.z,e.shOn?e.shieldR:e.hr); if(t>=0&&t<eT){ eT=t; eh=e; leg=-1; }
@@ -92,7 +94,9 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       }
       /* v30.7: the camp is only shot at during the tutorial — misses spark, they never break the camp */
       if(LOC.safe&&!p.enemy){ hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?3:9); if(w.id==='mg') sfxTick(); else { FIRE.spawn(hx,hy,hz,0,0,0,1.6,3,0.1,1,1,0.85,0.5); sfxCannonE(); } freeProj(p); proj.splice(i,1); continue; }
-      if(hk.hit===3&&(w.id==='mg'||w.kind==='bullet')){ const r=rigids[hk.ri]; r.vel.x+=ux*1.5; r.vel.z+=uz*1.5; r.vel.y+=0.5; r.ang.x+=(rnd()-0.5)*2; r.ang.z+=(rnd()-0.5)*2; r.sleep=false;
+      if(hk.hit===3&&(w.id==='mg'||w.kind==='bullet')){ const r=rigids[hk.ri],j=1.5/(1+r.mass);
+        r.vel.x+=ux*j;r.vel.z+=uz*j;r.vel.y+=j*.3;
+        chipRigid(r,hk.ri,hx,hy,hz,VS);
         hitSpark(hx,hy,hz,ux,uz,5); sfxTick(); }
       else {if(w.id==="mg"&&hk.hit===1)hitSpark(hx,hy,hz,ux,uz,5);explodeProjectile(p,hx,Math.max(0.05,hy),hz,w.radius,w.power,ux,uy,uz,w.kind||(w.id==='mg'?'bullet':'shell'),hk,0,null,p.enemy?0.55:1);}
       freeProj(p); proj.splice(i,1); continue; }

@@ -883,3 +883,19 @@ body.arena-driving #bFire.on{color:#0a1322}
 .scoreCard .mine{background:#ffce671c;color:#ffce67}
 .scoreCard footer{margin-top:1em;text-align:center}
 @media(max-height:480px){.scoreCard :is(td,th){padding:.25em}.scoreCard{font-size:11px}}
+
+.offline #bReview{display:none}
+#help{overflow-y:auto;place-items:safe center}
+#bReview{padding:11px;min-height:40px}
+#review{border:0;padding:0;width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);background:transparent;color:var(--ink);overscroll-behavior:contain;touch-action:pan-y}
+#review::backdrop{background:rgba(6,12,26,.76)}
+#review .card{box-sizing:border-box;padding:16px;width:100%;gap:16px}
+#reviewForm{display:grid;gap:10px;min-width:0}
+#reviewText{box-sizing:border-box;display:block;padding:12px;resize:vertical;background:rgba(6,12,26,.8);border:1px solid var(--line);color:var(--ink);font:16px/1.4 var(--f-mono);width:100%;min-width:0;user-select:text;-webkit-user-select:text;touch-action:auto}
+#reviewText:focus{outline:1px solid var(--acc)}
+#reviewCount{justify-self:end;font-size:12px;color:var(--dim)}
+#reviewError{color:var(--warn)}
+#reviewError:empty{display:none}
+#reviewSend:disabled{opacity:.55}
+#reviewThanks{color:var(--acc);padding:15px 0}
+@media(max-width:400px){#review .drvH h1{font-size:17px}#review .ghost{padding:8px}}
