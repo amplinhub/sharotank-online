@@ -13,8 +13,9 @@ function throwImpactDebris(rem,px,py,pz,kind,power,dx,dz){
   return {glass,metal,firstM};
 }
 const BLASTS=createBlastEffects(THREE,renderer,scene);
+function enemyExplosion(...args){args[14]=true;explode(...args);}
 function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); } finally{ sndOff(ps); } }
-function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocket=false){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
+function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocket=false,hostile=false){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
   const wet=py<0.6&&inWater(px,pz);
   const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
   const nrem=rem.length/4; destroyed+=nrem;
@@ -49,7 +50,7 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocke
   enemyArea(px,py,pz,radius,power*(tankK<1?0.3:1),skipE,kind);
   if(kind==='shell'){ const ox=TK.x-px, oz=TK.z-pz, dd=Math.hypot(ox,oz), dy_=TK.y+1.3-py, d3=Math.hypot(dd,dy_);
     if(dd<radius*3){ const f=(1-dd/(radius*3))*7*(tankK<1?0.35:1); TK.vx+=ox/(dd+0.1)*f; TK.vz+=oz/(dd+0.1)*f; TK.pitchV+=(rnd()-0.5)*f*0.3; TK.rollV+=(rnd()-0.5)*f*0.3; }
-    const DR=radius*2.1; if(d3<DR&&tankK>0) damageTank((1-d3/DR)*26*power*(carK?1.2:1)*tankK,px-TK.x,pz-TK.z,py>TK.y+2?0.6:0); }
+    const DR=radius*2.1; if(d3<DR&&tankK>0) damageTank((1-d3/DR)*26*power*(carK?1.2:1)*tankK,px-TK.x,pz-TK.z,py>TK.y+2?0.6:0,hostile); }
 }
 function structural(rem){ findDetached(grid,NX,NY,NZ,rem,QUALITY[Q].cap,detach); }
 function detach(comp){ const cells=[]; const mn=[1e9,1e9,1e9], mx=[-1,-1,-1];
@@ -68,6 +69,13 @@ function makeRigid(cells,mn,mx){ sfxBreakOff(cells.length,(mn[0]+mx[0])*0.5*VS,(
   const r={mesh,lg,sx,sy,sz,mn:mn.slice(),count:cells.length/4,pos:new THREE.Vector3((mn[0]+sx/2)*VS,(mn[1]+sy/2)*VS,(mn[2]+sz/2)*VS),
     vel:new THREE.Vector3((rnd()-0.5)*1.4,0.3,(rnd()-0.5)*1.4),quat:new THREE.Quaternion(),ang:new THREE.Vector3((rnd()-0.5)*1.4,(rnd()-0.5)*0.5,(rnd()-0.5)*1.4),
     hx:sx*VS/2,hy:sy*VS/2,hz:sz*VS/2,sleep:false,still:0,age:0};
+  // Match the shaft in the original voxel grid, even if its crossarm is asymmetric.
+  if(sy*VS>=1.5&&Math.max(sx,sz)*VS<=4.5){
+    r.pole=fixtures.find(f=>!f.jet&&f.x>=mn[0]*VS-.15&&f.x<=(mx[0]+1)*VS+.15&&
+      f.z>=mn[2]*VS-.15&&f.z<=(mx[2]+1)*VS+.15&&cells.some((x,j)=>j%4===0&&
+      cells[j+3]===M.METAL&&Math.hypot((x+.5)*VS-f.x,(cells[j+2]+.5)*VS-f.z)<.4));
+    if(r.pole)r.ang.set(2.2,0,0);
+  }
   r.radius=Math.hypot(r.hx,r.hy,r.hz); mesh.position.copy(r.pos); rigids.push(r);
   if(rigids.length>MAXR){ let oi=0; for(let i=1;i<rigids.length;i++) if(rigids[i].age>rigids[oi].age) oi=i; shatter(rigids[oi],oi,0,0,0); } }
 function removeRigid(i){ const r=rigids[i]; scene.remove(r.mesh); r.mesh.geometry.dispose(); rigids.splice(i,1); }
@@ -85,7 +93,16 @@ function rigidUpdate(dt){
     let low=Infinity; const cy_=[], cx_=[], cz_=[]; for(const C of CORN){ _v.set(C[0]*r.hx,C[1]*r.hy,C[2]*r.hz).applyQuaternion(r.quat); cy_.push(r.pos.y+_v.y); cx_.push(_v.x); cz_.push(_v.z); if(r.pos.y+_v.y<low) low=r.pos.y+_v.y; }
     let lx=0, lz=0, nLow=0; for(let k=0;k<8;k++) if(cy_[k]<low+0.08){ lx+=cx_[k]; lz+=cz_[k]; nLow++; } lx/=nLow; lz/=nLow;
     const fl=supportY(r.pos.x,r.pos.z,r.pos.y);
-    if(low<fl){ r.pos.y+=fl-low; const imp=-r.vel.y;
+    if(r.pole){
+      // Keep the base above the ground until the pole lands on its side.
+      if(low<fl){r.pos.y+=fl-low;r.vel.y=0;}
+      const upright=1-2*(r.quat.x*r.quat.x+r.quat.z*r.quat.z);
+      if((upright<.18||r.age>1.35)&&low<=fl+.08){
+        r.mesh.position.copy(r.pos);r.mesh.quaternion.copy(r.quat);
+        r.vel.y=0;sfxBreakOff(r.count*4,r.pos.x,r.pos.z);
+        shatter(r,i,0,1,0);continue;
+      }
+    }else if(low<fl){ r.pos.y+=fl-low; const imp=-r.vel.y;
       if(imp>11&&r.count<320){ shatter(r,i,0,1,0); continue; }
       if(imp>3){ sfxThud(Math.min(1,imp/12)); const dc=mix3(P.mid,P.bg,0.4); for(let k=0;k<3;k++) SMOKE.spawn(r.pos.x+lx,fl+0.2,r.pos.z+lz,(rnd()-0.5)*2,0.6,(rnd()-0.5)*2,1,1.4,1,0.45,dc[0],dc[1],dc[2]); }
       if(imp>0) r.vel.y=imp*0.25; r.vel.x*=0.72; r.vel.z*=0.72; r.ang.multiplyScalar(0.75);

@@ -342,7 +342,7 @@ function updKatok(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hy
     SMOKE.spawn(_kv2.x,_kv2.y,_kv2.z,(rnd()-0.5)*0.5-e.vx*0.3,1.8+rnd()*1.2,(rnd()-0.5)*0.5-e.vz*0.3,0.35+rnd()*0.2,1.8,1.4+rnd()*0.8,0.7,0.05,0.05,0.06); }
   const fl=0.6+0.4*Math.sin(e.t*9); e.rad.color.setRGB(1*fl,0.42*fl,0.12*fl);
   eyeColor(e,e.aggro,e.state==='charge'); }
-function dieKatok(e,dx,dz,src){ deathFx(e.x,e.y+1.3,e.z,2.4); explode(e.x,e.y+1,e.z,2.4,1.4,0,-1,0,'shell',null,1.5,e,0.6); sfxBoom(1);
+function dieKatok(e,dx,dz,src){ deathFx(e.x,e.y+1.3,e.z,2.4); enemyExplosion(e.x,e.y+1,e.z,2.4,1.4,0,-1,0,'shell',null,1.5,e,0.6); sfxBoom(1);
   e.g.updateMatrixWorld(true); const c=new THREE.Vector3(); e.tur.getWorldPosition(c); gibMeshes([e.tur],c,null,dx*2+(rnd()-0.5)*3,10+rnd()*3,dz*2+(rnd()-0.5)*3,0.7); e.tur.visible=false;
   const hull=bodyGib(e,null,dx,dz,0.4,0.9); hull.v.set(dx*0.6,1.2,dz*0.6); hull.w.multiplyScalar(0.08);
   for(let k=1;k<14;k++) later(k*0.32,()=>{ const p=hull.m.position; for(let n=0;n<3;n++) FIRE.spawn(p.x+(rnd()-0.5)*1.6,p.y+0.6+rnd()*0.6,p.z+(rnd()-0.5)*1.6,(rnd()-0.5),2+rnd()*2,(rnd()-0.5),0.9+rnd()*0.6,1.5,0.5,1,1,0.55,0.2); SMOKE.spawn(p.x,p.y+1.4,p.z,(rnd()-0.5),2.4,(rnd()-0.5),1,2.2,2,0.6,0.07,0.07,0.08); });

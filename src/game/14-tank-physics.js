@@ -37,15 +37,15 @@ function tankUpdate(dt,inp){
   let nx=TK.x+TK.vx*dt, nz=TK.z+TK.vz*dt;
   nx=clamp(nx,1.6,WX-1.6); nz=clamp(nz,1.6,WZ-1.6);
   let n=tankContacts(nx,nz,CT); const speed=Math.hypot(TK.vx,TK.vz);
-  if(n&&speed>3.99&&!LOC.safe&&loosenProp(CT[0],CT[1],CT[2],speed))n=tankContacts(nx,nz,CT);
+  if(n&&speed>=8&&!LOC.safe&&loosenCrate(CT[0],CT[1],CT[2],speed))n=tankContacts(nx,nz,CT);
   if(n&&speed>2.5&&!LOC.safe){ if(ramCD<=0)materialBurst((CT[0]+.5)*VS,(CT[1]+.5)*VS,(CT[2]+.5)*VS,CT[3]); const pow=speed*0.6*CHc.ram; let smashed=0, hardSum=0;
     for(let k=0;k<CT.length;k+=6){ const m=CT[k+3]; if(MD[m].hard<=pow){ hardSum+=ram(CT[k],CT[k+1],CT[k+2],pow); smashed++; } }
     if(smashed){ n=tankContacts(nx,nz,CT); const slow=Math.pow(0.5,dt*smashed*0.8); TK.vx*=slow; TK.vz*=slow;
-      if(hardSum>0) damageTank(hardSum*0.005*(UP.armor>=2?0.5:1)/CHc.ram*(CHc.colK||1),TK.vx,TK.vz,0); } }
+      if(hardSum>0) damageTank(hardSum*0.005*(UP.armor>=2?0.5:1)/CHc.ram*(CHc.colK||1),TK.vx,TK.vz,0,false); } }
   if(n){ let sx=0,sz=0; for(let k=0;k<CT.length;k+=6){ sx-=CT[k+4]; sz-=CT[k+5]; } const l=Math.hypot(sx,sz)||1; sx/=l; sz/=l;
     const vn=TK.vx*sx+TK.vz*sz; if(vn<0){ TK.vx-=vn*sx*1.12; TK.vz-=vn*sz*1.12; const imp=-vn;
       if(imp>2.5){ const fw=-(sx*nfx+sz*nfz), sd=-(sx*nfz-sz*nfx); TK.pitchV+=imp*0.09*fw; TK.rollV+=imp*0.07*sd; shake=Math.min(1,shake+imp*0.025); sfxThud(Math.min(1,imp/10)); sfxClank(Math.min(1,imp/8));
-        if(imp>4) damageTank((imp-4)*0.8*(UP.armor>=2?0.5:1)*(chs().colK||1),-sx,-sz,0) /* v30.8: heavy machines (colK) shrug off crashes */;
+        if(imp>4) damageTank((imp-4)*0.8*(UP.armor>=2?0.5:1)*(chs().colK||1),-sx,-sz,0,false) /* v30.8: heavy machines (colK) shrug off crashes */;
         const dc=mix3(P.mid,P.bg,0.3); for(let k=0;k<3;k++) SMOKE.spawn(TK.x-sx*1.4,0.8,TK.z-sz*1.4,(rnd()-0.5)*2,0.8,(rnd()-0.5)*2,1,1.2,0.9,0.45,dc[0],dc[1],dc[2]); } }
     if(vn<0&&-vn>0.6&&-vn<=2.5) sfxClank(Math.min(0.5,-vn/6));
     if(speed>1.2){ scrapeT-=dt; if(scrapeT<=0){ scrapeT=0.12; sfxScrape(Math.min(1,speed/8)); if(rnd()<0.6) spark(TK.x-sx*1.5,0.6,TK.z-sz*1.5,(rnd()-0.5)*3,1+rnd()*2,(rnd()-0.5)*3,1,0.8,0.4,0.25); } }
@@ -104,12 +104,15 @@ function ram(cx,cy,cz,pow){
   for(let i=0;i<rem.length;i+=4)if(rem[i+1]*VS<1.6&&(rem[i+3]===M.METAL||rem[i+3]===M.CRED))
     breakFixture((rem[i]+.5)*VS,(rem[i+2]+.5)*VS,TK.vx,TK.vz);
   return hs; }
-function damageTank(amount,dx,dz,top){ if(DECOY.on){ protHit(DECOY.obj,amount*DECOY.mul,true); return; } if(LOC.safe||transit||TK.dead||amount<=0.05) return; if(SHD.on){ shieldHit(amount*0.9); return; }
+function damageTank(amount,dx,dz,top,hostile=true){ if(DECOY.on){ protHit(DECOY.obj,amount*DECOY.mul,true); return; } if(LOC.safe||transit||TK.dead||amount<=0.05) return; if(SHD.on){ shieldHit(amount*0.9); return; }
   const ch=Math.cos(TK.h), sh=Math.sin(TK.h), l=Math.hypot(dx,dz)||1, lx=(dx*ch-dz*sh)/l, lz=(dx*sh+dz*ch)/l; if(chs().frontK&&lz>0.55&&!top) amount*=chs().frontK;
-  TK.hp-=amount;TK.redFlash=1; pulse($("#hpBar"),[{translate:(-3*dx/l)+"px "+(-3*dz/l)+"px"},{translate:"0px 0px"}],140); armHit(amount,dx,dz,top); const a=amount/maxHP()*2.6, S=TK.dmgS;
+  TK.hp-=amount;
+  if(hostile){TK.redFlash=1; pulse($("#hpBar"),[{translate:(-3*dx/l)+"px "+(-3*dz/l)+"px"},{translate:"0px 0px"}],140); armHit(amount,dx,dz,top); }
+  else ARM.ghost=Math.max(TK.hp/maxHP(),ARM.ghost-amount/maxHP());
+  const a=amount/maxHP()*2.6, S=TK.dmgS;
   S[0]=Math.min(1,S[0]+Math.max(0,lz)*a); S[1]=Math.min(1,S[1]+Math.max(0,-lz)*a); S[2]=Math.min(1,S[2]+Math.max(0,lx)*a); S[3]=Math.min(1,S[3]+Math.max(0,-lx)*a); S[4]=Math.min(1,S[4]+(top||0)*a);
-  if(amount>1.5) screenFlash(Math.min(0.55,amount/45),true);
-  if(amount>2){ const hb=$('#hpBar'); hb.classList.remove('flash'); void hb.offsetWidth; hb.classList.add('flash'); }
+  if(hostile&&amount>1.5) screenFlash(Math.min(0.55,amount/45),true);
+  if(hostile&&amount>2){ const hb=$('#hpBar'); hb.classList.remove('flash'); void hb.offsetWidth; hb.classList.add('flash'); }
   if(TK.hp<=0){ TK.hp=0; killTank(); } }
 function killTank(){ TK.dead=true; TK.deadT=2.6; drvDeath(); TK.vx*=0.2; TK.vz*=0.2;
   BLASTS.spawn(TK.x,TK.y+1.35,TK.z,1.9);

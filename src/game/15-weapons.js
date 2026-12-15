@@ -12,8 +12,9 @@ function switchWeapon(i){ if(!wAllowed().includes(i)||i===wcur) return; storyTap
 const AIM={x:40,y:0,z:30, yawRel:Math.PI, dist:14, lockE:null, manual:null}; const PRED={x:0,y:0,z:0,ok:false};
 const muz=new THREE.Vector3(), mdir=new THREE.Vector3(), piv=new THREE.Vector3(), _tPiv=new THREE.Vector3();
 
-function explodeProjectile(w,...args){
-  args[13]=w.id==='rk';
+function explodeProjectile(p,...args){
+  args[13]=p.w.id==='rk';
+  args[14]=!!p.enemy;
   explode(...args);
 }
 function fire(w){ storyTap=0;storyCross.shot(); const T=tank; const mz=w.id==='mg'?T.mgMuz[mgAlt++%T.mgMuz.length]:T.cnMuz; if(w.id==='mg'&&(mgAlt%(UP.mg==='kpv'?1:2)===0)) casSpawn(mz); mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir);
@@ -71,26 +72,29 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
     for(const pane of ARENA.panes)if(pane.m.visible&&paneDistance(pane,ox,oy,oz,dx,dy,dz)*len<=Math.min(len,hitT,eT))paneBreak(pane);
     if(eh&&eT<=hitT){ const hx=ox+ux*eT, hy=oy+uy*eT, hz=oz+uz*eT;
       if(eh.gd&&rnd()<GD_DODGE){ p.dodge=eh; gdDodge(eh,ux,uz); p.x=nx; p.y=ny; p.z=nz; continue; }
-      if(eh.gd){ gdDamage(eh,w,ux,uy,uz,hx,hy,hz); if(w.kind==='shell') explodeProjectile(w,hx,hy,hz,w.radius*0.6,w.power*0.5,ux,uy,uz,'shell',null,0,null,0); }
+      if(eh.gd){ gdDamage(eh,w,ux,uy,uz,hx,hy,hz); if(w.kind==='shell') explodeProjectile(p,hx,hy,hz,w.radius*0.6,w.power*0.5,ux,uy,uz,'shell',null,0,null,0); }
       else if(eh.shd){ shieldHit(w.dmg*0.9,hx,hy,hz); }
       else if(eh.bee){ beeDie(eh,ux,uz); }
-      else if(eh.rd){ rdDie(eh,ux,uz); if(w.kind==='shell') explodeProjectile(w,hx,hy,hz,w.radius*0.6,w.power*0.5,ux,uy,uz,'shell',null,0,null,0); }
+      else if(eh.rd){ rdDie(eh,ux,uz); if(w.kind==='shell') explodeProjectile(p,hx,hy,hz,w.radius*0.6,w.power*0.5,ux,uy,uz,'shell',null,0,null,0); }
       else if(eh.prot){ protShot(eh,p,w,hx,hy,hz,ux,uy,uz); }
-      else if(eh.civ){ civDie(eh,ux,uz,w.id==='mg'?1:4); if(w.id!=='mg') explodeProjectile(w,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,1); }
+      else if(eh.civ){ civDie(eh,ux,uz,w.id==='mg'?1:4); if(w.id!=='mg') explodeProjectile(p,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,1); }
       else if(eh===TK){ damageTank(w.dmg,-ux,-uz,uy<-0.45?0.7:0); TK.vx+=ux*w.power*1.4; TK.vz+=uz*w.power*1.4; TK.pitchV+=(rnd()-0.5)*w.power*0.5; TK.rollV+=(rnd()-0.5)*w.power*0.5;
-        if(w.kind==='shell') explodeProjectile(w,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,0); else { hitSpark(hx,hy,hz,ux,uz,3); sfxClang(); } }
+        if(w.kind==='shell') explodeProjectile(p,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,null,0); else { hitSpark(hx,hy,hz,ux,uz,3); sfxClang(); } }
       else { const dmg=(p.dmg!=null?p.dmg:(w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?CANNON_DAMAGE*w.power*chs().cn:30)))*stealthMul(), kb=w.id==='mg'?0.6:(w.id==='cn'?7:4);
         if(eh.type===undefined){ eh.hp-=dmg; eh.flash=1; if(eh.hp<=0) droneDie(eh,ux,uz); }
         else if(leg>=0){ const L=eh.legs[leg]; L.hp-=dmg; eh.flash=1; if(L.hp<=0) lampLegBreak(eh,leg,hx-ux*3,hz-uz*3); }
         else { if(w.id==='mg')skipTracer(hx,hy,hz); enemyHit(eh,dmg,ux,uz,kb,'proj'); if(eh.shOn&&eh.shellHit) eh.shellHit(eh,hx,hy,hz); }
-        hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?4:10); if(w.id==='mg') sfxTick(); else explodeProjectile(w,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,eh.type?eh:null); }
+        hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?4:10); if(w.id==='mg') sfxTick(); else explodeProjectile(p,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,eh.type?eh:null); }
       freeProj(p); proj.splice(i,1); continue; }
     if(hk){ const hx=ox+ux*hitT, hy=oy+uy*hitT, hz=oz+uz*hitT;
+      if(hk.hit===2&&(w.id==='mg'||w.kind==='bullet')&&waterRound(hx,hz)){
+        freeProj(p);proj.splice(i,1);continue;
+      }
       /* v30.7: the camp is only shot at during the tutorial — misses spark, they never break the camp */
       if(LOC.safe&&!p.enemy){ hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?3:9); if(w.id==='mg') sfxTick(); else { FIRE.spawn(hx,hy,hz,0,0,0,1.6,3,0.1,1,1,0.85,0.5); sfxCannonE(); } freeProj(p); proj.splice(i,1); continue; }
       if(hk.hit===3&&(w.id==='mg'||w.kind==='bullet')){ const r=rigids[hk.ri]; r.vel.x+=ux*1.5; r.vel.z+=uz*1.5; r.vel.y+=0.5; r.ang.x+=(rnd()-0.5)*2; r.ang.z+=(rnd()-0.5)*2; r.sleep=false;
         hitSpark(hx,hy,hz,ux,uz,5); sfxTick(); }
-      else {if(w.id==="mg"&&hk.hit===1)hitSpark(hx,hy,hz,ux,uz,5);explodeProjectile(w,hx,Math.max(0.05,hy),hz,w.radius,w.power,ux,uy,uz,w.kind||(w.id==='mg'?'bullet':'shell'),hk,0,null,p.enemy?0.55:1);}
+      else {if(w.id==="mg"&&hk.hit===1)hitSpark(hx,hy,hz,ux,uz,5);explodeProjectile(p,hx,Math.max(0.05,hy),hz,w.radius,w.power,ux,uy,uz,w.kind||(w.id==='mg'?'bullet':'shell'),hk,0,null,p.enemy?0.55:1);}
       freeProj(p); proj.splice(i,1); continue; }
     p.x=nx;p.y=ny;p.z=nz;
     if(p.life<=0||p.x<-10||p.x>WX+10||p.z<-10||p.z>WZ+10){ freeProj(p); proj.splice(i,1); continue; }

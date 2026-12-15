@@ -353,7 +353,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       for(const hit of msg.impacts){
         if(hit.kind==='wreck'&&!hit.remote||hit.id<=lastImpact||msg.time-hit.time>=300||!hit.remote&&!canSee(hit.x,hit.z))continue;
         world.impactFx(hit,assets.get(hit.wreck?'w'+hit.wreck:'p'+hit.tank)?.mesh);
-        playSoundAt(listener,hit.x,hit.z,hit.kind==='rail'?sfxTick:hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
+        playSoundAt(listener,hit.x,hit.z,hit.kind==='skip'?sfxClang:hit.kind==='rail'?sfxTick:hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
       }
     }
     if(msg.impacts.length)lastImpact=Math.max(lastImpact,msg.impacts.at(-1).id);
@@ -594,7 +594,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       const p=state.pilot,w=state.mode==='duel'?DUEL_GUN:BATTLE_WEAPONS[p.weapon];
       const age=Math.max(0,now-receivedAt);
       const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/(1000*(w.reload||1/w.rate)),(p.swap-age)/350);
-      cross.update(progress,!p.ammo[p.weapon],state.mode==='duel'?'rail':w.id,lock!=null,!p.hot&&!p.salvo);
+      cross.update(progress,!p.ammo[p.weapon],state.mode==='duel'?'rail':w.id,lock!=null,!p.hot&&!p.salvo,p.heat,p.spin,p.hot);
     }
     hud.render(now,self,state.pilot,range,bore,screen,desired,state.mode==='duel');
     if(!defeat.hidden){

@@ -37,7 +37,7 @@ function updXfmr(e,dt){ e.t+=dt; { const cb=ENEMIES.find(x=>x.type==='crypt'&&!x
   if(f<0.7&&rnd()<dt*(1.1-f)*6){ xfTip(e,(rnd()*3)|0,_xt); spark(_xt[0],_xt[1]-0.3,_xt[2],(rnd()-0.5)*4,1+rnd()*3,(rnd()-0.5)*4,0.7,0.9,1,0.3); }
   if(f<0.45&&rnd()<dt*10) SMOKE.spawn(e.x+(rnd()-0.5)*1.6,e.y+3.0,e.z+(rnd()-0.5)*1.4,(rnd()-0.5)*0.5,1.8,(rnd()-0.5)*0.5,0.7,1.8,1.5,0.5,0.1,0.1,0.11);
   if(f<0.25&&rnd()<dt*8) FIRE.spawn(e.x+(rnd()-0.5)*1.4,e.y+3.0,e.z+(rnd()-0.5)*1.2,0,2,0,0.9,1.8,0.5,1,1,0.5,0.15); }
-function dieXfmr(e,dx,dz,src){ const x=e.x, z=e.z, y=e.y; deathFx(x,y+1.8,z,2.0); explode(x,y+1.6,z,3.2,2.0,0,-1,0,'shell',null,1.2,e,0.8); sfxBoom(1.2);
+function dieXfmr(e,dx,dz,src){ const x=e.x, z=e.z, y=e.y; deathFx(x,y+1.8,z,2.0); enemyExplosion(x,y+1.6,z,3.2,2.0,0,-1,0,'shell',null,1.2,e,0.8); sfxBoom(1.2);
   for(let k=0;k<6;k++){ const a=rnd()*TAU; zapBolt(x,y+4.8,z,x+Math.cos(a)*(3+rnd()*3),y+0.3,z+Math.sin(a)*(3+rnd()*3),[0.6,0.9,1],0.35,1.0,8); }
   shatterGroup(e.g,x,y+1.8,z,0.9,28); e.g.visible=false; craterAt(x,z,2.6,0.4); sO(900,60,0.6,0.12,'sawtooth'); sNz(0.5,'highpass',2500,0.8,0.18);
   for(let k=0;k<28;k++) later(0.3+k*0.25,()=>{ FIRE.spawn(x+(rnd()-0.5)*2,y+0.4,z+(rnd()-0.5)*2,(rnd()-0.5),2+rnd()*2,(rnd()-0.5),1.0,2,0.7,1,1,0.5,0.15); SMOKE.spawn(x,y+1.2,z,(rnd()-0.5)*0.6,2+rnd(),(rnd()-0.5)*0.6,0.9,2,1.6,0.5,0.08,0.08,0.09); });
@@ -80,7 +80,7 @@ function updLion(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hyp
     else if(e.rcd<=0&&d<12){ e.st='roar'; e.stT=0; e.jaw.rotation.x=0.6; sNz(1.1,'lowpass',380,0.7,0.35); sO(90,45,1.1,0.25,'sawtooth'); } eIntegrate(e,dt); break; }
   case 'crouch': eBrake(e,dt,10); e.h=turnTo(e.h,want,dt*3); e.tiltX=-0.18; if(e.stT>0.55){ e.st='leap'; e.stT=0; e.j0={x:e.x,z:e.z}; const L=Math.min(d-1.5,15), s=freeSpotOut(e.x+dx/d*L,e.z+dz/d*L,e.r); e.jt={x:s[0],z:s[1]}; e.tiltX=0; } break;
   case 'leap': { const T=e.leapT||0.75, arc=e.arc||3.6, k=Math.min(1,e.stT/T); e.x=e.j0.x+(e.jt.x-e.j0.x)*k; e.z=e.j0.z+(e.jt.z-e.j0.z)*k; e.yOv=groundH(e.x,e.z)+Math.sin(k*Math.PI)*arc; e.tiltX=-0.3+k*0.5;
-    if(k>=1){ e.yOv=null; e.tiltX=0; e.leapT=0; e.arc=0; e.st='prowl'; e.stT=0; e.pcd=e.boss2?3:4.5; explode(e.x,0.4,e.z,1.6,0.9,0,-1,0,'shell',null,0,e,0); groundFlash(e.x,e.z,6,[0.6,0.65,0.7],0.25); shake=Math.min(1,shake+0.35); sfxThud(1.2);
+    if(k>=1){ e.yOv=null; e.tiltX=0; e.leapT=0; e.arc=0; e.st='prowl'; e.stT=0; e.pcd=e.boss2?3:4.5; enemyExplosion(e.x,0.4,e.z,1.6,0.9,0,-1,0,'shell',null,0,e,0); groundFlash(e.x,e.z,6,[0.6,0.65,0.7],0.25); shake=Math.min(1,shake+0.35); sfxThud(1.2);
       const dd=Math.hypot(TK.x-e.x,TK.z-e.z); if(dd<3.6){ damageTank(16,TK.x-e.x,TK.z-e.z,1); TK.vx+=(TK.x-e.x)/dd*7; TK.vz+=(TK.z-e.z)/dd*7; } } break; }
   case 'roar': { eBrake(e,dt,10); e.tiltX=-0.25; const R0=e.stT*12; if(!e.rw&&e.stT>0.35){ e.rw=1; const ring=new THREE.Mesh(new THREE.RingGeometry(0.85,1,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x9fffd0,transparent:true,opacity:0.7,depthWrite:false,blending:THREE.AdditiveBlending}));
       ring.position.set(e.x,groundH(e.x,e.z)+0.15,e.z); scene.add(ring); EXTRAS.push(ring); e.rring=ring; }
@@ -103,7 +103,7 @@ function updLion(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hyp
   if(mv){ e.gait+=dt*8; } const sw=mv?Math.sin(e.gait)*0.45:0; e.legsG.forEach((L,i)=>L.rotation.x=(i===0||i===3)?sw:-sw); e.tail.rotation.x=Math.sin(e.t*3)*0.3; e.head.rotation.y=clamp(wrapA(want-e.h),-0.6,0.6)*0.5;
   if(e.st!=='leap'&&e.st!=='statue'&&e.st!=='wake'&&d<e.r+TR+0.2&&(e.bumpT=(e.bumpT||0)-dt)<=0){ e.bumpT=1; damageTank(7,-dx/d,-dz/d,0); TK.vx+=dx/d*4; TK.vz+=dz/d*4; sfxThud(0.8); }
   if(eyeK>0) e.eyeM.color.setRGB(1,0.25+0.75*eyeK,0.2+0.8*eyeK); else if(eyeK<0) e.eyeM.color.setRGB(0.25,0.04,0.03); else eyeColor(e,true,false); }
-function dieLion(e,dx,dz,src){ deathFx(e.x,e.y+1.4,e.z,1.8); sfxBoom(1); explode(e.x,e.y+1.2,e.z,2.4,1.4,0,-1,0,'shell',null,0,e,0.5); shatterGroup(e.g,e.x,e.y+1.3,e.z,0.8,30); e.g.visible=false;
+function dieLion(e,dx,dz,src){ deathFx(e.x,e.y+1.4,e.z,1.8); sfxBoom(1); enemyExplosion(e.x,e.y+1.2,e.z,2.4,1.4,0,-1,0,'shell',null,0,e,0.5); shatterGroup(e.g,e.x,e.y+1.3,e.z,0.8,30); e.g.visible=false;
   for(let k=0;k<24;k++) spark(e.x,e.y+1.3,e.z,(rnd()-0.5)*14,rnd()*9,(rnd()-0.5)*14,1,0.7,0.35,0.6); if(e.rring){ scene.remove(e.rring); e.rring=null; } if(e.bm){ lionBeamsOff(e); for(const B of e.bm) for(const k of ['core','mid','glow']) scene.remove(B[k]); e.bm=null; }
   dropScrap(e.x,e.z,80,1.5); eRemove(e); const R=ENEMIES.find(q=>q.type==='crypt'&&!q.dead); if(R) R.lionDied=true; }
 
@@ -169,7 +169,7 @@ function updCrypt(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hy
   if(e.st==='hidden'){ e.g.visible=false; e.lg.visible=false; e.inv=true; e.lockable=false; e.noCol=true; e.xhide=true; e.state='fly';
     if(!e.lionsUp&&d<46){ e.lionsUp=true; for(const q of ENEMIES) if(q.type==='lion'&&q.bossPart) q.wake=true; }
     if(e.lionsUp&&e.t>2&&!ENEMIES.some(q=>q.type==='lion'&&q.bossPart&&!q.dead)){ e.st='emerge'; e.stT=0; e.ph=2; const L=ARENA.lair||[80,80]; e.x=L[0]; e.z=L[1]; e.h=Math.atan2(TK.x-e.x,TK.z-e.z); e.grp=Math.max(0,ebPickGroup(e,-1)); e.xhide=false; e.state='idle'; e.noCol=false;
-      explode(e.x,1.4,e.z,2.4,1.6,0,1,0,'shell',null,0,e,0); shake=Math.min(1,shake+0.5); sO(60,160,1.6,0.16,'sawtooth'); sNz(1.2,'lowpass',400,0.8,0.3); e.g.visible=true; e.lg.visible=true; e.alt=groundH(e.x,e.z)-4; armsInit(e); } return; }
+      enemyExplosion(e.x,1.4,e.z,2.4,1.6,0,1,0,'shell',null,0,e,0); shake=Math.min(1,shake+0.5); sO(60,160,1.6,0.16,'sawtooth'); sNz(1.2,'lowpass',400,0.8,0.3); e.g.visible=true; e.lg.visible=true; e.alt=groundH(e.x,e.z)-4; armsInit(e); } return; }
   const alive=e.xfs.filter(q=>!q.dead), rage=alive.length===0;
   if(rage&&e.ph<3){ e.ph=3; e.mode='rage'; e.atk=null; e.aCD=1; shockwave(e.x,e.z,20,[0.5,0.9,1]); screenFlash(0.35,false); shake=Math.min(1,shake+0.6); sO(70,35,1.4,0.2,'sawtooth'); sNz(1.0,'lowpass',500,0.7,0.3);
     for(let k=0;k<4;k++) zapBolt(e.x,e.y+4,e.z,e.x+(rnd()-0.5)*14,e.y+0.5+rnd()*6,e.z+(rnd()-0.5)*14,[0.6,0.9,1],0.35,1.2,8); }
@@ -183,7 +183,7 @@ function updCrypt(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hy
   const sc=1.0; void sc; let sp=0, tx=TK.x, tz=TK.z, lift=0;
   if(e.st==='emerge'){ if(!e.ex0){ e.ex0={x:e.x,z:e.z}; e.exd=TK.z<e.z?-1:1; } const T=3.8, up=Math.min(1,e.stT/1.2), ko=clamp((e.stT-0.8)/2.8,0,1), ea=ko*ko*(3-2*ko); e.x=e.ex0.x; e.z=e.ex0.z+e.exd*26*ea; const base=groundH(e.x,e.z);
     e.alt=e.stT<1.2?base-4+up*(4+9.2):base+9.2-ea*8.0;
-    if(!e.roofFx&&e.stT>0.35){ e.roofFx=1; const rx=e.ex0.x, rz=e.ex0.z; explode(rx,8.2,rz,4.5,1.6,0,1,0,'shell',null,0,e,0); shockwave(rx,rz,18,[0.6,0.9,1]); screenFlash(0.3,false); shake=Math.min(1,shake+0.8); sO(50,200,1.4,0.2,'sawtooth'); sNz(1.4,'lowpass',500,0.8,0.35); sO(1800,200,0.9,0.1,'sawtooth');
+    if(!e.roofFx&&e.stT>0.35){ e.roofFx=1; const rx=e.ex0.x, rz=e.ex0.z; enemyExplosion(rx,8.2,rz,4.5,1.6,0,1,0,'shell',null,0,e,0); shockwave(rx,rz,18,[0.6,0.9,1]); screenFlash(0.3,false); shake=Math.min(1,shake+0.8); sO(50,200,1.4,0.2,'sawtooth'); sNz(1.4,'lowpass',500,0.8,0.35); sO(1800,200,0.9,0.1,'sawtooth');
       for(let n=0;n<42;n++){ const a=rnd()*TAU, v=4+rnd()*9; debSpawn(rx+Math.cos(a)*3,7.4,rz+Math.sin(a)*3,Math.cos(a)*v*0.6,6+rnd()*9,Math.sin(a)*v*0.6,0.42,0.43,0.46,0.14+rnd()*0.2); } for(let n=0;n<26;n++) spark(rx,7.8,rz,(rnd()-0.5)*16,rnd()*12,(rnd()-0.5)*16,0.6,0.9,1,0.7); for(let n=0;n<6;n++) zapBolt(rx,8,rz,rx+(rnd()-0.5)*16,2+rnd()*7,rz+(rnd()-0.5)*16,[0.6,0.9,1],0.3,1.0,7); }
     if(e.stT>T){ e.st='fight'; e.stT=0; } e.h=turnTo(e.h,Math.atan2(TK.x-e.x,TK.z-e.z),dt*2.2); for(let n=0;n<2;n++) debSpawn(e.x+(rnd()-0.5)*4,0.6,e.z+(rnd()-0.5)*4,(rnd()-0.5)*6,3+rnd()*4,(rnd()-0.5)*6,0.5,0.5,0.52,0.15+rnd()*0.15); }
   else {
@@ -225,7 +225,7 @@ function ebAttacks(e,dt,d,dx,dz,rage){
     if(n!==e.swIdx){ e.swIdx=n; e.swA=n%2; e.arms[e.swA].hit=false; sO(260,90,0.3,0.1,'sawtooth'); } }
   else if(e.atk==='storm'){ if(e.aT>1.2&&e.aT>1.2+e.stN*0.45&&e.stN<(rage?7:4)){ e.stN++; const pr=e.stN===1?0.8:0.4, px=TK.x+TK.vx*pr+(e.stN>1?(rnd()-0.5)*7:0), pz=TK.z+TK.vz*pr+(e.stN>1?(rnd()-0.5)*7:0); tgtMark(px,pz,2.3,0.9);
       const ct=e.coilTip[e.stN%2]; ct.getWorldPosition(_bw); const bx=_bw.x, by=_bw.y, bz=_bw.z; sO(1600,500,0.4,0.05,'sine');
-      later(0.9,()=>{ if(e.dead) return; const gy=groundH(px,pz); zapBolt(bx,by,bz,px,gy+0.3,pz,[0.8,0.95,1],0.28,1.6,10); zapBolt(bx,by,bz,px+(rnd()-0.5)*0.8,gy+0.3,pz,[0.6,0.8,1],0.2,1.0,9); explode(px,gy+0.5,pz,1.5,0.9,0,-1,0,'shell',null,0,null,0);
+      later(0.9,()=>{ if(e.dead) return; const gy=groundH(px,pz); zapBolt(bx,by,bz,px,gy+0.3,pz,[0.8,0.95,1],0.28,1.6,10); zapBolt(bx,by,bz,px+(rnd()-0.5)*0.8,gy+0.3,pz,[0.6,0.8,1],0.2,1.0,9); enemyExplosion(px,gy+0.5,pz,1.5,0.9,0,-1,0,'shell',null,0,null,0);
         const dd=Math.hypot(TK.x-px,TK.z-pz); if(dd<3.4) damageTank(15*(1-dd/4.2),TK.x-px,TK.z-pz,1); groundFlash(px,pz,5,[0.5,0.85,1],0.25); for(let n=0;n<14;n++) spark(px,gy+0.4,pz,(rnd()-0.5)*12,rnd()*8,(rnd()-0.5)*12,0.6,0.9,1,0.4); shake=Math.min(1,shake+0.2); sNz(0.5,'lowpass',600,0.8,0.3); sO(2200,200,0.3,0.1,'sawtooth'); sO(70,35,0.5,0.14,'sine'); }); }
     if(e.aT>1.2+(rage?7:4)*0.45+0.9){ e.atk=null; e.aCD=rage?3.2:6.5; } } }
 function ebArms(e,dt){ e.tiltX=(e.tiltX||0)+(((e.atk==='swing'?e.swTT:0)||0)-(e.tiltX||0))*Math.min(1,dt*9); const f=Math.sin(e.h), g=Math.cos(e.h), n=Math.min(3,Math.max(1,Math.ceil(dt/0.0167))), ddt=dt/n; if(!e.g.visible) return;

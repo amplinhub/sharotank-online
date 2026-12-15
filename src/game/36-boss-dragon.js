@@ -79,7 +79,7 @@ function updDragon(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.h
       else if(e.stT<3.3&&e.fbCD<=0){ e.fbCD=0.2; const tx_=TK.x+(rnd()-0.5)*8, tz_=TK.z+(rnd()-0.5)*8; dragonFireball(_bw.x,_bw.y,_bw.z,tx_,tz_); e.recoil=1;
         zapBolt(_bw.x,_bw.y,_bw.z,tx_,groundH(tx_,tz_)+0.5,tz_,[1,0.45,0.38],0.1,0.5,6); FIRE.spawn(_bw.x,_bw.y,_bw.z,0,0.4,0,1.8,3.2,0.18,1,0.9,0.75,1); for(let n=0;n<12;n++){ const a=e.h+(rnd()-0.5)*1.4; spark(_bw.x,_bw.y,_bw.z,Math.sin(a)*(6+rnd()*8),(rnd()-0.5)*4,Math.cos(a)*(6+rnd()*8),1,0.45,0.3,0.25+rnd()*0.2); }
         sO(1500,200,0.22,0.1,'sawtooth'); sO(80,38,0.3,0.16,'sine'); sNz(0.16,'highpass',3500,0.8,0.12); shake=Math.min(1,shake+0.1); }
-      if(e.stT>3.6){ e.rear=0; e.chS=0; e.fireM.color.setRGB(0.16,0.04,0.03); e.st='chase'; e.stT=0; explode(e.x,0.6,e.z,2.2,1.2,0,-1,0,'shell',null,0,e,0); shake=Math.min(1,shake+0.5); const dd=Math.hypot(TK.x-e.x,TK.z-e.z); if(dd<7){ damageTank(34*(1-dd/8),TK.x-e.x,TK.z-e.z,1); TK.vx+=(TK.x-e.x)/dd*9; TK.vz+=(TK.z-e.z)/dd*9; } groundFlash(e.x,e.z,10,P.glow2,0.3); } }
+      if(e.stT>3.6){ e.rear=0; e.chS=0; e.fireM.color.setRGB(0.16,0.04,0.03); e.st='chase'; e.stT=0; enemyExplosion(e.x,0.6,e.z,2.2,1.2,0,-1,0,'shell',null,0,e,0); shake=Math.min(1,shake+0.5); const dd=Math.hypot(TK.x-e.x,TK.z-e.z); if(dd<7){ damageTank(34*(1-dd/8),TK.x-e.x,TK.z-e.z,1); TK.vx+=(TK.x-e.x)/dd*9; TK.vz+=(TK.z-e.z)/dd*9; } groundFlash(e.x,e.z,10,P.glow2,0.3); } }
     else if(e.st==='breath'){ sp=1.2; e.jaw=Math.min(1,e.jaw+dt*4); if(e.stT<0.9){ e.fireM.color.setRGB(0.4+e.stT*0.6,0.1+e.stT*0.2,0.08); if(Math.floor(e.stT*8)!==Math.floor((e.stT-dt)*8)) sO(120+e.stT*200,200,0.1,0.06,'sawtooth'); }
       else { e.g.updateMatrixWorld(true); e.mouth.getWorldPosition(_bw); const ca=Math.sin(e.h), cb=Math.cos(e.h); for(let n=0;n<5;n++){ const a=e.h+(rnd()-0.5)*0.55, s=10+rnd()*6; FIRE.spawn(_bw.x,_bw.y,_bw.z,Math.sin(a)*s,-0.5+rnd()*2,Math.cos(a)*s,1.2,3.2,0.6,1,0.45+rnd()*0.3,0.2,1); }
         e.brSnd=(e.brSnd||0)-dt; if(e.brSnd<=0){ e.brSnd=0.1; sNz(0.12,'lowpass',900,0.8,0.18); } const toT=Math.abs(wrapA(want-e.h)); if(d<11&&toT<0.45) damageTank((e.ph===3?32:18)*dt,dx,dz,0); void ca; void cb; }
@@ -115,7 +115,7 @@ function updDseg(e,dt){ if(!e.dr||e.dr.dead){ e.dead=true; eRemove(e); } }
 function dieDseg(e){ const s=e.dr&&e.dr.segG[e.si]; deathFx(e.x,(e.yOv||1)+1,e.z,1.6); sfxBoom(1); if(s){ s.lant=false; s.g.children.forEach(o=>{ if(o.material&&o.material===s.g.userData.lm) o.visible=false; }); if(s.g.userData.cage) for(const b of s.g.userData.cage) b.visible=false; s.g.userData.lm=null; }
   for(let k=0;k<20;k++) spark(e.x,(e.yOv||1)+1,e.z,(rnd()-0.5)*10,rnd()*8,(rnd()-0.5)*10,1,0.6,0.2,0.6); eRemove(e); }
 function dieDragon(e,dx,dz,src){ e.dead=true; e.dying=true; e.lg.visible=true;
-  e.segG.slice().reverse().forEach((sg,k)=>later(k*0.14,()=>{ deathFx(sg.wx,sg.wy,sg.wz,1.4); explode(sg.wx,sg.wy,sg.wz,1.4,0.7,0,-1,0,'shell',null,0,null,0); shatterGroup(sg.g,sg.wx,sg.wy,sg.wz,0.85,16); sg.g.visible=false; }));
+  e.segG.slice().reverse().forEach((sg,k)=>later(k*0.14,()=>{ deathFx(sg.wx,sg.wy,sg.wz,1.4); enemyExplosion(sg.wx,sg.wy,sg.wz,1.4,0.7,0,-1,0,'shell',null,0,null,0); shatterGroup(sg.g,sg.wx,sg.wy,sg.wz,0.85,16); sg.g.visible=false; }));
   bossDeath(e,{k:3.4,y:e.y+2.4,scrap:900,n:8,after:()=>{ fireworks(); scene.remove(e.lg); }}); }
 
 /* ---- shared: victory, spawning, registry ---- */
