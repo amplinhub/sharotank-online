@@ -109,6 +109,12 @@ setInterval(()=>{
     room.tick(now,dt);
 
     for (const ws of sockets.clients) if (ws.room===room && ws.readyState===WebSocket.OPEN && ws.bufferedAmount<65536) {
+      // Large maps can block the browser while shaders compile. Give only
+      // the initial map load a longer pong window. Stale controls still
+      // expire in Arena.tick and a real socket close still detaches at once.
+      if(ws.district!==room.district){
+        ws.district=room.district;ws.loadingUntil=now+20000;
+      }
       const state=room.snapshot(now,ws.playerId);
       if(room.map){
         if(ws.match!==room.match){ ws.match=room.match; ws.voxelCursor=0; }
@@ -127,7 +133,9 @@ setInterval(()=>{
 },33);
 setInterval(()=>{
   for (const ws of sockets.clients) {
-    if (!ws.alive) ws.terminate();
+    if (!ws.alive){
+      if(Date.now()>=(ws.loadingUntil||0))ws.terminate();
+    }
     else { ws.alive=false; ws.ping(); }
   }
 },3000);
