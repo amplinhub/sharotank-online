@@ -1,5 +1,5 @@
 import {moveBattleTank,aimBattleTank} from '../src/lib/battle-motion.js';
-import {gap,needleFoot,needleOverlap} from '../src/lib/feel.js';
+import {inPuddle,skipGround,gap,needleFoot,needleOverlap} from '../src/lib/feel.js';
 import {hear} from './match-audio.mjs';
 import {randomUUID} from 'node:crypto';
 
@@ -144,8 +144,9 @@ export class Arena {
   damage(p,amount,now,attacker,hit){
     if(!p.hp)return;
     if(hit){
-      if(Number.isInteger(hit.weapon)&&amount>0)p.hitAt=now;
-      if(Number.isInteger(hit.weapon)&&Math.hypot(hit.x,hit.z)>1e-6)
+      const hostile=attacker&&attacker.id!==p.id&&Number.isInteger(hit.weapon)&&amount>0;
+      if(hostile)p.hitAt=now;
+      if(hostile&&Math.hypot(hit.x,hit.z)>1e-6)
         p.hits.push({id:++this.damageId,time:now,yaw:Math.atan2(-hit.x,-hit.z),amount:Math.min(p.hp,amount),weapon:hit.weapon});
       const forward=Math.sin(p.h)*hit.x+Math.cos(p.h)*hit.z;
       const side=Math.cos(p.h)*hit.x-Math.sin(p.h)*hit.z;
@@ -299,7 +300,8 @@ export class Arena {
     let {nx,ny,nz}=map.trace;
     const stride=len/Math.ceil(len/(map.step*.65));
     for(let d=stride;d<=len+1e-7&&d<hit;d+=stride){
-      if(s.y+uy*d<=map.height(s.x+ux*d,s.z+uz*d)){ hit=d; kind='ground'; nx=0;ny=1;nz=0;break; }
+      const level=map.height(s.x+ux*d,s.z+uz*d);
+      if(s.y+uy*d<=level){ hit=uy<0?clamp((level-s.y)/uy,d-stride,d):d; kind='ground'; nx=0;ny=1;nz=0;break; }
     }
     const crossed=this.duel?[]:null;
     for(const q of this.players.values()){
@@ -325,7 +327,7 @@ export class Arena {
         this.recordImpact({x:s.x+ux*d,y:s.y+uy*d,z:s.z+uz*d,weapon:1,kind:'rail',tank:q.id,nx:-ux,ny:-uy,nz:-uz},now);
         if(s.pierced.size===2){travel=d;stop=true;break;}
       }
-      if(!s.insideBarrel)this.beams.push({id:s.id,x:s.x,y:s.y,z:s.z,dx:ux*travel,dy:uy*travel,dz:uz*travel});
+      if(!s.insideBarrel)this.beams.push({id:s.skipped?s.id+"-skip":s.id,x:s.x,y:s.y,z:s.z,dx:ux*travel,dy:uy*travel,dz:uz*travel});
       if(stop)hit=travel;
     }
     map.meta.panes.forEach((pane,i)=>{
@@ -340,7 +342,17 @@ export class Arena {
     const advance=hit===voxel?hit+1e-5:Math.min(hit,len);
     s.x+=ux*advance;s.y+=uy*advance;s.z+=uz*advance;
     if(hit<=len){
-      if(kind==='ground')s.y=map.height(s.x,s.z);
+      if(kind==='ground'){
+        s.y=map.height(s.x,s.z);
+        if(this.duel&&!s.skipped&&!s.insideBarrel&&skipGround(uy)&&
+          !map.meta.water.some(([a,b,c,d])=>s.x>a&&s.x<c&&s.z>b&&s.z<d)&&
+          !(map.district==='auto'&&inPuddle(s.x,s.z))){
+          this.recordImpact({x:s.x,y:s.y,z:s.z,weapon:1,kind:'skip',nx,ny,nz},now);
+          s.skipped=true;s.vy=-s.vy;s.y+=.025;
+          const remaining=dt*(1-hit/len);
+          return remaining<1e-7||this.projectile(s,now,remaining);
+        }
+      }
       this.recordImpact({x:s.x,y:s.y,z:s.z,weapon:s.weapon,kind,nx,ny,nz,tank:target?.id,wreck:wreck?.id},now);
       if(!target||s.weapon!==0)map.impact(s.x,s.y,s.z,w.radius);
       return false;
@@ -402,7 +414,7 @@ export class Arena {
   }
   snapshot(now,viewer){
     const own=this.players.get(viewer),bodies=this.sightBodies();
-    const flashes=this.impacts.filter(e=>e.weapon&&e.kind!=='rail'&&now-e.time<400).slice(-8);
+    const flashes=this.impacts.filter(e=>e.weapon&&e.kind!=='rail'&&e.kind!=='skip'&&now-e.time<400).slice(-8);
     const seen=(x,z,except)=>!own||Number.isFinite(own.x)&&this.sees(own,x,z,except,bodies);
     const impacts=[];
     for(const e of this.impacts){

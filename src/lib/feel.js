@@ -45,3 +45,14 @@ export function needleOverlap(x,z,h,q){
   return false;
 }
 const hullBoxes=[[.05,1.55,1.98],[2.285,.8,.255]];
+
+export const puddles=[[55,31.8],[105,31.8],[55,128.2],[105,128.2]];
+export function inPuddle(x,z){
+  return puddles.find(([a,b])=>((x-a)/2.8)**2+((z-b)/1.4)**2<1);
+}
+
+// One arcade skip on dry terrain. Linear falloff to zero at ten degrees.
+export function skipGround(vertical,random=Math.random){
+  const limit=Math.sin(Math.PI/18);
+  return vertical<0&&vertical>-limit&&random()<.55*(1+vertical/limit);
+}

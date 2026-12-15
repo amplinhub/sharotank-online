@@ -37,7 +37,7 @@ function brkUpdate(dt){ for(let i=BRK.length-1;i>=0;i--){ const r=BRK[i]; r.t+=d
       if(r.t>0.9){ r.st='wait'; r.m.visible=false; } }
     else if(r.st==='wait'){ if(r.t>=r.delay){ r.st='down'; r.m.visible=true; r.x=r.tx+(rnd()-0.5)*0.6; r.z=r.tz+(rnd()-0.5)*0.6; r.y=34; r.vy=-36; sO(1800,500,0.9,0.05,'sine'); } }
     else { r.y+=r.vy*dt; r.vy-=10*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x,r.y-5,r.z); SMOKE.spawn(r.x,r.y+0.6,r.z,0,1,0,0.45,1.5,0.8,0.5,0.75,0.76,0.8);
-      const gy=groundH(r.x,r.z); if(r.y<=gy+0.4){ explode(r.x,gy+0.5,r.z,1.7,1.0,0,-1,0,'shell',null,1,null,1,true); const d=Math.hypot(TK.x-r.x,TK.z-r.z); if(d<3.2) damageTank(r.dmg*(1-d/4),TK.x-r.x,TK.z-r.z,1);
+      const gy=groundH(r.x,r.z); if(r.y<=gy+0.4){ enemyExplosion(r.x,gy+0.5,r.z,1.7,1.0,0,-1,0,'shell',null,1,null,1,true); const d=Math.hypot(TK.x-r.x,TK.z-r.z); if(d<3.2) damageTank(r.dmg*(1-d/4),TK.x-r.x,TK.z-r.z,1);
         groundFlash(r.x,r.z,5,P.glow2,0.25); scene.remove(r.m); BRK.splice(i,1); } } } }
 function bossFxClear(){ ZAPS.length=0; for(const o of TGTS) scene.remove(o.g); TGTS.length=0; for(const r of BRK) scene.remove(r.m); BRK.length=0; BOSS.e=null; bossBarShow(false); }
 const _bw=new THREE.Vector3(), _bw2=new THREE.Vector3();
@@ -59,8 +59,8 @@ function bossDeath(e,o){ o=o||{}; const k=o.k||3.4; e.dead=true; e.dying=true; e
   const cx=o.x!=null?o.x:e.x, cz=o.z!=null?o.z:e.z, cy=o.y!=null?o.y:(e.y||groundH(cx,cz))+(e.hy||1.5), N=o.n||9, gap=0.17;
   sO(300,40,N*gap+0.8,0.16,'sawtooth'); sNz(N*gap+0.6,'lowpass',500,0.7,0.3);
   for(let i=0;i<N;i++) later(i*gap,()=>{ const a=rnd()*TAU, r=rnd()*k*0.8, x=cx+Math.cos(a)*r, y=cy+(rnd()-0.35)*k*0.55, z=cz+Math.sin(a)*r;
-    explode(x,y,z,1.5+rnd()*0.9,0.9,0,-1,0,'shell',null,0,e,0.25); deathFx(x,y,z,0.7); for(let n=0;n<8;n++) spark(x,y,z,(rnd()-0.5)*12,rnd()*8,(rnd()-0.5)*12,1,0.8,0.4,0.5); shake=Math.min(1,shake+0.12); if(i%3===0) hitStop=Math.max(hitStop,0.04); });
-  later(N*gap+0.3,()=>{ explode(cx,cy,cz,k*1.25,2.6,0,-1,0,'shell',null,0,e,0.5); shockwave(cx,cz,26,[1,0.85,0.45]); later(0.12,()=>shockwave(cx,cz,16,[1,1,1]));
+    enemyExplosion(x,y,z,1.5+rnd()*0.9,0.9,0,-1,0,'shell',null,0,e,0.25); deathFx(x,y,z,0.7); for(let n=0;n<8;n++) spark(x,y,z,(rnd()-0.5)*12,rnd()*8,(rnd()-0.5)*12,1,0.8,0.4,0.5); shake=Math.min(1,shake+0.12); if(i%3===0) hitStop=Math.max(hitStop,0.04); });
+  later(N*gap+0.3,()=>{ enemyExplosion(cx,cy,cz,k*1.25,2.6,0,-1,0,'shell',null,0,e,0.5); shockwave(cx,cz,26,[1,0.85,0.45]); later(0.12,()=>shockwave(cx,cz,16,[1,1,1]));
     groundFlash(cx,cz,k*5,P.glow2,0.6); screenFlash(0.75,false); shake=1; hitStop=Math.max(hitStop,0.22); camPunch=Math.max(camPunch,1.3); deathFx(cx,cy,cz,k*1.2);
     for(let n=0;n<22;n++){ const a=rnd()*TAU, sp=3+rnd()*7; FIRE.spawn(cx+(rnd()-0.5)*k,cy,cz+(rnd()-0.5)*k,Math.cos(a)*sp,6+rnd()*10,Math.sin(a)*sp,1.6+rnd()*2.2,4,0.7+rnd()*0.8,1,1,0.55+rnd()*0.3,0.15); }
     for(let n=0;n<90;n++){ const a=rnd()*TAU, sp=8+rnd()*16; spark(cx,cy,cz,Math.cos(a)*sp,rnd()*14,Math.sin(a)*sp,1,0.8+rnd()*0.2,0.45,0.7+rnd()*0.9); }

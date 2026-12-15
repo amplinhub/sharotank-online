@@ -71,17 +71,30 @@ function shieldProj(ox,oy,oz,ux,uy,uz,len){ if(!SHD.on) return -1; const cy=TK.y
 const SHD_HIT={shd:true};
 /* ---- «Игла»: piercing rail beam ---- */
 const RAILS=[];
-function railShot(w){ if(tank&&tank.coilM) tank.coilT=0; mdir.y=clamp(mdir.y,-0.12,0.3); mdir.normalize(); const L0=RAIL_L[UP.cal|0], wall=raycast(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L0); let L=wall?RH.t:L0, zHit=null; const zp=zontProj(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L); if(zp){ L=zp[1]; zHit=zp[0]; }
-  const dmg=95*stealthMul()*RAIL_K[UP.abl|0], hits=[];
-  for(const e of ENEMIES){ if(e.dead) continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,e.x,e.y+e.hy,e.z,e.hr); if(t>=0) hits.push([t,e]); }
-  for(const d of DRONES){ if(d.dead) continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,d.x,d.y,d.z,0.9); if(t>=0) hits.push([t,d]); }
-  for(const c of CIV.list){ if(c.st==='dead'||c.st==='saved') continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,c.x,groundH(c.x,c.z)+0.95,c.z,0.5); if(t>=0) hits.push([t,c]); }
-  hits.sort((a,b)=>a[0]-b[0]); for(const [t,e] of hits){ const hx=muz.x+mdir.x*t, hy=muz.y+mdir.y*t, hz=muz.z+mdir.z*t;
-    if(e.civ) civDie(e,mdir.x,mdir.z,4); else if(e.type===undefined){ e.hp-=dmg; e.flash=1; if(e.hp<=0) droneDie(e,mdir.x,mdir.z); } else enemyHit(e,dmg,mdir.x,mdir.z,8,'rail'); hitSpark(hx,hy,hz,mdir.x,mdir.z,12); FIRE.spawn(hx,hy,hz,0,0,0,1.6,2,0.15,1,0.5,0.9,1); }
-  const ex=muz.x+mdir.x*L, ey=muz.y+mdir.y*L, ez=muz.z+mdir.z*L; if(zHit) zontAbsorb(zHit,dmg*0.8,ex,ey,ez); else if(L<L0) explode(ex,ey,ez,w.radius*0.8,w.power,mdir.x,mdir.y,mdir.z,'shell',null,0,null,1);
-  railTrail(muz,mdir,L,ex,ey,ez);
+function railShot(w){ if(tank&&tank.coilM) tank.coilT=0; mdir.y=clamp(mdir.y,-0.12,0.3); mdir.normalize(); railSegment(w,muz,mdir,RAIL_L[UP.cal|0],new Set(),true);
   const rel=TK.tYaw-TK.h; TK.pitchV-=w.recoil*1.3*Math.cos(rel); TK.rollV-=w.recoil*Math.sin(rel); TK.recoil=1; shake=Math.min(1,shake+0.25); camPunch=Math.max(camPunch,0.6); groundFlash(muz.x,muz.z,6,[0.45,0.85,1],0.22);
   sfxRail(); }
+function skipFlash(x,y,z){
+  hitSpark(x,y+.06,z,0,0,10);
+  groundFlash(x,z,2.1,[.38,.83,1],.12);
+}
+function railSegment(w,muz,mdir,L0,seen,first){
+  const wall=raycast(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L0); const floor=wall&&RH.hit===2; let L=wall?RH.t:L0, zHit=null; const zp=zontProj(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L); if(zp){ L=zp[1]; zHit=zp[0]; }
+  const dmg=95*stealthMul()*RAIL_K[UP.abl|0], hits=[];
+  for(const e of ENEMIES){ if(e.dead||seen.has(e)) continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,e.x,e.y+e.hy,e.z,e.hr); if(t>=0) hits.push([t,e]); }
+  for(const d of DRONES){ if(seen.has(d))continue; if(d.dead) continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,d.x,d.y,d.z,0.9); if(t>=0) hits.push([t,d]); }
+  for(const c of CIV.list){ if(seen.has(c)||c.st==='dead'||c.st==='saved') continue; const t=segSphere(muz.x,muz.y,muz.z,mdir.x,mdir.y,mdir.z,L,c.x,groundH(c.x,c.z)+0.95,c.z,0.5); if(t>=0) hits.push([t,c]); }
+  hits.sort((a,b)=>a[0]-b[0]); for(const [t,e] of hits){ seen.add(e); const hx=muz.x+mdir.x*t, hy=muz.y+mdir.y*t, hz=muz.z+mdir.z*t;
+    if(e.civ) civDie(e,mdir.x,mdir.z,4); else if(e.type===undefined){ e.hp-=dmg; e.flash=1; if(e.hp<=0) droneDie(e,mdir.x,mdir.z); } else enemyHit(e,dmg,mdir.x,mdir.z,8,'rail'); hitSpark(hx,hy,hz,mdir.x,mdir.z,12); FIRE.spawn(hx,hy,hz,0,0,0,1.6,2,0.15,1,0.5,0.9,1); }
+  const ex=muz.x+mdir.x*L, ey=muz.y+mdir.y*L, ez=muz.z+mdir.z*L; if(zHit) zontAbsorb(zHit,dmg*0.8,ex,ey,ez); else if(floor&&first&&L<L0&&!inWater(ex,ez)&&!roadPuddle(ex,ez)&&skipGround(mdir.y,rnd)){
+    railTrail(muz,mdir,L,ex,ey,ez);
+    skipFlash(ex,ey,ez);sfxClang();
+    const reflected=mdir.clone();reflected.y=-reflected.y;
+    railSegment(w,new THREE.Vector3(ex,ey+.025,ez),reflected,L0-L,seen,false);
+    return;
+  }else if(L<L0) explode(ex,ey,ez,w.radius*0.8,w.power,mdir.x,mdir.y,mdir.z,'shell',null,0,null,1);
+  railTrail(muz,mdir,L,ex,ey,ez);
+}
 function railsUpdate(dt){ for(let i=RAILS.length-1;i>=0;i--){ const r=RAILS[i]; r.t+=dt; const k=1-r.t/0.35; if(k<=0){ RAILS.splice(i,1); continue; } LINES.push(r.a[0],r.a[1],r.a[2],r.b[0],r.b[1],r.b[2],0.55*k+0.3,0.9*k+0.1,1*k,0); } }
 /* ---- motor pool: buy and switch tanks ---- */
 $('#gpanel').addEventListener('click',e=>{ if(GAR.mode!=='park') return; const b=e.target.closest('button');

@@ -101,10 +101,12 @@ export const tests=[
     assert.equal(arena.phase,'waiting');
     Object.assign(p,{x:20,z:20,y:0,h:Math.PI/2,yaw:Math.PI/2,aimYaw:Math.PI/2});
     arena.input('a',input(arena,{weapon:1,joy:{x:1,y:0,magnitude:1},yaw:Math.PI/2,fire:true}),100);
-    for(let now=133;now<=529;now+=33)arena.tick(now,.033);
+    // A low shot may already have hit the ground at 529 ms.
+    arena.tick(133,.033);
+    assert.ok(arena.shots.some(s=>s.weapon===1));
+    for(let now=166;now<=529;now+=33)arena.tick(now,.033);
     assert.ok(p.x>20.3);
     assert.equal(p.ammo[1],29);
-    assert.ok(arena.shots.some(s=>s.weapon===1));
     arena.input('a',input(arena,{weapon:2,yaw:Math.PI/2,fire:true}),600);
     for(let now=633;now<=1194;now+=33)arena.tick(now,.033);
     assert.ok(p.ammo[2]<24);

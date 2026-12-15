@@ -31,9 +31,9 @@ function breakFixture(x,z,vx,vz){
     f.used=true;
     if(f.jet){jets.push({x:f.x,z:f.z,t:6,carry:0});continue;}
     arcsFX.push({x:f.x,z:f.z,t:.72,carry:0});
-    const speed=Math.hypot(vx,vz)||1;
+    const speed=Math.hypot(vx,vz);
     for(const r of rigids){
-      if(r.age>.12||r.sy*VS<2||Math.hypot(r.pos.x-f.x,r.pos.z-f.z)>2)continue;
+      if(r.age>.12||r.pole!==f||!speed)continue;
       r.vel.set(3*vx/speed,.5,3*vz/speed);r.ang.set(2.1*vz/speed,0,-2.1*vx/speed);
     }
   }
@@ -75,7 +75,7 @@ function streetFrame(dt,bodies=[TK],visible){
     if(!p.hp||p.dead||p.air||Math.hypot(p.vx,p.vz)<5||visible&&!visible(p.x,p.z))continue;
     const x=p.x-p.vx*.11+(rnd()-.5)*1.8,z=p.z-p.vz*.11;
     if(inWater(x,z))splashSmall(x,z);
-    else if(LOC_ID==='auto'&&puddles.some(([a,b])=>((x-a)/2.8)**2+((z-b)/1.4)**2<1)){
+    else if(roadPuddle(x,z)){
       for(let i=0;i<4;i++)spark(x,p.y+.12,z,(rnd()-.5)*6,1+rnd()*2,(rnd()-.5)*6,.54,.83,1,.38);
       waterPulse(x,z,.5,[x-1,z-.7,x+1,z+.7]);
     }
@@ -155,20 +155,18 @@ function cityTick(dt,detail,visible){
 
 // In the campaign, free-standing cars and containers can come loose as one piece.
 const cratesToPush=[];
-function loosenProp(cx,cy,cz,speed){
+function loosenCrate(cx,cy,cz,speed){
   const inside=([x,y,z,a,b,d])=>cx>=x&&cy>=y&&cz>=z&&cx<a&&cy<b&&cz<d;
-  const car=CARS.find(p=>p.big===1&&!p.dead&&p.b[1]===0&&inside(p.b));
-  const bounds=car?.b||cratesToPush.find(inside);
-  if(!bounds||speed<(car?4:8))return false;
+  const bounds=cratesToPush.find(inside);
+  if(!bounds||speed<8)return false;
   const [x,y,z,a,b,d]=bounds,group=[];
   for(let i=x;i<a;i++)for(let k=z;k<d;k++){
     if(get(i,b+1,k))return false;
     for(let j=y;j<b;j++)if(get(i,j,k))group.push(gi(i,j,k));
   }
   if(group.length<16)return false;
-  if(car){car.dead=true;car.fuse=0;}
   detach(group);destroyed+=group.length;
-  const r=rigids.at(-1),factor=car?.68:.19;
+  const r=rigids.at(-1),factor=.19;
   r.vel.set(TK.vx*factor,.35,TK.vz*factor);
   r.ang.set(.02,clamp(((r.pos.z-TK.z)*TK.vx-(r.pos.x-TK.x)*TK.vz)*factor*.13,-2,2),.02);
   r.massFactor=factor;

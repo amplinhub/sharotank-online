@@ -96,7 +96,7 @@ function paintCamp(s){ const conc=mix3(P.road,P.side,0.5);
  
  
   }
-const puddles=[[55,31.8],[105,31.8],[55,128.2],[105,128.2]];
+
 function drawGround(){ const s=PALETTES[PAL];
   const GW=GC.width; gx.fillStyle=css(s.ground); gx.fillRect(0,0,GW,GW);
   gx.strokeStyle='rgba(255,255,255,0.04)'; gx.lineWidth=1; gx.beginPath();
@@ -137,7 +137,7 @@ const poolGeo=new THREE.PlaneGeometry(1,1); poolGeo.rotateX(-Math.PI/2);
    uses an unlit material even while the ripples are playing. */
 const WATER_Y=-0.14, RIPPLE_DURATION=1.4;
 const waterRippleGeometry=new THREE.RingGeometry(.93,1,32).rotateX(-Math.PI/2);
-const waterRipples=Array.from({length:4},()=>{
+const waterRipples=Array.from({length:12},()=>{
   const bounds={value:new THREE.Vector4()};
   const material=new THREE.MeshBasicMaterial({color:0x91b8d6,transparent:true,depthWrite:false});
   material.onBeforeCompile=shader=>{
@@ -161,6 +161,22 @@ let wakePositions=new WeakMap();
 function clearWaterRipples(){
   wakePositions=new WeakMap();
   for(const {mesh} of waterRipples)mesh.visible=false;
+}
+function roadPuddle(x,z){
+  return LOC_ID==='auto'&&inPuddle(x,z);
+}
+function waterRound(x,z){
+  const patch=roadPuddle(x,z);
+  if(!patch&&!inWater(x,z))return false;
+  const y=patch?groundH(x,z)+.07:WATER_Y+.02;
+  const bounds=patch?[patch[0]-2.8,patch[1]-1.4,patch[0]+2.8,patch[1]+1.4]:null;
+  splashSmall(x,z);
+  for(let i=0;i<5;i++){
+    const a=i*TAU/5+rnd()*.4,r=1+rnd()*2;
+    spark(x,y,z,r*Math.cos(a),2+rnd()*3,r*Math.sin(a),.56,.84,1,.32);
+  }
+  waterPulse(x,z,1.35,bounds);
+  return true;
 }
 function waterPulse(x,z,strength,patch){
   const water=patch||LOC.water.find(([left,top,right,bottom])=>x>left&&x<right&&z>top&&z<bottom);

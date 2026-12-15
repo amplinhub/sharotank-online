@@ -93,7 +93,7 @@ function updKrot(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hyp
   case 'dig': { eBrake(e,dt,12); const p=e.pile; e.drill=Math.min(1,e.drill+dt*1.5); e.dig=Math.min(1,e.stT/4.2); e.h=turnTo(e.h,p.spot?e.h:Math.atan2(p.x-e.x,p.z-e.z),dt*0.8);
     const fx=Math.sin(e.h), fz=Math.cos(e.h); e.x+=fx*dt*1.4; e.z+=fz*dt*1.4;
     e.digSnd=(e.digSnd||0)-dt; if(e.digSnd<=0){ e.digSnd=0.11; sO(95+rnd()*20,70,0.1,0.07,'square'); sNz(0.1,'bandpass',1400+rnd()*800,2,0.06); }
-    const tx=e.x+fx*(6.6-e.dig*3), tz=e.z+fz*(6.6-e.dig*3); if(rnd()<dt*7) explode(tx,1.2+rnd()*1.6,tz,1.1,0.55,fx,0,fz,'bullet',null,0,e,0);
+    const tx=e.x+fx*(6.6-e.dig*3), tz=e.z+fz*(6.6-e.dig*3); if(rnd()<dt*7) enemyExplosion(tx,1.2+rnd()*1.6,tz,1.1,0.55,fx,0,fz,'bullet',null,0,e,0);
     const gc=[0.42,0.3,0.2]; for(let n=0;n<4;n++){ const a=rnd()*TAU; debSpawn(tx,1.4+rnd()*1.4,tz,Math.cos(a)*(4+rnd()*6),3+rnd()*7,Math.sin(a)*(4+rnd()*6),gc[0]*(0.6+rnd()*0.5),gc[1]*(0.6+rnd()*0.5),gc[2],0.12+rnd()*0.22); }
     shake=Math.min(0.35,shake+dt*0.2); if(e.stT>4.2){ craterAt(e.digP.x+fx*2,e.digP.z+fz*2,3.0,0.55); e.st='under'; e.stT=0; e.g.visible=false; e.hideAt={x:e.x,z:e.z}; e.mw=0; } break; }
   case 'under': { e.drill=1; if(e.stT>1.4&&e.mw===0){ e.mw=1; krotMinions(e); } if(e.stT>7.4&&e.mw===1){ e.mw=2; krotMinions(e); }
@@ -104,7 +104,7 @@ function updKrot(e,dt){ const dx=TK.x-e.x, dz=TK.z-e.z, d=Math.max(1e-3,Math.hyp
   case 'rise': { /* v27: drill first — it tunnels up at an angle and breaks the surface nose-first */
     const T=2.3, k=Math.min(1,e.stT/T), q=1-Math.pow(1-k,1.6), fx=Math.sin(e.h), fz=Math.cos(e.h); e.dig=1-q; e.drill=Math.max(0,1-e.stT/2.6);
     e.x=e.rp.x-fx*e.riseD*(1-q); e.z=e.rp.z-fz*e.riseD*(1-q); const tx=e.x+fx*7.6, tz=e.z+fz*7.6;
-    if(!e.brk&&k>0.2){ e.brk=1; craterAt(tx,tz,3.4,0.6); explode(tx,0.6,tz,2.6,1.4,fx,0.6,fz,'shell',null,0,e,0.8); shake=Math.min(1,shake+0.55); sfxBoom(1); groundFlash(tx,tz,7,P.glow2,0.3);
+    if(!e.brk&&k>0.2){ e.brk=1; craterAt(tx,tz,3.4,0.6); enemyExplosion(tx,0.6,tz,2.6,1.4,fx,0.6,fz,'shell',null,0,e,0.8); shake=Math.min(1,shake+0.55); sfxBoom(1); groundFlash(tx,tz,7,P.glow2,0.3);
       for(let n=0;n<26;n++){ const a=rnd()*TAU, sp=2+rnd()*7; debSpawn(tx,0.4,tz,Math.cos(a)*sp+fx*3,5+rnd()*8,Math.sin(a)*sp+fz*3,0.42,0.32,0.22,0.2+rnd()*0.25); } }
     if(k>0.2&&rnd()<dt*40) debSpawn(tx+(rnd()-0.5)*2.4,0.3,tz+(rnd()-0.5)*2.4,fx*6+(rnd()-0.5)*6,4+rnd()*6,fz*6+(rnd()-0.5)*6,0.42,0.32,0.22,0.15+rnd()*0.2);
     if(k>0.2) smashAround(tx,tz,2.6,3.0,2.2);
@@ -127,6 +127,6 @@ function krotMinions(e){ const alive=ENEMIES.filter(m=>!m.dead&&m.fromKrot).leng
   for(let i=0;i<n;i++){ const p=piles[i%piles.length]; later(i*0.14,()=>{ if(e.dead) return; const t=rnd()<0.5?'bomb':'jian', a=rnd()*TAU, x=p.x+Math.cos(a)*(p.r*0.5), z=p.z+Math.sin(a)*(p.r*0.5);
     const m=newEnemy(t,x,z); buildE(m); m.fromKrot=true; m.aggro=true; m.noScrap=true; const tx=p.x+Math.cos(a)*(p.r+2.5), tz=p.z+Math.sin(a)*(p.r+2.5), T=0.8;
     m.state='fly'; m.fy=p.h+0.4; m.fv={x:(tx-x)/T,z:(tz-z)/T,y:(0.62-m.fy)/T+0.5*G*T}; m.noCol=true; m.h=a;
-    if(t==='jian'){ m.state='idle'; m.x=tx; m.z=tz; m.noCol=false; } explode(x,p.h,z,0.9,0.4,0,1,0,'bullet',null,0,m,0); sO(180+rnd()*80,90,0.12,0.06,'square'); }); } }
+    if(t==='jian'){ m.state='idle'; m.x=tx; m.z=tz; m.noCol=false; } enemyExplosion(x,p.h,z,0.9,0.4,0,1,0,'bullet',null,0,m,0); sO(180+rnd()*80,90,0.12,0.06,'square'); }); } }
 function dieKrot(e,dx,dz,src){ e.drill=0; bossDeath(e,{k:3.8,y:e.y+2.4,scrap:600,n:9}); }
 

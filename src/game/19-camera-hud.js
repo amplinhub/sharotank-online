@@ -77,7 +77,7 @@ function hudUpdate(dt){ const a=TCH.active?[mouse.x,mouse.y]:toScreen(AIM.x,AIM.
   else if(wcur===0){ const mg=WEAP[0]; if(mgLock){ txt='Перегрев'; bad=true; } else if(mg.spin&&mgSpin>0&&mgSpin<0.92){ txt='Раскрутка'; } else txt=mgSpin>=0.92?'Огонь':'Готов'; frac=mgHeat; bad=bad||mgHeat>0.75; }
   else if(wcur===1){ txt=cnT>0?'Перезарядка':'Готов'; frac=cnT>0?1-cnT/WEAP[1].reload:1; }
   else { txt=rkQ>0?'Залп':(rkT>0?'Перезарядка':'Готов'); frac=rkT>0?1-rkT/WEAP[2].reload:1; }
-  storyCross.update(wcur===0&&!wswap?mgLock?1-mgHeat:1:frac,!ST.ammo[WIDS[wcur]],isRail()&&wcur===1?'rail':WIDS[wcur],AIM.lockE,!bad&&!safe&&!rkQ);
+  storyCross.update(wcur===0&&!wswap?1-Math.max(0,mgT)*WEAP[0].rate:frac,!ST.ammo[WIDS[wcur]],isRail()&&wcur===1?'rail':WIDS[wcur],AIM.lockE,!bad&&!safe&&!rkQ,mgHeat,mgSpin,mgLock);
   wst.textContent=txt; wst.classList.toggle('bad',bad); wst.classList.toggle('safe',safe); wbar.style.width=(frac*100).toFixed(0)+'%'; wbar.classList.toggle('bad',bad);
   $('#bFire').classList.toggle('safe',!!LOC.safe); }
 let toastT=0; function toast(s){ const t=$('#toast'); t.textContent=s; t.hidden=false; toastT=2.6; }

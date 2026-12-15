@@ -185,19 +185,19 @@ function enemiesUpdate(dt){ const live=!LOC.safe&&!transit&&!TK.dead&&!helpOpen&
 /* ================= 1. JIAN — melee jumper ================= */
 
 /* ================= 2. BOMB — rolling kamikaze ================= */
-function bombBoom(e){ if(e.dead) return; e.dead=true; e.lockable=false; explode(e.x,0.55,e.z,1.35,1.1,0,-1,0,'shell',null,0,e); eRemove(e); }
+function bombBoom(e){ if(e.dead) return; e.dead=true; e.lockable=false; enemyExplosion(e.x,0.55,e.z,1.35,1.1,0,-1,0,'shell',null,0,e); eRemove(e); }
 function dieBomb(e,dx,dz,src){ e.dead=false; bombBoom(e); dropScrap(e.x,e.z,4,0.8); }
 
 /* ================= 3. HIVE — bomb mother ================= */
 function launchBomb(h){ const a=Math.atan2(TK.x-h.x,TK.z-h.z)+(rnd()-0.5)*1.4, dist=4.5+rnd()*4, T=0.9, tx=h.x+Math.sin(a)*dist, tz=h.z+Math.cos(a)*dist;
   const b=newEnemy('bomb',h.x,h.z); buildE(b); b.state='fly'; b.fy=h.y+3.3; b.fv={x:(tx-h.x)/T,z:(tz-h.z)/T,y:(0.62-3.3)/T+0.5*G*T}; b.aggro=true; b.noCol=true; b.h=a; h.bombs.push(b); sfxRocket(); }
-function dieHive(e,dx,dz,src){ const x=e.x, z=e.z; deathFx(x,2,z,2.2); explode(x,1.6,z,2.6,1.6,0,-1,0,'shell',null,1.5,e);
-  const n=2+Math.min(3,5-e.bombs.length); for(let k=0;k<n;k++) later(0.18+k*0.17,()=>{ const a=rnd()*TAU, r=1+rnd()*2; explode(x+Math.cos(a)*r,0.8,z+Math.sin(a)*r,1.4,1.1,0,-1,0,'shell',null,0,null); });
+function dieHive(e,dx,dz,src){ const x=e.x, z=e.z; deathFx(x,2,z,2.2); enemyExplosion(x,1.6,z,2.6,1.6,0,-1,0,'shell',null,1.5,e);
+  const n=2+Math.min(3,5-e.bombs.length); for(let k=0;k<n;k++) later(0.18+k*0.17,()=>{ const a=rnd()*TAU, r=1+rnd()*2; enemyExplosion(x+Math.cos(a)*r,0.8,z+Math.sin(a)*r,1.4,1.1,0,-1,0,'shell',null,0,null); });
   for(const g of e.hpet){ const c=new THREE.Vector3(); g.getWorldPosition(c); gibMeshes([g],c,null,(rnd()-0.5)*10,7+rnd()*5,(rnd()-0.5)*10,0.3); }
   dropScrap(x,z,50,2); eRemove(e); }
 
 /* ================= 4. FACTORY — walking spawner with drones ================= */
-function dieFactory(e,dx,dz,src){ deathFx(e.x,e.y,e.z,2.6); explode(e.x,e.y-1,e.z,2.8,1.5,0,-1,0,'shell',null,1.4,e); later(0.25,()=>explode(e.x+1,1.5,e.z-1,1.8,1,0,-1,0,'shell',null,0,null));
+function dieFactory(e,dx,dz,src){ deathFx(e.x,e.y,e.z,2.6); enemyExplosion(e.x,e.y-1,e.z,2.8,1.5,0,-1,0,'shell',null,1.4,e); later(0.25,()=>enemyExplosion(e.x+1,1.5,e.z-1,1.8,1,0,-1,0,'shell',null,0,null));
   legGibs(e,dx,dz,null,4); bodyGib(e,null,dx,dz,2,1.4); for(const d of DRONES) if(d.f===e&&!d.dead) droneDie(d,(rnd()-0.5),(rnd()-0.5),true); dropScrap(e.x,e.z,125,3); eRemove(e); }
 function dronesUpdate(dt){ for(let i=DRONES.length-1;i>=0;i--){ const d=DRONES[i]; if(d.dead){ DRONES.splice(i,1); continue; } const f=d.f; d.t+=dt;
   let tx=f.x, tz=f.z, ty=f.y+3.5;
@@ -299,7 +299,7 @@ function updLamp(e,dt){
 function beamShot(e){ const ax=_lp.x, ay=_lp.y, az=_lp.z; let dx=e.bx-ax, dy=e.by-ay, dz=e.bz-az; const L0=Math.hypot(dx,dy,dz); dx/=L0; dy/=L0; dz/=L0; const L=Math.min(48,L0+6), st=VS*0.5;
   let run=0, tot=0, endT=L, punched=0; const tt=segSphere(ax,ay,az,dx,dy,dz,L,TK.x,TK.y+1.25,TK.z,1.45);
   for(let s=st;s<L;s+=st){ const x=ax+dx*s, y=ay+dy*s, z=az+dz*s; if(y<0){ endT=s; break; } if(tt>=0&&s>=tt){ endT=tt; break; } const cx=Math.floor(x/VS), cy=Math.floor(y/VS), cz=Math.floor(z/VS), m=get(cx,cy,cz);
-    if(m){ run+=st; tot+=st; if(run>0){ endT=s; explode(x,y,z,0.6,0.6,dx,dy,dz,'bullet',null); break; } if(punched<40){ grid[gi(cx,cy,cz)]=0; markDirty(cx,cy,cz); punched++; voxelColor(m,cx,cy,cz,col); debSpawn(x,y,z,dx*6+(rnd()-0.5)*3,2+rnd()*3,dz*6+(rnd()-0.5)*3,col[0],col[1],col[2],VS*0.8); } } else run=0; }
+    if(m){ run+=st; tot+=st; if(run>0){ endT=s; enemyExplosion(x,y,z,0.6,0.6,dx,dy,dz,'bullet',null); break; } if(punched<40){ grid[gi(cx,cy,cz)]=0; markDirty(cx,cy,cz); punched++; voxelColor(m,cx,cy,cz,col); debSpawn(x,y,z,dx*6+(rnd()-0.5)*3,2+rnd()*3,dz*6+(rnd()-0.5)*3,col[0],col[1],col[2],VS*0.8); } } else run=0; }
   if(tt>=0&&endT>=tt-0.01){ damageTank(22,ax-TK.x,az-TK.z,0); const R=mix3(EYE_RED,[1,1,1],0.4); for(let k=0;k<14;k++) spark(ax+dx*tt,ay+dy*tt,az+dz*tt,(rnd()-0.5)*8,rnd()*5,(rnd()-0.5)*8,R[0],R[1],R[2],0.4); shake=Math.min(1,shake+0.25); }
   e.b0={x:ax,y:ay,z:az}; e.b1={x:ax+dx*endT,y:ay+dy*endT,z:az+dz*endT}; e.beamT=0.18; sfxBeam(); }
 function lampLegBreak(e,li,px,pz){ const L=e.legs[li]; if(!L||!L.alive||e.dead) return; const dx=e.x-px, dz=e.z-pz, l=Math.hypot(dx,dz)||1; killEnemy(e,dx/l,dz/l,'leg'); }
@@ -309,7 +309,7 @@ function dieLamp(e,dx,dz,src){ legGibs(e,dx,dz,null,3); scene.remove(e.halo); sc
 function fallersUpdate(dt){ for(let i=FALLERS.length-1;i>=0;i--){ const f=FALLERS[i], e=f.e; f.w+=Math.sin(f.th)*3.2*dt; f.th+=f.w*dt;
   const th=Math.min(f.th,Math.PI/2), sx=Math.sin(f.fa), sz=Math.cos(f.fa); e.g.position.set(f.px+sx*Math.sin(th)*f.H,f.py+Math.cos(th)*f.H,f.pz+sz*Math.sin(th)*f.H);
   e.g.rotation.set(0,0,0); e.g.rotateOnWorldAxis(new THREE.Vector3(sz,0,-sx),th);
-  if(f.th>=Math.PI/2){ for(let k=1;k<=4;k++){ const r=f.H*k/4; later(k*0.06,()=>explode(f.px+sx*r,0.8,f.pz+sz*r,1.2,0.8,0,-1,0,'shell',null,0,null)); }
+  if(f.th>=Math.PI/2){ for(let k=1;k<=4;k++){ const r=f.H*k/4; later(k*0.06,()=>enemyExplosion(f.px+sx*r,0.8,f.pz+sz*r,1.2,0.8,0,-1,0,'shell',null,0,null)); }
     shake=Math.min(1,shake+0.4); dropScrap(f.px+sx*f.H*0.8,f.pz+sz*f.H*0.8,38,1); const c=new THREE.Vector3(); e.body.getWorldPosition(c); gibMeshes([e.body],c,null,sx*2,3,sz*2,0.4); scene.remove(e.g); scene.remove(e.lg); FALLERS.splice(i,1); } } }
 
 function eIntegrate(e,dt){
