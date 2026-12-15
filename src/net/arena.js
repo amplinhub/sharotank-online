@@ -201,20 +201,19 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     retryAt=performance.now()+(attempt?Math.min(2500,300*2**attempt):0);
     attempt=Math.min(5,attempt+1);
   }
-  // A synchronous map build or shader compilation can block JS long enough
-  // for a timer to run before queued snapshots. Confirm silence on a second tick.
-  let silentSince;
+  // Count silence only while the event loop is responsive. Synchronous
+  // map builds can queue both the timer and several seconds of snapshots.
+  let watchedAt=0,watchedSnapshot=-1,silentMs=0;
   function watch(){
     const now=performance.now();
+    silentMs=receivedAt===watchedSnapshot?silentMs+Math.min(200,now-watchedAt):0;
+    watchedSnapshot=receivedAt;watchedAt=now;
     if(deadline){
       if(now>=deadline){failed();return;}
       message('Восстанавливаем соединение · '+Math.ceil((deadline-now)/1000)+' с');
       if(!socket&&now>=retryAt&&navigator.onLine!==false)dial();
       else if(socket&&now-connectingAt>4000)recover();
-    }else if(now-receivedAt>(state?1500:8000)){
-      if(silentSince===receivedAt)recover();
-      else silentSince=receivedAt;
-    }
+    }else if(silentMs>(state?1500:8000))recover();
     else if(state&&now-receivedAt>250)message('Нестабильная связь');
     else if(now<restoredUntil)message('Соединение восстановлено','ok');
     else message('');
