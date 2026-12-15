@@ -3,7 +3,7 @@ import {RESERVE_MS} from '../src/lib/battle-rules.js';
 
 function releaseControls(p){
   if(!p)return;
-  Object.assign(p,{move:0,turn:0,joy:null,fire:false,salvo:0,aiming:false,hb:false,ack:0,aimYaw:p.yaw});
+  Object.assign(p,{move:0,turn:0,joy:null,queuedUntil:0,locked:null,mouse:false,fire:false,salvo:0,aiming:false,hb:false,ack:0,aimYaw:p.yaw});
 }
 
 // A seat belongs to a session. Only the current socket may drive or release it.

@@ -8,7 +8,7 @@ const shellGeo=new THREE.SphereGeometry(0.17,10,8); const shellMat=new THREE.Mes
 const shellPool=[]; function getShell(){ let m=shellPool.pop(); if(!m){ m=new THREE.Mesh(shellGeo,shellMat); scene.add(m); } m.visible=true; m.scale.setScalar(1); return m; }
 function freeProj(p){ if(p.mesh){ p.mesh.visible=false; shellPool.push(p.mesh); } }
 let lastMain=0, dryT=0;
-function switchWeapon(i){ if(!wAllowed().includes(i)||i===wcur) return; wcur=i; if(i<2) lastMain=i; wswap=0.35; sfxClick(); sO(1400,700,0.06,0.06,'square'); drumTo(true); }
+function switchWeapon(i){ if(!wAllowed().includes(i)||i===wcur) return; storyTap=0;wcur=i; if(i<2) lastMain=i; wswap=0.35; sfxClick(); sO(1400,700,0.06,0.06,'square'); drumTo(true); }
 const AIM={x:40,y:0,z:30, yawRel:Math.PI, dist:14, lockE:null, manual:null}; const PRED={x:0,y:0,z:0,ok:false};
 const muz=new THREE.Vector3(), mdir=new THREE.Vector3(), piv=new THREE.Vector3(), _tPiv=new THREE.Vector3();
 
@@ -16,14 +16,14 @@ function explodeProjectile(w,...args){
   args[13]=w.id==='rk';
   explode(...args);
 }
-function fire(w){ const T=tank; const mz=w.id==='mg'?T.mgMuz[mgAlt++%T.mgMuz.length]:T.cnMuz; if(w.id==='mg'&&(mgAlt%(UP.mg==='kpv'?1:2)===0)) casSpawn(mz); mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir);
+function fire(w){ storyTap=0;storyCross.shot(); const T=tank; const mz=w.id==='mg'?T.mgMuz[mgAlt++%T.mgMuz.length]:T.cnMuz; if(w.id==='mg'&&(mgAlt%(UP.mg==='kpv'?1:2)===0)) casSpawn(mz); mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir);
   stealthShot(); if(w.id==='cn'&&chs().abil==='rail'){ railShot(w); return; }
   spreadDirection(mdir,w.spread,rnd);
   const p={x:muz.x,y:muz.y,z:muz.z,vx:mdir.x*w.speed,vy:mdir.y*w.speed,vz:mdir.z*w.speed,w,life:w.id==='mg'?1.2:3.5,mesh:null};
   if(w.id==='cn'){ p.mesh=getShell(); p.mesh.position.set(p.x,p.y,p.z); const rel=TK.tYaw-TK.h; TK.pitchV-=w.recoil*Math.cos(rel); TK.rollV-=w.recoil*Math.sin(rel)*0.8; TK.vx-=mdir.x*1.4; TK.vz-=mdir.z*1.4; TK.recoil=1; if(T.cnSpin) T.cnSpinT=(T.cnSpinT||0)+TAU/3; shake=Math.min(1,shake+0.18); sfxCannon(); camPunch=Math.max(camPunch,0.4); gunFlash(muz,mdir,true); }
   else { gunFlash(muz,mdir,false,UP.mg); TK.pitchV+=(rnd()-0.5)*(UP.mg==='kpv'?0.12:0.05); TK.rollV+=(rnd()-0.5)*0.05; sfxMg(); }
   proj.push(p); }
-function fireRocket(w){ const T=tank; if(!T.rkMuz.length) return; stealthShot(); const mz=T.rkMuz[rkAlt++%T.rkMuz.length]; mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir); rkHold=0.45; rkBlast(mz);
+function fireRocket(w){ storyCross.shot(); const T=tank; if(!T.rkMuz.length) return; stealthShot(); const mz=T.rkMuz[rkAlt++%T.rkMuz.length]; mz.getWorldPosition(muz); T.gun.getWorldDirection(mdir); rkHold=0.45; rkBlast(mz);
   const tilt=Math.hypot(TK.pitch,TK.roll)*(1-STAB_K[UP.stab]); const rs=0.5+tilt*14, a=rnd()*TAU, rr=Math.sqrt(rnd())*rs;
   const p={x:muz.x,y:muz.y,z:muz.z,vx:mdir.x*w.speed,vy:mdir.y*w.speed+1.5,vz:mdir.z*w.speed,w,life:4,mesh:getShell(),tx:AIM.x+Math.cos(a)*rr,ty:AIM.y,tz:AIM.z+Math.sin(a)*rr,sp:w.speed,lock:AIM.lockE||null};
   { const L=rkLoft(muz.x,muz.y,muz.z,p.lock?p.lock.x:p.tx,p.lock?(p.lock.y||0)+(p.lock.hy||0.3):p.ty,p.lock?p.lock.z:p.tz); if(L){ const c=Math.cos(L.ang), sn=Math.sin(L.ang); p.vx=L.hx*c*w.speed; p.vy=sn*w.speed; p.vz=L.hz*c*w.speed; p.loft=L.wp; p.lofted=true; p.life=6.5; } }
@@ -37,7 +37,7 @@ function weaponsUpdate(dt,firing){ const w=WEAP[wcur]; if(wswap>0){ wswap-=dt; f
   else mgSpin=Math.max(0,mgSpin-dt*1.2);
   mgHeat=Math.max(0,mgHeat-dt*0.38); if(mgHeat>=1){ if(!mgLock){ sNz(1.4,'highpass',3500,0.7,0.14,0.02); sO(900,300,0.6,0.04,'sawtooth'); } mgLock=true; mgHeat=1; } if(mgLock&&mgHeat<0.3) mgLock=false;
   cnT=Math.max(0,cnT-dt); if(wcur===1&&firing&&cnT<=0){ if(ST.ammo.cn>0){ fire(w); ST.ammo.cn--; cnT=w.reload; } else dry(); }
-  rkT=Math.max(0,rkT-dt); if(w.id==='rk'&&firing&&rkT<=0&&rkQ<=0){ if(ST.ammo.rk>0){ rkQ=Math.min(w.count,ST.ammo.rk); rkGap=0; rkT=w.reload; if(tank.rkFlaps&&tank.rkOpen<0.1) sfxShutter(1); } else dry(); }
+  rkT=Math.max(0,rkT-dt); if(w.id==='rk'&&firing&&rkT<=0&&rkQ<=0){ if(ST.ammo.rk>0){ storyTap=0;rkQ=Math.min(w.count,ST.ammo.rk); rkGap=0; rkT=w.reload; if(tank.rkFlaps&&tank.rkOpen<0.1) sfxShutter(1); } else dry(); }
   if(rkQ>0&&WEAP[2]){ if(tank.rkFlaps&&tank.rkOpen<0.85){ rkGap=Math.max(rkGap,0.02); } else { rkGap-=dt; if(rkGap<=0){ fireRocket(WEAP[2]); ST.ammo.rk--; rkQ--; rkGap=0.11; } } }
   dryT=Math.max(0,dryT-dt);
   if(mg.spin) for(const b of tank.barrels) b.rotation.z+=mgSpin*dt*38;
@@ -82,7 +82,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       else { const dmg=(p.dmg!=null?p.dmg:(w.id==='mg'?MG_DMG[UP.mg]:(w.id==='cn'?CANNON_DAMAGE*w.power*chs().cn:30)))*stealthMul(), kb=w.id==='mg'?0.6:(w.id==='cn'?7:4);
         if(eh.type===undefined){ eh.hp-=dmg; eh.flash=1; if(eh.hp<=0) droneDie(eh,ux,uz); }
         else if(leg>=0){ const L=eh.legs[leg]; L.hp-=dmg; eh.flash=1; if(L.hp<=0) lampLegBreak(eh,leg,hx-ux*3,hz-uz*3); }
-        else { enemyHit(eh,dmg,ux,uz,kb,'proj'); if(eh.shOn&&eh.shellHit) eh.shellHit(eh,hx,hy,hz); }
+        else { if(w.id==='mg')skipTracer(hx,hy,hz); enemyHit(eh,dmg,ux,uz,kb,'proj'); if(eh.shOn&&eh.shellHit) eh.shellHit(eh,hx,hy,hz); }
         hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?4:10); if(w.id==='mg') sfxTick(); else explodeProjectile(w,hx,hy,hz,w.radius,w.power,ux,uy,uz,'shell',null,0,eh.type?eh:null); }
       freeProj(p); proj.splice(i,1); continue; }
     if(hk){ const hx=ox+ux*hitT, hy=oy+uy*hitT, hz=oz+uz*hitT;
@@ -90,7 +90,7 @@ function projUpdate(dt){ for(let i=proj.length-1;i>=0;i--){ const p=proj[i]; p.l
       if(LOC.safe&&!p.enemy){ hitSpark(hx,hy,hz,ux,uz,w.id==='mg'?3:9); if(w.id==='mg') sfxTick(); else { FIRE.spawn(hx,hy,hz,0,0,0,1.6,3,0.1,1,1,0.85,0.5); sfxCannonE(); } freeProj(p); proj.splice(i,1); continue; }
       if(hk.hit===3&&(w.id==='mg'||w.kind==='bullet')){ const r=rigids[hk.ri]; r.vel.x+=ux*1.5; r.vel.z+=uz*1.5; r.vel.y+=0.5; r.ang.x+=(rnd()-0.5)*2; r.ang.z+=(rnd()-0.5)*2; r.sleep=false;
         hitSpark(hx,hy,hz,ux,uz,5); sfxTick(); }
-      else explodeProjectile(w,hx,Math.max(0.05,hy),hz,w.radius,w.power,ux,uy,uz,w.kind||(w.id==='mg'?'bullet':'shell'),hk,0,null,p.enemy?0.55:1);
+      else {if(w.id==="mg"&&hk.hit===1)hitSpark(hx,hy,hz,ux,uz,5);explodeProjectile(w,hx,Math.max(0.05,hy),hz,w.radius,w.power,ux,uy,uz,w.kind||(w.id==='mg'?'bullet':'shell'),hk,0,null,p.enemy?0.55:1);}
       freeProj(p); proj.splice(i,1); continue; }
     p.x=nx;p.y=ny;p.z=nz;
     if(p.life<=0||p.x<-10||p.x>WX+10||p.z<-10||p.z>WZ+10){ freeProj(p); proj.splice(i,1); continue; }

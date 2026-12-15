@@ -1,4 +1,5 @@
 import {moveBattleTank,aimBattleTank} from '../src/lib/battle-motion.js';
+import {gap,needleFoot,needleOverlap} from '../src/lib/feel.js';
 import {hear} from './match-audio.mjs';
 import {randomUUID} from 'node:crypto';
 
@@ -20,19 +21,19 @@ export class Arena {
   reset(){
     this.match=randomUUID();
     this.district=BATTLE_MAPS[this.districtIndex];
-    this.map=new BattleMap(this.district);
+    this.map=new BattleMap(this.district); if(this.duel)this.map.foot=needleFoot;
     this.scrap=[]; this.dropId=0;
     this.pivot=this.duel?IGLA_HEIGHT:this.map.meta.pivot[1];
     this.phase='waiting'; this.deadline=0; this.result=null; this.shots=[]; this.tracks=[]; this.launches=[]; this.beams=[]; this.wrecks=[]; this.impacts=[]; this.impactId=0; this.damageId=0; this.killFeed=[]; this.killId=0; this.now=0;
     this.scores=new Map(this.players);
-    for(const p of this.players.values()){p.kills=p.deaths=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
+    for(const p of this.players.values()){p.fired=p.connectedHits=p.confirms=p.kills=p.deaths=0; p.x=undefined; p.hp=0; p.death=null; p.aimHeight=undefined; p.requested=true;}
     for(const p of this.players.values()) this.spawn(p);
   }
   join(id,name,now,profile){
     if(this.players.size>=ROOM_LIMIT) return false;
     const used=new Set([...this.players.values()].map(p=>p.slot));
     const slot=Array.from({length:ROOM_LIMIT},(_,i)=>i).find(n=>!used.has(n));
-    const p={id,name,profile,kills:0,deaths:0,slot,team:slot%2};
+    const p={id,name,profile,fired:0,connectedHits:0,confirms:0,kills:0,deaths:0,slot,team:slot%2};
     p.hp=0; p.requested=true; this.spawn(p); this.players.set(id,p); this.scores.set(id,p);
     this.start(now);
     return true;
@@ -43,7 +44,7 @@ export class Arena {
     {
       const rivals=[...this.players.values()].filter(q=>q!==p&&q.hp>0);
       const safe=(tx,tz,heading)=>rivals.every(q=>Math.hypot(q.x-tx,q.z-tz)>=SPAWN_SEPARATION&&!this.sees(q,tx,tz))
-        &&this.passable(tx,tz,heading)&&this.clearOfTanks(p,tx,tz);
+        &&this.passable(tx,tz,heading)&&this.clearOfTanks(p,tx,tz,heading);
       const span=this.map.size-6;
       for(let attempt=0;attempt<180;attempt++){
         const tx=3+Math.random()*span,tz=3+Math.random()*span,heading=Math.random()*2*Math.PI-Math.PI;
@@ -63,7 +64,7 @@ export class Arena {
     if(x===undefined){p.spawnRetry=this.now+1000;return false;}
     Object.assign(p,{audioAt:0,trackX:x,trackZ:z,x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
-      move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
+      queuedUntil:0,mouse:false,locked:null,crash:null,move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
       weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
       salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hitAt:null,hits:[]});
     return true;
@@ -95,20 +96,46 @@ export class Arena {
     if(Number.isFinite(m.range)) p.range=clamp(m.range,3,120);
     p.aimHeight=Number.isFinite(m.height)?clamp(m.height,-3,20):undefined;
     if(!this.duel&&BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
-      p.weapon=m.weapon; if(p.weapon<2)p.lastMain=p.weapon; p.swapUntil=now+350;
+      p.queuedUntil=0;p.weapon=m.weapon; if(p.weapon<2)p.lastMain=p.weapon; p.swapUntil=now+350;
     }
+    p.mouse=m.mouse===true;p.locked=m.lock;
+    if(m.cancel)p.queuedUntil=0;
+    else if(m.tap===true && p.ammo[p.weapon] && !p.hot &&
+      Math.max(p.nextShot[p.weapon],p.swapUntil)<=now+140)p.queuedUntil=now+180;
     p.aiming=m.aiming===true;
     if(p.aiming){p.following=false;p.fastTime=0;}
     Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),aimYaw:m.yaw%(2*Math.PI),hb:m.hb===true,fire:m.fire===true,inputAt:now});
   }
-  clearOfTanks(p,x,z){
+  clearOfTanks(p,x,z,h=p.h){
+    if(this.duel){
+      for(const q of this.players.values())if(q!==p&&q.hp&&needleOverlap(x,z,h,q))return false;
+      return !this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&needleOverlap(x,z,h,q));
+    }
     for(const q of this.players.values()) if(q!==p&&q.hp>0&&Math.hypot(q.x-x,q.z-z)<2.4) return false;
     return !this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&Math.hypot(q.x-x,q.z-z)<2.4);
   }
   passable(x,z,h=0){return this.map.clear(x,z,h);}
+  credit(s){
+    const owner=this.scores.get(s.owner);
+    if(!owner)return;
+    if(!s.scored){owner.connectedHits++;s.scored=true;}
+    owner.confirms++;
+  }
+  threatened(p,bodies,now){
+    if(!p?.hp||this.phase==='result')return false;
+    for(const q of this.players.values()){
+      if(!q.hp||q===p||now-q.inputAt>250||q.following)continue;
+      const mouse=q.mouse&&gap(q.x+Math.sin(q.aimYaw)*q.range,q.z+Math.cos(q.aimYaw)*q.range,p,this.duel)<.1;
+      const assisted=q.locked===p.id&&gap(q.x+Math.sin(q.aimYaw)*q.range,q.z+Math.cos(q.aimYaw)*q.range,p,this.duel)<=(this.duel?8.94:6);
+      if((mouse||assisted)&&this.visible(q,p,bodies))return true;
+    }
+    return false;
+  }
   finish(now){
     this.phase='result';this.deadline=now+RESULT_MS;
-    const rows=[...this.scores.values()].map(({id,name,kills,deaths,team})=>({id,name,kills,deaths,team}));
+    const rows=[...this.scores.values()].map(({id,name,kills,deaths,team,fired,connectedHits})=>({
+      id,name,kills,deaths,team,accuracy:fired?Math.round(100*connectedHits/fired):0
+    })).sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);
     const best=Math.max(...rows.map(r=>r.kills));
     const leaders=rows.filter(r=>r.kills===best).map(r=>r.name);
     this.result={match:this.match,rows,leaders};
@@ -202,19 +229,19 @@ export class Arena {
     const stopped=Math.hypot(p.vx,p.vz)<.35&&!p.air&&!p.move&&!p.joy&&!p.turn;
     p.stability=stopped?Math.min(1,p.stability+dt*(p.hb?5:2.8)):0;
 
-    const firing=p.fire&&now>=p.swapUntil;
+    const firing=(p.fire||p.queuedUntil>now)&&now>=p.swapUntil;
     p.spin=clamp(p.spin+(firing&&!p.hot&&p.weapon===0?2.4:-1.2)*dt,0,1);
     p.heat=Math.max(0,p.heat-dt*.38);
     if(p.hot&&p.heat<.3)p.hot=false;
     if(this.phase==='waiting'&&!p.ammo[p.weapon]&&now>=p.nextShot[p.weapon]) p.ammo[p.weapon]=weapon.capacity;
     if(firing&&p.ammo[p.weapon]&&now>=p.nextShot[p.weapon]){
       if(p.weapon===0&&p.spin>.92&&!p.hot){
-        p.nextShot[0]=now+1000/weapon.rate; p.ammo[0]--;p.heat=Math.min(1,p.heat+weapon.heat);p.hot=p.heat>=1;
+        p.queuedUntil=0;p.nextShot[0]=now+1000/weapon.rate; p.ammo[0]--;p.heat=Math.min(1,p.heat+weapon.heat);p.hot=p.heat>=1;
         this.fire(p,weapon,now,0);
       }else if(p.weapon===1){
-        p.nextShot[1]=now+weapon.reload*1000;p.ammo[1]--;this.fire(p,weapon,now,1);
+        p.queuedUntil=0;p.nextShot[1]=now+weapon.reload*1000;p.ammo[1]--;this.fire(p,weapon,now,1);
       }else if(p.weapon===2&&!p.salvo){
-        p.nextShot[2]=now+weapon.reload*1000;p.salvo=Math.min(weapon.count,p.ammo[2]);p.salvoAt=now;
+        p.queuedUntil=0;p.nextShot[2]=now+weapon.reload*1000;p.salvo=Math.min(weapon.count,p.ammo[2]);p.salvoAt=now;
       }
     }
     if(p.salvo&&p.ammo[2]&&now>=p.salvoAt){
@@ -225,7 +252,7 @@ export class Arena {
   fire(p,w,now,weapon){
     const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),up=Math.sin(p.pitch);
     const dir=spreadShot(p.yaw,p.pitch,shotSpread(p,weapon));
-    p.lastShot=now;
+    p.lastShot=now;p.fired++;
     const pivot=this.duel?[0,this.pivot,1.5]:this.map.meta.pivot;
     const muzzle=this.duel?[0,this.pivot,4.6]:this.map.meta.muzzles[weapon===0?0:1];
     const reach=weapon===2?1:muzzle[2];
@@ -294,7 +321,7 @@ export class Arena {
       for(const {q,distance:d} of crossed.sort((a,b)=>a.distance-b.distance)){
         if(d>=hit)break;
         (s.pierced??=new Set()).add(q.id);
-        this.damage(q,duelDamage(q.h,ux,uz),now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
+        this.credit(s);this.damage(q,duelDamage(q.h,ux,uz),now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
         this.recordImpact({x:s.x+ux*d,y:s.y+uy*d,z:s.z+uz*d,weapon:1,kind:'rail',tank:q.id,nx:-ux,ny:-uy,nz:-uz},now);
         if(s.pierced.size===2){travel=d;stop=true;break;}
       }
@@ -306,7 +333,7 @@ export class Arena {
     });
     if(stop)return false;
     if(target){
-      this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
+      this.credit(s);this.damage(target,w.damage,now,this.scores.get(s.owner),{x:ux,z:uz,weapon:s.weapon});
       if(target.hp&&s.weapon!==0){target.vx+=ux*1.4;target.vz+=uz*1.4;}
       kind='hard';nx=-ux;ny=-uy;nz=-uz;
     }
@@ -342,7 +369,7 @@ export class Arena {
     if(this.deadline&&now>=this.deadline){this.finish(now);return;}
     for(const p of this.players.values()){
       if(!p.hp){if(p.requested&&now>=(p.spawnRetry||0))this.spawn(p);continue;}
-      if(now-p.inputAt>(p.ack?250:600)){p.salvo=p.move=p.turn=0;p.joy=null;p.aiming=p.hb=p.fire=false;}
+      if(now-p.inputAt>(p.ack?250:600)){p.queuedUntil=p.salvo=p.move=p.turn=0;p.joy=null;p.aiming=p.hb=p.fire=false;}
       this.moveTank(p,now,dt);
       this.leaveTrack(p,now);
       if(p.hp)this.aimAndFire(p,now,dt);
@@ -401,7 +428,8 @@ export class Arena {
           hitAt:p.hitAt!=null&&now-p.hitAt<200?p.hitAt:undefined,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
-      pilot:own&&{motion:own.hp&&own.ack?[own.ack,own.jyaw,+own.joyRev,+own.air,+own.wet,own.bodyPitchV,own.rollV,own.previousSpeed,own.acceleration,own.fastTime,own.aimKick,own.pitchKick]:undefined,
+      pilot:own&&{warning:this.threatened(own,bodies,now)||undefined,confirms:own.confirms,
+        crash:own.crash&&now-own.crash.time<250?own.crash:undefined,motion:own.hp&&own.ack?[own.ack,own.jyaw,+own.joyRev,+own.air,+own.wet,own.bodyPitchV,own.rollV,own.previousSpeed,own.acceleration,own.fastTime,own.aimKick,own.pitchKick]:undefined,
         following:own.following,lastShot:own.lastShot,weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
         requested:own.requested,stability:own.stability,
         reload:Math.max(0,own.nextShot?.[own.weapon]-now)||0,swap:Math.max(0,own.swapUntil-now)||0,salvo:own.salvo},

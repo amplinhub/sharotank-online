@@ -3,10 +3,10 @@ const canvas=$('#c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:(window.devicePixelRatio||1)<1.5,powerPreference:'high-performance',stencil:false});
 renderer.setClearColor(0x0a1322,1);
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x1d5c99);
-scene.fog=new THREE.Fog(0x1d5c99,44,120);
+scene.fog=new THREE.Fog(0x1d5c99,46,108);
 const camera=new THREE.PerspectiveCamera(36,innerWidth/innerHeight,1,320);
 const hemi=new THREE.HemisphereLight(0xffffff,0x000000,1.05); scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xdfe8ff,0.6); sun.position.set(-0.5,1,0.7); scene.add(sun); scene.add(sun.target);
+const sun=new THREE.DirectionalLight(0xffefd6,0.72); sun.position.set(-0.5,1,0.7); scene.add(sun); scene.add(sun.target);
 /* real shadow maps on MED/HIGH: a moon light that follows the camera; the unlit world receives them through a ShadowMaterial overlay */
 const SHR=new THREE.ShadowMaterial({opacity:0.4,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
 /* world geometry has no normals: give the shadow lookup a fixed up-normal so it doesn't turn into NaN */

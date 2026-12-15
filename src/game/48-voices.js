@@ -64,7 +64,17 @@ function meiPick(a){ return a[(Math.random()*a.length)|0]; }
 function meiNew(a){ for(let i=0;i<6;i++){ const t=meiPick(a); if(!MEI.hist.includes(t)) return t; } return meiPick(a); }
 function meiSay(text){ if(!text||!GAR.open) return; MEI.said=text; MEI.hist.push(text); if(MEI.hist.length>10) MEI.hist.shift(); MEI.idle=26+Math.random()*20;
   const el=$('#gMeiTx'), av=$('#gMeiAv'); if(!el) return; $('#gMei').hidden=false; radioType(el,text,av,null); }
-function meiChat(){ const a=chatAct(); return meiNew(Math.random()<0.55?MEI_CHAT[0]:MEI_CHAT[1+Math.min(a,3)]); }
+const recentChat=[];
+function meiChat(){
+  const pools=[MEI_CHAT[0],MEI_CHAT[1+Math.min(chatAct(),3)]];
+  if(Math.random()>=.55)pools.reverse();
+  const fresh=pools.map(pool=>pool.filter(line=>!recentChat.includes(line)));
+  const choices=fresh.map(pool=>pool.filter(line=>!MEI.hist.includes(line)));
+  const line=meiPick([...choices,...fresh].find(pool=>pool.length)||pools[0]);
+  recentChat.push(line);
+  if(recentChat.length>10)recentChat.shift();
+  return line;
+}
 /* advice: what the next mission needs, what kept killing you, what is cheap to finish */
 function meiAdvice(){ const m=missionAt(MS.i), k=m.k, nice=MS.active?'Текущее':'Следующее', P=meiPick;
   let need=['cal','engine','armor'], why='';

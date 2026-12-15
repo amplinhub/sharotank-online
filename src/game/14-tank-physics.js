@@ -3,7 +3,8 @@ const TK={joyRev:false,jyaw:0,load:0,x:40,z:44,h:Math.PI,vx:0,vz:0,vF:0,steer:0,
   y:0,yV:0,air:false,tPitch:0,tRoll:0,wet:false,hp:100,dmgS:[0,0,0,0,0],dead:false,deadT:0};
 let tank=null;
 const shadowM=new THREE.Mesh(new THREE.PlaneGeometry(3.6,4.0),new THREE.MeshBasicMaterial({map:TEX_SOFT,color:0x000000,transparent:true,opacity:0.55,depthWrite:false})); shadowM.rotation.x=-Math.PI/2; scene.add(shadowM);
-function buildGameTank(){ if(tank){ scene.remove(tank.root); disposeTank(tank); } tank=makeTank(false,UP); footSet(tankFoot(tank)); mergeStatic(tank.root); scene.add(tank.root); }
+function buildGameTank(){ if(tank){ scene.remove(tank.root); disposeTank(tank); } tank=makeTank(false,UP); footSet(tankFoot(tank));
+  if(UP.tank==='igla')Object.assign(FOOT,{L:2.235,W:1.55,cx:0,cz:.305}); mergeStatic(tank.root); scene.add(tank.root); }
 const TR=1.38;
 /* v30.11: the player's collision shape follows the body — a rounded rectangle (FOOT_K of the model's footprint) turned with the hull,
    sampled every ~0.3 m so thin poles can't slip between samples. SAMP holds local [x,z,nx,nz] (point + outward normal). */
@@ -23,7 +24,7 @@ function tankVsPost(px,pz,r){ const fx=Math.sin(TK.h), fz=Math.cos(TK.h), dx=px-
   if(pen<=0) return false; const ux=e>1e-4?ex/e:(Math.abs(lx)>Math.abs(lz)?Math.sign(lx):0), uz=e>1e-4?ez/e:(Math.abs(lx)>Math.abs(lz)?0:Math.sign(lz)||1);
   const nx=ux*fz+uz*fx, nz=-ux*fx+uz*fz /* world direction from the hull towards the post */, tx=TK.x-nx*pen, tz=TK.z-nz*pen; if(!tankContacts(tx,tz,CT)){ TK.x=tx; TK.z=tz; }
   const vn=TK.vx*nx+TK.vz*nz; if(vn>0){ TK.vx-=vn*nx*1.1; TK.vz-=vn*nz*1.1; if(vn>0.8){ sfxClank(Math.min(1,vn/8)); if(vn>3){ TK.pitchV+=vn*0.05; shake=Math.min(1,shake+vn*0.02); } } } return true; }
-function tankContacts(px,pz,out,h=TK.h){ return voxelContacts(px,pz,out,h,SAMP,VS,get); }
+function tankContacts(px,pz,out,h=TK.h){ return voxelContacts(px,pz,out,h,UP.tank==="igla"?needleFoot:SAMP,VS,get); }
 const CT=[]; let ramCD=0, transit=false;
 const gate=v=>v>35.4&&v<44.6;
 function maxHP(){ return Math.round(ARM_HP[UP.armor]*chs().hp); }
@@ -31,12 +32,13 @@ const WH4=[0,0,0,0];
 function tankUpdate(dt,inp){
   const CHc=chs(), wet=TK.wet;
   let {vF,vL,nfx,nfz,acc,yaw}=driveTank(TK,inp,dt,CHc,ENG_V[UP.engine],ENG_A[UP.engine],
-    SHD.on,CHc.abil==='mlrs'?mlrsVK():1,h=>tankContacts(TK.x,TK.z,CT,h));
+    SHD.on,(CHc.abil==='mlrs'?mlrsVK():1)*(LOC_ID==='junk'&&softArenaGround(LOC_ID,TK.x,TK.z)?.86:1),h=>tankContacts(TK.x,TK.z,CT,h));
   TK.yaw=yaw;
   let nx=TK.x+TK.vx*dt, nz=TK.z+TK.vz*dt;
   nx=clamp(nx,1.6,WX-1.6); nz=clamp(nz,1.6,WZ-1.6);
   let n=tankContacts(nx,nz,CT); const speed=Math.hypot(TK.vx,TK.vz);
-  if(n&&speed>2.5&&!LOC.safe){ const pow=speed*0.6*CHc.ram; let smashed=0, hardSum=0;
+  if(n&&speed>3.99&&!LOC.safe&&loosenProp(CT[0],CT[1],CT[2],speed))n=tankContacts(nx,nz,CT);
+  if(n&&speed>2.5&&!LOC.safe){ if(ramCD<=0)materialBurst((CT[0]+.5)*VS,(CT[1]+.5)*VS,(CT[2]+.5)*VS,CT[3]); const pow=speed*0.6*CHc.ram; let smashed=0, hardSum=0;
     for(let k=0;k<CT.length;k+=6){ const m=CT[k+3]; if(MD[m].hard<=pow){ hardSum+=ram(CT[k],CT[k+1],CT[k+2],pow); smashed++; } }
     if(smashed){ n=tankContacts(nx,nz,CT); const slow=Math.pow(0.5,dt*smashed*0.8); TK.vx*=slow; TK.vz*=slow;
       if(hardSum>0) damageTank(hardSum*0.005*(UP.armor>=2?0.5:1)/CHc.ram*(CHc.colK||1),TK.vx,TK.vz,0); } }
@@ -72,6 +74,10 @@ function tankUpdate(dt,inp){
   const d=DEB; for(let i=0;i<d.n;i++){ const ox=d.px[i]-TK.x, oz=d.pz[i]-TK.z; if(d.py[i]>2.2+TK.y) continue; const q=ox*ox+oz*oz; if(q>2.4) continue; const l=Math.sqrt(q)+0.01;
     d.px[i]=TK.x+ox/l*1.56; d.pz[i]=TK.z+oz/l*1.56; d.vx[i]=ox/l*(1+speed*0.6)+TK.vx*0.5; d.vz[i]=oz/l*(1+speed*0.6)+TK.vz*0.5; d.vy[i]=1+speed*0.25*rnd(); d.rest[i]=0; }
   for(const r of rigids){ const ox=r.pos.x-TK.x, oz=r.pos.z-TK.z, l=Math.hypot(ox,oz); if(r.pos.y-r.hy>2.4||l>1.4+Math.min(r.hx,r.hz)+0.3) continue;
+    if(r.massFactor){
+      r.vel.x+=TK.vx*r.massFactor*dt*7;r.vel.z+=TK.vz*r.massFactor*dt*7;
+      r.ang.y+=dt*(oz*TK.vx-ox*TK.vz)*.08;r.sleep=false;r.still=0;continue;
+    }
     r.vel.x+=ox/(l+0.01)*(1+speed*0.5)*dt*8; r.vel.z+=oz/(l+0.01)*(1+speed*0.5)*dt*8; r.vel.y+=speed*dt*1.5; r.ang.x+=(rnd()-0.5)*dt*4; r.ang.z+=(rnd()-0.5)*dt*4; r.sleep=false; }
 }
 function terrainUpdate(dt){ const ch=Math.cos(TK.h), sh=Math.sin(TK.h);
@@ -94,10 +100,13 @@ function ram(cx,cy,cz,pow){
     debSpawn((rem[r]+0.5)*VS,(rem[r+1]+0.5)*VS,(rem[r+2]+0.5)*VS,TK.vx*(0.8+0.5*rnd())+(rnd()-0.5)*3,1.5+rnd()*4,TK.vz*(0.8+0.5*rnd())+(rnd()-0.5)*3,col[0],col[1],col[2],VS*(0.6+0.4*rnd())); }
   const GL=P.glass; for(let k=0;k<glass*2;k++) spark((cx+0.5)*VS,(cy+0.5)*VS,(cz+0.5)*VS,(rnd()-0.5)*6+TK.vx*0.5,rnd()*5,(rnd()-0.5)*6+TK.vz*0.5,GL[0],GL[1],GL[2],0.5+0.5*rnd());
   if(glass) sfxGlass(0.5); else if(ramCD<=0){ sfxThud(0.6); ramCD=0.12; }
-  structural(rem); return hs; }
+  structural(rem);
+  for(let i=0;i<rem.length;i+=4)if(rem[i+1]*VS<1.6&&(rem[i+3]===M.METAL||rem[i+3]===M.CRED))
+    breakFixture((rem[i]+.5)*VS,(rem[i+2]+.5)*VS,TK.vx,TK.vz);
+  return hs; }
 function damageTank(amount,dx,dz,top){ if(DECOY.on){ protHit(DECOY.obj,amount*DECOY.mul,true); return; } if(LOC.safe||transit||TK.dead||amount<=0.05) return; if(SHD.on){ shieldHit(amount*0.9); return; }
   const ch=Math.cos(TK.h), sh=Math.sin(TK.h), l=Math.hypot(dx,dz)||1, lx=(dx*ch-dz*sh)/l, lz=(dx*sh+dz*ch)/l; if(chs().frontK&&lz>0.55&&!top) amount*=chs().frontK;
-  TK.hp-=amount; armHit(amount,dx,dz,top); const a=amount/maxHP()*2.6, S=TK.dmgS;
+  TK.hp-=amount;TK.redFlash=1; pulse($("#hpBar"),[{translate:(-3*dx/l)+"px "+(-3*dz/l)+"px"},{translate:"0px 0px"}],140); armHit(amount,dx,dz,top); const a=amount/maxHP()*2.6, S=TK.dmgS;
   S[0]=Math.min(1,S[0]+Math.max(0,lz)*a); S[1]=Math.min(1,S[1]+Math.max(0,-lz)*a); S[2]=Math.min(1,S[2]+Math.max(0,lx)*a); S[3]=Math.min(1,S[3]+Math.max(0,-lx)*a); S[4]=Math.min(1,S[4]+(top||0)*a);
   if(amount>1.5) screenFlash(Math.min(0.55,amount/45),true);
   if(amount>2){ const hb=$('#hpBar'); hb.classList.remove('flash'); void hb.offsetWidth; hb.classList.add('flash'); }

@@ -4,7 +4,12 @@ function edgeWalls(g){ const w=(x0,z0,x1,z1)=>box(x0,0,z0,x1,1.2,z1,M.MID);
   if(g.S){ w(0.1,79.4,35,79.9); w(45,79.4,79.9,79.9); } else w(0.1,79.4,79.9,79.9);
   if(g.W){ w(0.1,0.6,0.6,35); w(0.1,45,0.6,79.4); } else w(0.1,0.6,0.6,79.4);
   if(g.E){ w(79.4,0.6,79.9,35); w(79.4,45,79.9,79.4); } else w(79.4,0.6,79.9,79.4); }
-function container(x,z,ax,mat,y0){ y0=y0||0; const H=2.5, ch=Math.max(0.32,VS*1.3);
+function container(x,z,ax,mat,y0){
+  if(!y0){
+    const w=ax?3:1.2,d=ax?1.2:3;
+    cratesToPush.push([c(x-w),0,c(z-d),c(x+w),c(2.5),c(z+d)]);
+  }
+ y0=y0||0; const H=2.5, ch=Math.max(0.32,VS*1.3);
   lbox(x,z,ax,-3,3,-1.2,1.2,y0,y0+H,LF(x,z,ax,(u,w,y)=>{ const ly=y-y0, aw=Math.abs(w), au=Math.abs(u), et=aw-(1.2-ch);
     const ec=Math.max(et+Math.max(0,ly-(H-ch)),et+Math.max(0,ch-ly)); if(et>0&&ec>ch*1.02) return -1;   /* chamfered long edges */
     if(au>2.86){ if(aw>0.92||ly<0.24||ly>H-0.28) return M.DARK; if(aw<0.06) return M.DARK;            /* end door frame */

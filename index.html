@@ -24,7 +24,7 @@
 <div class="tr">
   <div class="trh"><div class="fps" id="fps">— FPS</div><button class="chip mbtn" id="bMenu" aria-expanded="false" aria-controls="trMenu"><span class="burg" aria-hidden="true"><i></i><i></i><i></i></span>Меню</button></div>
   <div class="trm" id="trMenu" hidden>
-  <div class="mlab">Графика</div>
+  <div class="mlab">Графика<button class="camToggle" type="button">Камера</button></div>
   <div class="seg qs" id="qseg" role="group" aria-label="Графика"><i class="qthumb" aria-hidden="true"></i>
     <button data-q="auto">Авто</button><button data-q="low">Низ</button><button data-q="med">Сред</button><button data-q="high">Выс</button>
   </div>
@@ -215,7 +215,7 @@
   <div class="tr arenaTop">
     <div class="trh"><div class="fps arenaInfo"><h2></h2><span class="arenaPing" hidden>Пинг —</span></div><button class="chip mbtn arenaMenuToggle" aria-expanded="false" aria-controls="arenaMenu"><span class="burg" aria-hidden="true"><i></i><i></i><i></i></span>Меню</button></div>
     <div class="trm" id="arenaMenu" hidden>
-      <div class="mgrid arenaMenuGrid"><button class="mt arenaPlayers" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Список игроков</span></button></div>
+      <button class="camToggle" type="button">Камера</button><div class="mgrid arenaMenuGrid"><button class="mt arenaPlayers" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Список игроков</span></button></div>
       <div class="arenaRoster" hidden><table><thead><tr><th scope="col" colspan="3">Пилот</th><th scope="col">K/D</th></tr></thead><tbody></tbody></table><p role="status" hidden></p></div>
     </div>
     <ul class="arenaKillFeed" aria-label="Журнал уничтожений"></ul>

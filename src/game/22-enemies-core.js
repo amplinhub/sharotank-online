@@ -145,6 +145,7 @@ function pickupsUpdate(dt){ const tx=TK.x, tz=TK.z; for(let i=PICKUPS.length-1;i
   p.m.position.set(p.x,p.y,p.z); if(p.mag) p.m.scale.setScalar(clamp(d/2.2,0.35,1));
   if(d<1.4&&!LOC.safe&&!TK.dead){ collectPickup(p); PICKUPS.splice(i,1); } } }
 function collectPickup(p){ scene.remove(p.m);
+  pulse($(p.kind==='ammo'?'#ammoNum':'#scrapTxt'),[{filter:'brightness(2.5)',scale:'1.18'},{scale:'1'}],250);
   if(p.kind==='ammo'){ for(const id of ['mg','cn','rk','sv']) ST.ammo[id]=Math.min(ammoCap(id),ST.ammo[id]+Math.ceil(ammoCap(id)*0.2)); toast('Боеприпасы +20%'); sfxPickup(1); updateWeaponUI(); return; }
   ST.scrap+=p.value; gainAcc+=p.value; gainT=1.4; missionScrap(p.value); sfxPickup(0); popText(TK.x+(rnd()-0.5)*0.8,TK.y+2.4,TK.z,'+'+p.value); }
 
@@ -327,7 +328,8 @@ function armFx(e,k,ux,uz){ if(k>0.8&&k<1.2) return; const now=performance.now();
   sndOff(ps); }
 function enemyHit(e,dmg,dx,dz,kb,src){ if(e.dead||dmg<=0) return; if(e.inv){ if(src!=='area'&&(dx||dz)){ const l=Math.hypot(dx,dz)||1; armFx(e,0.5,dx/l,dz/l); } return; }
   const AZ=ARMZ[e.type]; if(AZ&&src!=='ram'&&src!=='area'&&(dx||dz)){ const l=Math.hypot(dx,dz)||1, f=(Math.sin(e.h)*dx+Math.cos(e.h)*dz)/l, k=f<-0.38?AZ[0]:f>0.38?AZ[2]:AZ[1]; dmg*=k; armFx(e,k,dx/l,dz/l); }
-  if(e.onHit) e.onHit(e,dmg,dx,dz,src); e.hp-=dmg; e.flash=1; e.slow=Math.min(1,e.slow+Math.min(0.5,dmg/40)); const inv=1/(e.mass||1); e.kx+=dx*(kb||0)*inv; e.kz+=dz*(kb||0)*inv; e.aggro=true; e.hurtT=3; e.last={x:TK.x,z:TK.z}; e.lostT=0;
+  if(e.onHit) e.onHit(e,dmg,dx,dz,src); e.hp-=dmg; e.flash=1;
+  if(src==='proj'||src==='area'||src==='rail')storyCross.hit(e.hp<=0); e.slow=Math.min(1,e.slow+Math.min(0.5,dmg/40)); const inv=1/(e.mass||1); e.kx+=dx*(kb||0)*inv; e.kz+=dz*(kb||0)*inv; e.aggro=true; e.hurtT=3; e.last={x:TK.x,z:TK.z}; e.lostT=0;
   if(src!=='area'||Math.hypot(TK.x-e.x,TK.z-e.z)<40) eAlert(e);
   if(e.type==='bull'&&e.hp>0&&(e.aimImm||0)<=0&&['brace','laser','fire'].includes(e.state)){ e.aimImm=1.3; e.state='brace'; e.t=0.15; e.shots=0; e.h+=(rnd()-0.5)*0.5; if(e.aim){ e.aim.x+=(rnd()-0.5)*6; e.aim.z+=(rnd()-0.5)*6; } sparkBurst(e.x,e.y+0.5,e.z,6); }
   if(e.hp<=0) killEnemy(e,dx,dz,src); }
@@ -478,7 +480,8 @@ function buildLamp(e){ Object.assign(e,{hp:70,maxHp:70,r:1.1,hy:0,hr:0.75,mass:1
     legs:[[0,-0.2,-0.3,0,-2.0,0],[0.26,-0.2,0.15,1.75,1.0,1],[-0.26,-0.2,0.15,-1.75,1.0,2]]},D,D); e.state='disguise'; }
 
 /* ---------- spawning & state ---------- */
-function saveLocState(){ if(!grid||LOC.safe) return; for(const e of ENEMIES) if(e.boss||e.bossPart||e.xf||['dseg','lion'].includes(e.type)) e.__skip=true; LOC_STATE[LOC_ID]={Q,grid,HM:HM.slice(),marks:marks.slice(),lamps:LAMPS.map(l=>l.alive),cars:CARS.map(c=>c.dead),
+function saveLocState(){ if(!grid||LOC.safe) return;
+  for(const leaf of gateLeaves)for(const f of leaf.cells)if(f.up)grid[gi(f.x,f.y,f.z)]=f.m; for(const e of ENEMIES) if(e.boss||e.bossPart||e.xf||['dseg','lion'].includes(e.type)) e.__skip=true; LOC_STATE[LOC_ID]={Q,grid,HM:HM.slice(),marks:marks.slice(),lamps:LAMPS.map(l=>l.alive),cars:CARS.map(c=>c.dead),
   enemies:ENEMIES.filter(e=>!e.dead&&e.state!=='fly'&&!e.__skip).map(e=>({type:e.type,x:e.x,z:e.z,h:e.h,hp:e.hp,mod:e.mod,parts:e.parts?{...e.parts}:null,ns:!!e.noScrap,wave:!!e.wave})),
   pickups:PICKUPS.filter(p=>!p.claimed).map(p=>({kind:p.kind,x:p.x,z:p.z,value:p.value,part:p.part}))}; }
 function spawnLocEnemies(st){ if(st&&protLoc()) st=null; if(st){ for(const s of st.enemies){ const e=spawnEnemy(s.type,s.x,s.z,{mod:s.mod,h:s.h}); e.hp=s.hp; if(s.parts) e.parts=s.parts; e.noScrap=s.ns; e.wave=s.wave; }

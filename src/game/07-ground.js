@@ -96,12 +96,22 @@ function paintCamp(s){ const conc=mix3(P.road,P.side,0.5);
  
  
   }
+const puddles=[[55,31.8],[105,31.8],[55,128.2],[105,128.2]];
 function drawGround(){ const s=PALETTES[PAL];
   const GW=GC.width; gx.fillStyle=css(s.ground); gx.fillRect(0,0,GW,GW);
   gx.strokeStyle='rgba(255,255,255,0.04)'; gx.lineWidth=1; gx.beginPath();
   for(let v=0;v<=WX;v+=2){ gx.moveTo(v*GS,0); gx.lineTo(v*GS,GW); gx.moveTo(0,v*GS); gx.lineTo(GW,v*GS); } gx.stroke();
   ROADS.length=0; paintLawns(); LOC.paint(s); paintRoadDetail(); paintFormwork(); paintFloors();
   gx.fillStyle=cssA(P.water,1); for(const r of LOC.water) R_(r[0],r[1],r[2]-r[0],r[3]-r[1]);
+  if(LOC_ID==='auto'){
+    gx.save();
+    for(const [x,z] of puddles){
+      gx.beginPath();gx.ellipse(x*GS,z*GS,2.8*GS,1.4*GS,.12,0,TAU);
+      gx.fillStyle='rgba(99,173,209,.42)';gx.fill();
+      gx.strokeStyle='rgba(178,222,255,.52)';gx.lineWidth=.065*GS;gx.stroke();
+    }
+    gx.restore();
+  }
   for(const m of marks) drawMark(m); gtex.needsUpdate=true; buildCurbs(); }
 /* ---- v23 road surface detail: manholes, patches, cracks, drains, lane arrows ---- */
 function paintRoadDetail(){ const R=mulberry32(91+((LOC_ID||'').length*7)); gx.save();
@@ -152,14 +162,14 @@ function clearWaterRipples(){
   wakePositions=new WeakMap();
   for(const {mesh} of waterRipples)mesh.visible=false;
 }
-function waterPulse(x,z,strength){
-  const water=LOC.water.find(([left,top,right,bottom])=>x>left&&x<right&&z>top&&z<bottom);
+function waterPulse(x,z,strength,patch){
+  const water=patch||LOC.water.find(([left,top,right,bottom])=>x>left&&x<right&&z>top&&z<bottom);
   if(!water)return;
   const ripple=waterRipples[nextRipple++%waterRipples.length];
   ripple.bounds.value.fromArray(water);
   ripple.age=0;
   ripple.strength=strength;
-  ripple.mesh.position.set(x,WATER_Y+.012,z);
+  ripple.mesh.position.set(x,patch?groundH(x,z)+.055:WATER_Y+.012,z);
   ripple.mesh.scale.setScalar(.22);
   ripple.mesh.material.opacity=.27*strength;
   ripple.mesh.visible=true;
@@ -176,7 +186,7 @@ function wakeBody(actor){
   }
 }
 function waterTick(dt){
-  if(!LOC.water.length)return;
+  if(!LOC.water.length&&LOC_ID!=='auto')return;
   wakeBody(TK);
   for(const e of ENEMIES)wakeBody(e);
   for(const ripple of waterRipples){

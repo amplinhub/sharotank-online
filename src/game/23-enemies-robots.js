@@ -164,6 +164,10 @@ function findLock(){
       if(!onScreen)return;
       score=Math.hypot(x-mouse.x,y-mouse.y)*(e===AIM.lockE?.55:1);
       if(score>=30+(e.hr||.5)*16)return;
+    }else if(swipeGuide&&aimMode==='swipe'){
+      const radius=2*FOOT.L*(1+campaignPace());
+      score=Math.hypot(e.x-AIM.x,e.z-AIM.z);
+      if(score>radius+(e.hr||.65))return;
     }else{
       score=Math.hypot(e.x-TK.x,e.z-TK.z);
       const limit=e===AIM.lockE?LOCK_KEEP:28;

@@ -1,14 +1,18 @@
 import {BASE_DRIVE,BASE_ENGINE,clamp,driveTank,gunPitch,solvePitch,turretYaw} from './drive.js';
-import {BATTLE_WEAPONS,DUEL_GUN,COLLISION_DAMAGE} from './battle-rules.js';
+import {BATTLE_WEAPONS,DUEL_GUN,COLLISION_DAMAGE,softArenaGround} from './battle-rules.js';
 
 // Browser maps only expose contact queries. Damage and destruction stay on the server.
 const wheels=[[1.08,.88],[-1.08,.88],[1.08,-.88],[-1.08,-.88]];
 export function moveBattleTank(arena,p,now,dt){
   const map=arena.map;
   const {nfx,nfz,yaw}=driveTank(p,{throttle:p.move,steer:p.turn,hb:p.hb,joy:p.joy},dt,BASE_DRIVE,BASE_ENGINE.speed,BASE_ENGINE.accel,
-    false,1,h=>map.contacts(p.x,p.z,h));
+    false,map.district==='junk'&&softArenaGround('junk',p.x,p.z)?.86:1,h=>map.contacts(p.x,p.z,h)||(arena.duel&&!arena.clearOfTanks(p,p.x,p.z,h)));
   let x=clamp(p.x+p.vx*dt,1.6,map.size-1.6),z=clamp(p.z+p.vz*dt,1.6,map.size-1.6);
   const speed=Math.hypot(p.vx,p.vz);
+  if(map.ram&&speed>2.5&&(!p.crash||now-p.crash.time>300)&&map.contacts(x,z,p.h)){
+    const [i,j,k,m]=map.scratch;
+    p.crash={time:now,x:(i+.5)*map.step,y:(j+.5)*map.step,z:(k+.5)*map.step,m,speed};
+  }
   if(map.ram&&speed>2.5&&map.contacts(x,z,p.h)&&arena.clearOfTanks(p,x,z)){
     const {count,hardSum}=map.ram(x,z,p.h,speed*.6);
     if(count){

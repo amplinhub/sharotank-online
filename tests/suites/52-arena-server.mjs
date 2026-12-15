@@ -44,10 +44,15 @@ export const tests=[{name:'постоянные комнаты через мен
         let death;
         Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(handler){
           descriptor.set.call(this,handler&&function(event){
-            if(!window.testDefeat&&!window.testOpponent&&!window.testKillFeed)return handler.call(this,event);
+            if(!window.testFinal&&!window.testDefeat&&!window.testOpponent&&!window.testKillFeed)return handler.call(this,event);
             const msg=JSON.parse(event.data);
             const self=msg.players?.find(p=>p.name==='Первый');
             if(!self||!msg.pilot)return handler.call(this,event);
+            if(window.testFinal){
+              msg.phase=window.testFinal;msg.left=window.testFinal==='result'?9800:29900;
+              msg.pilot.warning=true;
+              if(msg.phase==='result')msg.result={leaders:[self.name],rows:msg.players.map(row=>({...row,accuracy:75}))};
+            }
             if(window.testKillFeed){
               msg.killFeed=[{id:990,time:msg.time,victim:'Третий',killer:'Второй',weapon:1},{id:991,time:msg.time,victim:'Четвёртый'}];
             }
@@ -335,6 +340,14 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.tap('.arenaRespawn');
     await p.waitForTimeout(150);
     assert.equal(respawnRequest?.match,lastSnapshot.match);
+    await p.evaluate(()=>{window.testDefeat=false;window.testFinal='playing';});
+    await p.waitForSelector('.arenaInfo h2.urgent');
+    await p.evaluate(()=>{window.testFinal='result';});
+    await p.waitForSelector('.scoreCard:not([hidden])');
+    assert.equal(await p.locator('.scoreCard tr.mine td:last-child').textContent(),'75%');
+    assert.ok(await p.locator('.scoreCard').evaluate(box=>box.scrollWidth<=box.clientWidth+1));
+    await p.evaluate(()=>{window.testFinal=null;});
+    await p.waitForSelector('.scoreCard',{state:'hidden'});
     await p.tap('.arenaMenuToggle');await p.tap('.arenaExit');
     assert.deepEqual(errors,[]);
   } finally {

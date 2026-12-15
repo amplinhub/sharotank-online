@@ -19,3 +19,4 @@ src/lib/**
 !server/match-audio.mjs
 !server/match-sessions.mjs
 !src/lib/battle-motion.js
+!src/lib/feel.js

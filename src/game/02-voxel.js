@@ -16,7 +16,13 @@ function matRGB(m,x,y,z,o){ const d=MD[m], a=P[d.k];
   if(d.k2){ const b=P[d.k2], s=Math.max(1,Math.round(1.1/VS));
     const t=clamp(0.6*hash3((x/s)|0,(y/s)|0,(z/s)|0)+0.4*((y%s)/s),0,1);
     o[0]=a[0]+(b[0]-a[0])*t; o[1]=a[1]+(b[1]-a[1])*t; o[2]=a[2]+(b[2]-a[2])*t;
-  } else { const v=0.92+0.16*hash3(x,y,z); o[0]=a[0]*v; o[1]=a[1]*v; o[2]=a[2]*v; } }
+  } else { let v=0.92+0.16*hash3(x,y,z);
+    if(Q!=='low'){
+      if(d.metal)v*=1+.14*(y%5===0?1:-.16);
+      else if(m===M.WOOD||m===M.TRUNK)v*=.88+.22*hash3(x,1,z);
+      else if(m===M.WALL||m===M.MID)v*=.91+.13*hash3(x>>2,y>>1,z>>2);
+      if(y===0)v*=.8;
+    } o[0]=a[0]*v; o[1]=a[1]*v; o[2]=a[2]*v; } }
 
 /* ---------- primitive helpers (world units) ---------- */
 function box(x0,y0,z0,x1,y1,z1,m){ let a=c(x0),b=c(x1),d=c(y0),e=c(y1),f=c(z0),g=c(z1);
@@ -84,7 +90,7 @@ function winMat(seed,lens,per,ww,v0,v1,lit){ return (side,u,v)=>{ const L=lens[s
 
 /* ---------- shared props ---------- */
 const LAMPS=[], CARS=[];
-function streetLamp(x,z,dx,dz,colr){ const t=Math.max(VS,0.24)/2; box(x-t,0,z-t,x+t,5.4,z+t,M.METAL);
+function streetLamp(x,z,dx,dz,colr){ fixtures.push({x,z}); const t=Math.max(VS,0.24)/2; box(x-t,0,z-t,x+t,5.4,z+t,M.METAL);
   const ex=x+dx*1.5, ez=z+dz*1.5; box(Math.min(x,ex)-t,5.2,Math.min(z,ez)-t,Math.max(x,ex)+t,5.42,Math.max(z,ez)+t,M.METAL);
   box(ex-0.3,4.95,ez-0.3,ex+0.3,5.2,ez+0.3,M.LAMP); LAMPS.push({x:ex,y:5.05,z:ez,r:4.4,col:colr||'lamp',size:3}); }
 function lantern(x,y,z,big,noPool){ const r=big?0.38:0.27; box(x-0.04,y+r*0.6,z-0.04,x+0.04,y+r+0.55,z+0.04,M.DARK); sphere(x,y,z,r,M.LANT);

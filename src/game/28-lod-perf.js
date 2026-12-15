@@ -118,7 +118,12 @@ const SHP={n:0,max:128,mesh:null,alpha:null};
   SHP.mesh=new THREE.InstancedMesh(g,mat,SHP.max); SHP.mesh.frustumCulled=false; SHP.mesh.renderOrder=1; SHP.mesh.count=0; scene.add(SHP.mesh); })();
 const _sq=new THREE.Quaternion(), _sy=new THREE.Vector3(0,1,0);
 function shadowsBegin(){ SHP.n=0; }
-function shadowAdd(x,z,size,h,base){ if(SHP.n>=SHP.max||REALSH) return; const gy=groundH(x,z), L=shadowLight(x,z), I=Math.min(1.6,L[2]), lm=Math.hypot(L[0],L[1]), st=Math.min(1.4,lm)*(0.6+Math.min(2.5,Math.max(0,h))*0.35);
+function shadowAdd(x,z,size,h,base){ if(SHP.n>=SHP.max)return;
+  if(REALSH){
+    if(detailLevel===0||size<3)return;
+    _lm.compose(_lp3.set(x,groundH(x,z)+.035,z),_q0,_ls.set(size*.93,1,size*1.04));
+    SHP.mesh.setMatrixAt(SHP.n,_lm);SHP.alpha.array[SHP.n++]=.31/(1+Math.max(0,h));return;
+  } const gy=groundH(x,z), L=shadowLight(x,z), I=Math.min(1.6,L[2]), lm=Math.hypot(L[0],L[1]), st=Math.min(1.4,lm)*(0.6+Math.min(2.5,Math.max(0,h))*0.35);
   const ox=lm>1e-3?L[0]/lm*st*size*0.45:0, oz=lm>1e-3?L[1]/lm*st*size*0.45:0, hs=1+Math.max(0,h)*0.12;
   _sq.setFromAxisAngle(_sy,lm>1e-3?Math.atan2(L[0],L[1]):0); _lm.compose(_lp3.set(x+ox,gy+0.04,z+oz),_sq,_ls.set(size*hs,1,size*hs*(1+st*0.9)));
   SHP.mesh.setMatrixAt(SHP.n,_lm); SHP.alpha.array[SHP.n]=clamp(((base||0.45)+I*0.22)/(1+Math.max(0,h)*0.35),0.08,0.82); SHP.n++; }
