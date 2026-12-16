@@ -478,12 +478,13 @@ export class Arena {
     }
     return out.length?out:undefined;
   }
-  snapshot(now,viewer){
+  snapshot(now,viewer,lastImpact=0){
     const own=this.players.get(viewer),bodies=this.sightBodies();
     const flashes=this.impacts.filter(e=>e.weapon&&e.kind!=='rail'&&e.kind!=='skip'&&now-e.time<400).slice(-8);
     const seen=(x,z,except)=>!own||Number.isFinite(own.x)&&this.sees(own,x,z,except,bodies);
     const impacts=[];
     for(const e of this.impacts){
+      if(e.id<=lastImpact)continue;
       if(seen(e.x,e.z,e.kind==='wreck'?e.wreck:undefined))impacts.push(e);
       else if(flashes.includes(e)){
         const {id,time,x,y,z,weapon,kind}=e;

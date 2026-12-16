@@ -31,7 +31,15 @@ export class Roads {
   constructor(room){
     this.room=room;
     this.n=Math.ceil(room.map.size/2);
-    this.cache=new Int8Array(this.n**2);
+    const size=this.n**2;
+    this.cache=new Int8Array(size);
+    // One reusable indexed heap per room. No linear scan of the frontier,
+    // no temporary maps or point objects in the inner search loop.
+    this.cost=new Float64Array(size);
+    this.prev=new Int32Array(size);
+    this.score=new Float64Array(size);
+    this.heap=new Int32Array(size);
+    this.position=new Int32Array(size);
     this.cell=i=>({x:1+2*(i%this.n),z:1+2*Math.floor(i/this.n)});
     this.index=p=>Math.floor(p.x/2)+this.n*Math.floor(p.z/2);
   }
@@ -49,34 +57,62 @@ export class Roads {
     }
     return this.cache[i]>0;
   }
+  offer(i){
+    const {heap,position,score}=this;
+    let k=position[i];
+    if(k<0)k=this.length++;
+    while(k){
+      const parent=(k-1)>>1,v=heap[parent];
+      if(score[v]<=score[i])break;
+      heap[k]=v;position[v]=k;k=parent;
+    }
+    heap[k]=i;position[i]=k;
+  }
+  pop(){
+    const {heap,position,score}=this;
+    const first=heap[0],last=heap[--this.length];
+    position[first]=-1;
+    if(this.length){
+      let k=0;
+      while(2*k+1<this.length){
+        let j=2*k+1;
+        if(j+1<this.length&&score[heap[j+1]]<score[heap[j]])j++;
+        if(score[heap[j]]>=score[last])break;
+        heap[k]=heap[j];position[heap[k]]=k;k=j;
+      }
+      heap[k]=last;position[last]=k;
+    }
+    return first;
+  }
   route(p,goal,avoid){
-    const start=this.index(p),open=[start],cost=new Map([[start,0]]),prev=new Map();
+    const start=this.index(p),{cost,prev,score,n}=this;
+    if(start<0||start>=cost.length)return [];
+    cost.fill(Infinity);cost[start]=0;
+    this.position.fill(-1);this.length=0;
     const space=this.room,blocked=new Set();
     for(const w of space.wrecks)if(space.sees(p,w.x,w.z,w.id))blocked.add(this.index(w));
     for(const q of space.players.values())if(q!==p&&q.hp&&space.visible(p,q))blocked.add(this.index(q));
     if(avoid!=null)blocked.add(avoid);
-    const h=i=>dist(this.cell(i),goal);
-    const score=new Map([[start,h(start)]]);
-    let best=start;
-    for(let count=0;open.length&&count<510;count++){
-      let k=0;
-      for(let j=1;j<open.length;j++)if(score.get(open[j])<score.get(open[k]))k=j;
-      const i=open[k];open[k]=open.at(-1);open.pop();
-      if(h(i)<h(best))best=i;
-      if(h(i)<2)break;
+    const h=i=>Math.hypot(1+2*(i%n)-goal.x,1+2*Math.floor(i/n)-goal.z);
+    score[start]=h(start);this.offer(start);
+    let best=start,nearest=score[start];
+    for(let count=0;this.length&&count<510;count++){
+      const i=this.pop(),distance=h(i);
+      if(distance<nearest){best=i;nearest=distance;}
+      if(distance<2)break;
       for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
         const j=i+a+b*this.n;
         if((!a&&!b)||j<0||j>=this.cache.length||blocked.has(j)||!this.clear(j))continue;
         if(a&&b&&i!==start&&(!this.clear(i+a)||!this.clear(i+b*this.n)))continue;
         const narrow=this.room.duel&&(!this.clear(j-1)||!this.clear(j+1)||!this.clear(j-this.n)||!this.clear(j+this.n));
-        const g=cost.get(i)+(a&&b?2.83:2)+(narrow?1.4:0);
-        if(g>=(cost.get(j)??Infinity))continue;
-        cost.set(j,g);prev.set(j,i);score.set(j,g+1.15*h(j));
-        if(!open.includes(j))open.push(j);
+        const g=cost[i]+(a&&b?2.83:2)+(narrow?1.4:0);
+        if(g>=cost[j])continue;
+        cost[j]=g;prev[j]=i;score[j]=g+1.15*h(j);
+        this.offer(j);
       }
     }
     const path=[];
-    while(best!==start){path.push(this.cell(best));best=prev.get(best);}
+    while(best!==start){path.push(this.cell(best));best=prev[best];}
     return path.reverse();
   }
 }
@@ -176,6 +212,10 @@ export class Brain {
     this.goal=winner.goal;
     if(!this.goal){this.path=[];this.anchor=null;this.planAt=0;return;}
     if(now>=this.planAt){
+      // Let the other pilot finish this tick first. Keep the previous path
+      // until next tick without postponing aim, visibility or driving.
+      if(roads.plannedAt===now){this.thinkAt=now+1;return;}
+      roads.plannedAt=now;
       this.path=roads.route(p,this.goal,this.avoid);this.planAt=now+850;this.avoid=null;
       if(!this.path.length&&this.action==='patrol'){this.patrolAt=0;this.planAt=now+200;}
     }
@@ -238,7 +278,59 @@ export class Brain {
       this.look(room,p,now,level);this.lookAt=now+100;
       if(before?.id!==this.target?.id)this.thinkAt=this.driveAt=0;
     }
-    if(now>=this.thinkAt){this.decide(room,p,now);this.thinkAt=now+200;}
+    if(now>=this.thinkAt){this.thinkAt=now+200;this.decide(room,p,now);}
     if(now>=this.driveAt){this.steer(room,p,now,level);this.driveAt=now+65;}
   }
+}
+
+// The simulation always runs at full rate. While the pilot is idle, alternate
+// snapshots, but never defer transient events, map catch-up or active combat.
+export function snapshotDue(room,peer,now){
+  if(!room.botCount||room.countdown||peer.match!==room.match||peer.sentAt==null)return true;
+  if(room.launches.length||room.beams.length)return true;
+  // Keep room for pong replies instead of building a queue of old poses.
+  if(peer.bufferedAmount>=4096)return false;
+  if(now-peer.sentAt>=60)return true;
+  const p=room.players.get(peer.playerId);
+  return Boolean(!p||p.hp!==peer.health||p.weapon!==peer.weapon||p.move||p.turn||p.joy||p.aiming||
+    p.fire||p.queuedUntil>now||p.swapUntil>now||Math.abs(p.speed)>.05||room.shots.length||
+    room.impactId!==peer.impactId||peer.voxelCursor<room.map.removed.length);
+}
+
+// Only mutate fresh wire records, never the simulation or shared events.
+const poseKeys=['x','y','z','vx','vy','vz','pitch','bodyPitch','roll','steer','yaw','h','spin','spread'];
+function trimPose(p){
+  for(const key of poseKeys)if(typeof p[key]==='number')p[key]=Math.round(p[key]*10000)/10000;
+}
+export function prepareSnapshot(room,peer,now){
+  const fresh=peer.match!==room.match;
+  if(fresh){
+    peer.match=room.match;peer.voxelCursor=0;peer.lastImpact=peer.lastKill=0;
+  }
+  const warm=room.botCount>0&&!room.countdown;
+  const state=room.snapshot(now,peer.playerId,warm?peer.lastImpact:0);
+  if(warm){
+    peer.sentAt=now;peer.impactId=room.impactId;
+    peer.health=room.players.get(peer.playerId)?.hp;
+    peer.weapon=state.pilot?.weapon;
+    // Ordered socket, same cursors as receive() and the HUD. Reconnect
+    // starts with an empty cursor and gets all still-relevant events again.
+    if(state.impacts.length)peer.lastImpact=state.impacts.at(-1).id;
+    if(state.killFeed.length){
+      state.killFeed=state.killFeed.filter(e=>e.id>peer.lastKill);
+      if(state.killFeed.length)peer.lastKill=state.killFeed.at(-1).id;
+    }
+    for(const p of state.players)if(!p.hidden)trimPose(p);
+    for(const shot of state.shots)trimPose(shot);
+  }
+  const map=room.map;
+  state.voxelBase=peer.voxelCursor;
+  state.removed=map.removed.slice(peer.voxelCursor,peer.voxelCursor+2048);
+  peer.voxelCursor+=state.removed.length;
+  if(state.removed.length){
+    state.falls=[...map.falls].filter(([start,count])=>start<peer.voxelCursor&&start+count>state.voxelBase);
+    state.rammed=state.removed.filter(index=>map.rammed.has(index));
+    state.chips=state.removed.filter(index=>map.chipped.has(index));
+  }
+  return state;
 }
