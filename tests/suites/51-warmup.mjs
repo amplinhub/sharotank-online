@@ -61,6 +61,22 @@ export const tests=[
     assert.equal(b.brain.last.z,57);
     b.brain.tick(r,b,10000,1);assert.equal(b.brain.last,null);
   }),
+  test('бот может подбить отключившегося пилота, возврат не сбрасывает его гибель',()=>{
+    const r=new Arena('ffa',undefined,true),seats=new Seats(),ws={};
+    r.join('human','Пилот',1);
+    const [human,bot]=r.players.values(),match=r.match;
+    const token=seats.attach(r,human.id,ws);
+    seats.detach(ws,1000);
+    r.damage(human,100,1300,bot,{x:1,z:0,weapon:1});
+    assert.equal(seats.resume(r,token,{},4000),human);
+    const state=r.snapshot(4000,human.id);
+    assert.equal(state.match,match);
+    assert.equal(state.pilot.death,1300);
+    assert.equal(state.players.find(p=>p.id===human.id).hp,0);
+    assert.equal(state.pilot.motion,undefined);
+    r.input(human.id,{t:'respawn',match},4100);r.tick(4100,.033);
+    assert.equal(human.hp,100);assert.equal(human.deaths,1);
+  }),
   test('люди занимают все восемь мест даже во время отсчёта',()=>{
     const r=new Arena('duel',undefined,true);
     for(let i=0;i<8;i++)assert.ok(r.join(String(i),'Пилот',i+1));
