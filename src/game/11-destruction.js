@@ -18,6 +18,8 @@ function explode(...a){ const ps=sndAt(a[0],a[2]); try{ return explode0(...a); }
 function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocket=false,hostile=false){ if(tankK==null) tankK=1; if(CIV.list.length||FORD.list.length) civBlast(px,py,pz,radius); if(PROT.on) protBlast(px,py,pz,radius,power); if(ARENA.panes.length) arenaBlast(px,py,pz,radius);
   const wet=py<0.6&&inWater(px,pz);
   const rem=carveHit(grid,NX,NY,NZ,VS,px,py,pz,radius,hit,m=>MD[m].hard,markDirty,rnd);
+  for(let j=0;j<rem.length;j+=4)if(rem[j+3]===M.CRED&&rem[j+1]*VS<1)
+    breakFixture((rem[j]+.5)*VS,(rem[j+2]+.5)*VS,dx,dz);
   const nrem=rem.length/4; destroyed+=nrem;
   const {glass,metal,firstM}=throwImpactDebris(rem,px,py,pz,kind,power,dx,dz);
   const nx=hit?hit.nx:0, ny=hit?hit.ny:1, nz=hit?hit.nz:0; const hot=[1,0.85,0.55], G2=P.glow2, GL=P.glass;
@@ -45,8 +47,7 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocke
   const R2=(radius*(kind==='shell'?3:1.5))**2, d=DEB;
   for(let i=0;i<d.n;i++){ const ox=d.px[i]-px, oy=d.py[i]-py, oz=d.pz[i]-pz, q=ox*ox+oy*oy+oz*oz; if(q>R2) continue; const l=Math.sqrt(q)+0.3, f=(kind==='shell'?14:3)*(1-Math.sqrt(q/R2))/l;
     d.vx[i]+=ox*f; d.vy[i]+=Math.abs(oy)*f+(kind==='shell'?4:1); d.vz[i]+=oz*f; d.rest[i]=0; }
-  for(let i=rigids.length-1;i>=0;i--){ const r=rigids[i]; const ox=r.pos.x-px, oy=r.pos.y-py, oz=r.pos.z-pz, dd=Math.hypot(ox,oy,oz);
-    if(dd<radius+r.radius*0.8){ if(kind==='shell'&&r.age>0.15&&(r.count<900||dd<radius+Math.min(r.hx,r.hy,r.hz))) shatter(r,i,ox/dd*6,4,oz/dd*6); else if(kind==='shell'){ r.vel.x+=ox/dd*2.5; r.vel.y+=1.5; r.vel.z+=oz/dd*2.5; r.ang.x+=(rnd()-0.5)*1.5; r.ang.z+=(rnd()-0.5)*1.5; r.sleep=false; } else { r.vel.x+=ox/dd*1.2; r.vel.y+=0.8; r.vel.z+=oz/dd*1.2; r.ang.x+=(rnd()-0.5); r.ang.z+=(rnd()-0.5); r.sleep=false; } } }
+  blastRigids(px,py,pz,radius,kind);
   enemyArea(px,py,pz,radius,power*(tankK<1?0.3:1),skipE,kind);
   if(kind==='shell'){ const ox=TK.x-px, oz=TK.z-pz, dd=Math.hypot(ox,oz), dy_=TK.y+1.3-py, d3=Math.hypot(dd,dy_);
     if(dd<radius*3){ const f=(1-dd/(radius*3))*7*(tankK<1?0.35:1); TK.vx+=ox/(dd+0.1)*f; TK.vz+=oz/(dd+0.1)*f; TK.pitchV+=(rnd()-0.5)*f*0.3; TK.rollV+=(rnd()-0.5)*f*0.3; }
@@ -76,6 +77,11 @@ function makeRigid(cells,mn,mx){ sfxBreakOff(cells.length,(mn[0]+mx[0])*0.5*VS,(
       cells[j+3]===M.METAL&&Math.hypot((x+.5)*VS-f.x,(cells[j+2]+.5)*VS-f.z)<.4));
     if(r.pole)r.ang.set(2.2,0,0);
   }
+  rigidMass(r);
+  if(!r.pole&&!matchView){
+    r.vel.multiplyScalar(1/Math.sqrt(1+r.mass));
+    r.ang.multiplyScalar(1/Math.sqrt(1+.15*r.mass));
+  }
   r.radius=Math.hypot(r.hx,r.hy,r.hz); mesh.position.copy(r.pos); rigids.push(r);
   if(rigids.length>MAXR){ let oi=0; for(let i=1;i<rigids.length;i++) if(rigids[i].age>rigids[oi].age) oi=i; shatter(rigids[oi],oi,0,0,0); } }
 function removeRigid(i){ const r=rigids[i]; scene.remove(r.mesh); r.mesh.geometry.dispose(); rigids.splice(i,1); }
@@ -103,7 +109,7 @@ function rigidUpdate(dt){
         shatter(r,i,0,1,0);continue;
       }
     }else if(low<fl){ r.pos.y+=fl-low; const imp=-r.vel.y;
-      if(imp>11&&r.count<320){ shatter(r,i,0,1,0); continue; }
+      if(imp>11&&(matchView?r.count<320:r.mass<.65)){ shatter(r,i,0,1,0); continue; }
       if(imp>3){ sfxThud(Math.min(1,imp/12)); const dc=mix3(P.mid,P.bg,0.4); for(let k=0;k<3;k++) SMOKE.spawn(r.pos.x+lx,fl+0.2,r.pos.z+lz,(rnd()-0.5)*2,0.6,(rnd()-0.5)*2,1,1.4,1,0.45,dc[0],dc[1],dc[2]); }
       if(imp>0) r.vel.y=imp*0.25; r.vel.x*=0.72; r.vel.z*=0.72; r.ang.multiplyScalar(0.75);
       if(nLow<4){ const tk=26/(r.radius+0.6); r.ang.x+=-lz*tk*dt; r.ang.z+=lx*tk*dt; }
@@ -111,3 +117,57 @@ function rigidUpdate(dt){
     r.ang.multiplyScalar(Math.pow(0.7,dt)); r.mesh.position.copy(r.pos); r.mesh.quaternion.copy(r.quat);
     if(r.pos.y<-4) removeRigid(i); } }
 
+
+// One unit of mass is a tank. Use occupied volume, independent of voxel quality.
+function rigidWeight(m){
+  const density=m===M.LEAF||m===M.BLOS?.035:m===M.WOOD||m===M.TRUNK?.32:MD[m].metal?1.5:MD[m].glass?.28:1;
+  return density*VS**3;
+}
+function rigidMass(r){
+  r.mass=0;
+  for(const m of r.lg)if(m)r.mass+=rigidWeight(m);
+  r.at=(x,y,z)=>x>=0&&y>=0&&z>=0&&x<r.sx&&y<r.sy&&z<r.sz?r.lg[x+r.sx*(z+r.sz*y)]:0;
+}
+const rigidLocal=new THREE.Vector3(),rigidDir=new THREE.Vector3(),rigidInv=new THREE.Quaternion(),rigidTrace={};
+function rigidRay(r,x,y,z,dx,dy,dz,length){
+  if((r.pos.x-x)**2+(r.pos.y-y)**2+(r.pos.z-z)**2>(r.radius+length)**2)return Infinity;
+  rigidInv.copy(r.quat).invert();
+  const o=rigidLocal.set(x,y,z).sub(r.pos).applyQuaternion(rigidInv);
+  const d=rigidDir.set(dx,dy,dz).applyQuaternion(rigidInv);
+  return castGrid(r.at,VS,r.sy,o.x+r.hx,o.y+r.hy,o.z+r.hz,d.x,d.y,d.z,length,rigidTrace)?rigidTrace.t:Infinity;
+}
+// Remove material at the actual contact, preserving the original local frame.
+function chipRigid(r,i,px,py,pz,radius){
+  const point=rigidLocal.set(px,py,pz).sub(r.pos).applyQuaternion(rigidInv.copy(r.quat).invert());
+  const x0=(point.x+r.hx)/VS-.5,y0=(point.y+r.hy)/VS-.5,z0=(point.z+r.hz)/VS-.5;
+  const extent=Math.max(1,radius/VS);
+  let lost=0;
+  for(let y=Math.max(0,Math.ceil(y0-extent));y<=Math.min(r.sy-1,y0+extent);y++)
+    for(let z=Math.max(0,Math.ceil(z0-extent));z<=Math.min(r.sz-1,z0+extent);z++)
+      for(let x=Math.max(0,Math.ceil(x0-extent));x<=Math.min(r.sx-1,x0+extent);x++){
+        const j=x+r.sx*(z+r.sz*y),m=r.lg[j];
+        if(!m||(x-x0)**2+(y-y0)**2+(z-z0)**2>extent**2)continue;
+        r.lg[j]=0;r.mass=Math.max(0,r.mass-rigidWeight(m));r.count--;lost++;
+        if(lost>54)continue;
+        _v.set((x+.5)*VS-r.hx,(y+.5)*VS-r.hy,(z+.5)*VS-r.hz).applyQuaternion(r.quat).add(r.pos);
+        voxelColor(m,x+r.mn[0],y+r.mn[1],z+r.mn[2],col);
+        debSpawn(_v.x,_v.y,_v.z,r.vel.x+(rnd()-.5)*4,1+rnd()*3,r.vel.z+(rnd()-.5)*4,...col,VS*.8);
+      }
+  if(!lost)return;
+  r.sleep=false;r.still=0;
+  if(r.count<12){shatter(r,i,0,.5,0);return;}
+  r.mesh.geometry.dispose();
+  r.mesh.geometry=meshLocal(r.lg,r.sx,r.sy,r.sz,r.mn);
+}
+function blastRigids(x,y,z,radius,kind){
+  for(let i=rigids.length-1;i>=0;i--){
+    const r=rigids[i],ox=r.pos.x-x,oz=r.pos.z-z,dd=Math.hypot(ox,r.pos.y-y,oz);
+    if(dd>radius+r.radius||r.age<.08)continue;
+    const k=(kind==='shell'?6:1)/(1+r.mass),norm=dd||1;
+    const count=r.count;chipRigid(r,i,x,y,z,radius);
+    if(r.count<count){
+      r.vel.x+=ox/norm*k;r.vel.z+=oz/norm*k;r.vel.y+=k*.4;
+      r.ang.y+=(rnd()-.5)*k/Math.max(.5,r.radius);
+    }
+  }
+}

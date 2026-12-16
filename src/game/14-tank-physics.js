@@ -58,6 +58,7 @@ function tankUpdate(dt,inp){
   const startX=TK.x, startZ=TK.z;
   TK.x=clamp(nx,1.6,WX-1.6); TK.z=clamp(nz,1.6,WZ-1.6);
   if(!transit){
+    tankVsRigids(startX,startZ,dt);
     tankVsEnemies();
     trainTankMove(startX,startZ,TK.x,TK.z);
   }
@@ -73,12 +74,40 @@ function tankUpdate(dt,inp){
     spark(wx,0,wz,(rnd()-0.5)*3+TK.vx*0.3,2+rnd()*3,(rnd()-0.5)*3+TK.vz*0.3,w[0],w[1],w[2],0.5); if(rnd()<0.4) SMOKE.spawn(wx,0.1,wz,0,0.6,0,0.7,1.6,0.7,0.4,w[0]*0.85,w[1]*0.9,w[2]); }
   const d=DEB; for(let i=0;i<d.n;i++){ const ox=d.px[i]-TK.x, oz=d.pz[i]-TK.z; if(d.py[i]>2.2+TK.y) continue; const q=ox*ox+oz*oz; if(q>2.4) continue; const l=Math.sqrt(q)+0.01;
     d.px[i]=TK.x+ox/l*1.56; d.pz[i]=TK.z+oz/l*1.56; d.vx[i]=ox/l*(1+speed*0.6)+TK.vx*0.5; d.vz[i]=oz/l*(1+speed*0.6)+TK.vz*0.5; d.vy[i]=1+speed*0.25*rnd(); d.rest[i]=0; }
-  for(const r of rigids){ const ox=r.pos.x-TK.x, oz=r.pos.z-TK.z, l=Math.hypot(ox,oz); if(r.pos.y-r.hy>2.4||l>1.4+Math.min(r.hx,r.hz)+0.3) continue;
-    if(r.massFactor){
-      r.vel.x+=TK.vx*r.massFactor*dt*7;r.vel.z+=TK.vz*r.massFactor*dt*7;
-      r.ang.y+=dt*(oz*TK.vx-ox*TK.vz)*.08;r.sleep=false;r.still=0;continue;
+}
+// Several rays across the leading edge test occupied material, including the
+// far end of a horizontal trunk. Transfer one normal impulse per body per step.
+function tankVsRigids(fromX,fromZ,dt){
+  const speed=Math.hypot(TK.vx,TK.vz);
+  if(!rigids.length||speed<.01)return;
+  const dx=TK.vx/speed,dz=TK.vz/speed;
+  const alignment=Math.abs(Math.sin(TK.h)*dx+Math.cos(TK.h)*dz);
+  const reach=FOOT.W+(FOOT.L-FOOT.W)*alignment+speed*dt;
+  for(let i=rigids.length-1;i>=0;i--){
+    const r=rigids[i];
+    if(r.pole||Math.hypot(fromX-r.pos.x,fromZ-r.pos.z)>r.radius+reach+FOOT.W)continue;
+    let t=Infinity,x,y,z;
+    for(const side of [0,-.4,.4,-.8,.8]){
+      const ax=fromX+dz*FOOT.W*side,az=fromZ-dx*FOOT.W*side;
+      for(let ay=TK.y+.14;ay<TK.y+FOOT.top;ay+=Math.max(.2,VS)){
+        const test=rigidRay(r,ax,ay,az,dx,0,dz,reach-.42*side*side);
+        if(test<t){t=test;x=ax+dx*t;y=ay;z=az+dz*t;}
+      }
     }
-    r.vel.x+=ox/(l+0.01)*(1+speed*0.5)*dt*8; r.vel.z+=oz/(l+0.01)*(1+speed*0.5)*dt*8; r.vel.y+=speed*dt*1.5; r.ang.x+=(rnd()-0.5)*dt*4; r.ang.z+=(rnd()-0.5)*dt*4; r.sleep=false; }
+    if(!Number.isFinite(t))continue;
+    const relative=(TK.vx-r.vel.x)*dx+(TK.vz-r.vel.z)*dz;
+    if(relative<=0)continue;
+    const mass=Math.max(.09,r.mass),gain=relative/(1+mass),loss=gain*mass;
+    TK.vx-=dx*loss;TK.vz-=dz*loss;
+    TK.x=fromX+TK.vx*dt;TK.z=fromZ+TK.vz*dt;
+    r.vel.x+=dx*gain;r.vel.z+=dz*gain;
+    r.ang.y+=clamp(((z-r.pos.z)*dx-(x-r.pos.x)*dz)*gain/(.4+r.radius*r.radius),-1,1);
+    r.sleep=false;r.still=0;
+    if(relative>2.5){
+      TK.pitchV-=Math.min(.7,loss*.075);sfxThud(Math.min(1,loss*.13));
+      chipRigid(r,i,x,y,z,clamp(.11*relative,.32,1.22));
+    }
+  }
 }
 function terrainUpdate(dt){ const ch=Math.cos(TK.h), sh=Math.sin(TK.h);
   for(let i=0;i<4;i++){ const lx=WHL[i][0], lz=WHL[i][1]; WH4[i]=groundH(TK.x+lx*ch+lz*sh, TK.z-lx*sh+lz*ch); }

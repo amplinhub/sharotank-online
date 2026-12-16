@@ -5,6 +5,31 @@ function spotFree(x0,z0,x1,z1,h){ if(x0<3||z0<3||x1>WX-3||z1>WZ-3) return false;
 function benchZ(x,z){ box(x-0.22,0.42,z-0.85,x+0.22,0.55,z+0.85,M.FURN); box(x-0.24,0.55,z-0.85,x-0.1,1.0,z+0.85,M.FURN); box(x-0.18,0,z-0.75,x+0.18,0.42,z-0.6,M.METAL); box(x-0.18,0,z+0.6,x+0.18,0.42,z+0.75,M.METAL); }
 function binAt(x,z){ cyl(x,z,0.28,0,0.85,M.METAL); cyl(x,z,0.32,0.85,0.95,M.DARK); }
 function hydrant(x,z){ fixtures.push({x,z,jet:true}); cyl(x,z,0.16,0,0.7,M.CRED); cyl(x,z,0.2,0.7,0.8,M.CRED); box(x-0.28,0.4,z-0.07,x+0.28,0.52,z+0.07,M.CRED); }
+// Road centre lines cross at (40,40). Keep outlets on the kerb, clear
+// of the road, crossings, gates, lamp poles, other street furniture and water.
+function urbanHydrants(id){
+  const arms={west:'NESW',east:'NESW',north:'NESW',sw:'NE',nw:'ES',ne:'WS'}[id];
+  if(!arms)return;
+  const curb=id==='east'?5.95:4.95;
+  for(const arm of arms){
+    const vertical='NS'.includes(arm),sign='ES'.includes(arm)?1:-1;
+    for(const side of [-1,1]){
+      const along=side===sign?[12,14,16,18]:[26,28,24,22];
+      for(const a of along){
+        const x=40+(vertical?curb*side:sign*a),z=40+(vertical?sign*a:curb*side);
+        if(!spotFree(x-.8,z-.8,x+.8,z+.8,2))continue;
+        if(fixtures.some(f=>Math.hypot(x-f.x,z-f.z)<(f.jet?11:1.7)))continue;
+        hydrant(x,z);
+        // Wide foot and side couplings also survive coarse graphics settings.
+        box(x-.2,0,z-.2,x+.2,.72,z+.2,M.CRED);
+        box(x-.24,.72,z-.24,x+.24,.88,z+.24,M.CRED);
+        const dx=vertical?.38:.12,dz=vertical?.12:.38;
+        box(x-dx,.32,z-dz,x+dx,.55,z+dz,M.CRED);
+        break;
+      }
+    }
+  }
+}
 function planter(x,z,R){ box(x-0.6,0,z-0.6,x+0.6,0.55,z+0.6,M.WALL); sphere(x,0.95,z,0.6,R()<0.25?M.BLOS:M.LEAF,0.3); }
 function bollards(x,z,vert){ for(const k of [-1,0,1]){ const bx=vert?x:x+k*1.2, bz=vert?z+k*1.2:z; cyl(bx,bz,0.13,0,0.85,M.METAL); box(bx-0.14,0.62,bz-0.14,bx+0.14,0.7,bz+0.14,M.LAMP); } }
 function railing(x,z,len,vert){ for(let k=0;k<=len;k+=1.5){ const px=vert?x:x+k, pz=vert?z+k:z; box(px-0.07,0,pz-0.07,px+0.07,0.95,pz+0.07,M.METAL); }
@@ -17,7 +42,7 @@ function streetDress(id,R){ if(id==='camp'||(LOCS[id]&&LOCS[id].size>80)) return
       if(pts.some(p=>vRoadHit(p[0],p[1],0.6))){ n++; return false; } }
     if(kind==='bench'){ ok=vert?spotFree(x-0.4,z-1.0,x+0.4,z+1.0):spotFree(x-1.0,z-0.4,x+1.0,z+0.4); if(ok){ if(vert) benchZ(x+side*0.05,z); else bench(x,z); } }
     else if(kind==='bin'){ ok=spotFree(x-0.4,z-0.4,x+0.4,z+0.4); if(ok) binAt(x,z); }
-    else if(kind==='hydrant'){ ok=spotFree(x-0.35,z-0.35,x+0.35,z+0.35); if(ok) hydrant(x,z); }
+    else if(kind==='hydrant'){ ok=!['west','east','north','sw','nw','ne'].includes(id)&&spotFree(x-0.35,z-0.35,x+0.35,z+0.35); if(ok) hydrant(x,z); }
     else if(kind==='planter'){ ok=spotFree(x-0.7,z-0.7,x+0.7,z+0.7,1.6); if(ok) planter(x,z,R); }
     else if(kind==='bollards'){ ok=vert?spotFree(x-0.2,z-1.4,x+0.2,z+1.4):spotFree(x-1.4,z-0.2,x+1.4,z+0.2); if(ok) bollards(x,z,vert); }
     else if(kind==='railing'||kind==='fence'){ ok=vert?spotFree(x-0.15,z-0.1,x+0.15,z+4.6):spotFree(x-0.1,z-0.15,x+4.6,z+0.15); if(ok){ if(kind==='fence') picketFence(x,z,4.5,vert); else railing(x,z,4.5,vert); } }
@@ -45,7 +70,7 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); clearW
       if(spotFree(x-.6,z-.6,x+.6,z+.6))hydrant(x,z);
     }
   }
- streetDress(LOC_ID,mulberry32(11)); for(const cr of CARS) cr.n0=carCount(cr); lastDestroyed=0;
+ urbanHydrants(LOC_ID);streetDress(LOC_ID,mulberry32(11)); for(const cr of CARS) cr.n0=carCount(cr); lastDestroyed=0;
   const st=LOC.safe?null:LOC_STATE[LOC_ID]; if(st&&st.Q===q){ grid=st.grid; st.cars.forEach((d,i)=>{ if(CARS[i]&&d) CARS[i].dead=true; }); }
   for(let i=0;i<chunks.length;i++) buildChunk(i); makeLampVisuals(); citySetup();gateSetup();
   for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),new THREE.MeshBasicMaterial({color:0xffffff})); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,WATER_Y,(r[1]+r[3])/2); m.userData.water=1; addExtra(m); }

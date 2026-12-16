@@ -20,3 +20,4 @@ src/lib/**
 !server/match-sessions.mjs
 !src/lib/battle-motion.js
 !src/lib/feel.js
+!server/warmup.mjs

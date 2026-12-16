@@ -169,7 +169,6 @@ function loosenCrate(cx,cy,cz,speed){
   const r=rigids.at(-1),factor=.19;
   r.vel.set(TK.vx*factor,.35,TK.vz*factor);
   r.ang.set(.02,clamp(((r.pos.z-TK.z)*TK.vx-(r.pos.x-TK.x)*TK.vz)*factor*.13,-2,2),.02);
-  r.massFactor=factor;
   TK.vx*=factor;TK.vz*=factor;TK.pitchV-=.26;
   sfxClank(.7);return true;
 }

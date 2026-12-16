@@ -13,7 +13,7 @@ function volume(d){
 // Read current voxel material, so a newly opened gap changes the sound.
 // Palette IDs are defined in the campaign palette. Thick or multiple walls cap at 75%.
 const losses={1:.6,2:.6,6:.6,8:.05,9:.1,16:.6,17:.25,18:.25,21:.45,25:.05};
-function obstruction(map,a,b,d){
+export function obstruction(map,a,b,d){
   const n=Math.ceil(d/map.step);
   let loss=0,walls=0,inside=false;
   for(let i=1;i<n;i++){
@@ -28,7 +28,7 @@ function obstruction(map,a,b,d){
   return loss;
 }
 
-export function hear(arena,listener,now){
+export function hear(arena,listener,now,scale=1){
   if(!listener?.hp)return;
   if(now<listener.audioAt)return;
   listener.audioAt=now+100;
@@ -39,7 +39,7 @@ export function hear(arena,listener,now){
     if(d>=35)continue;
     const speed=Math.hypot(p.vx,p.vz),rpm=Math.min(1,speed/10);
     const boost=p.load>.7&&p.acceleration*Math.sign(p.speed)>6;
-    const reach=boost?35:speed<.25?6:Math.min(30,8+speed*2.25);
+    const reach=scale*(boost?35:speed<.25?6:Math.min(30,8+speed*2.25));
     if(d>=reach)continue;
     const loss=obstruction(arena.map,listener,p,d);
     const gain=Math.max(1,Math.round(31*volume(30*d/reach)*(1-loss)*(.36+.64*rpm)));

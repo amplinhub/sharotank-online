@@ -66,7 +66,7 @@ function drvTick(dt){ cloudTick(dt); chatTick(dt); const e=BOSS.e;
 function drvOnlineTick(dt){
   if(!drvOn()||!DRV.nick||document.hidden) return;
   DRV.beatT=(DRV.beatT==null?DRV_BEAT:DRV.beatT)-dt;
-  if((DRV.syncT-=dt)<=0&&(DRV.dirty||DRV.beatT<=0)){ DRV.syncT=DRV_SYNC; DRV.beatT=DRV_BEAT; drvSync(); }
+  if((DRV.syncT-=dt)<=0&&(DRV.dirty||DRV.beatT<=0)&&!DRV.busy){ DRV.syncT=DRV_SYNC; DRV.beatT=DRV_BEAT; drvSync(); }
   else if((DRV.pollT=(DRV.pollT==null?DRV_POLL:DRV.pollT)-dt)<=0){ DRV.pollT=DRV_POLL; drvPoll(); }
   if((DRV.topT-=dt)<=0){ DRV.topT=$('#drivers').hidden?DRV_TOP:45; drvTop(); }
   if((DRV.newsT=(DRV.newsT==null?8:DRV.newsT)-dt)<=0){ DRV.newsT=$('#drivers').hidden?DRV_NEWS:60; drvNews(); }

@@ -7,6 +7,7 @@ var GAS_RO = { ping: 1, top: 1, news: 1, matchProfile: 1 };
 function doGet(e) {
   var p = (e && e.parameter) || {}, out, lock = null, now = Date.now();
   try {
+    if (p.a === "review") return gasReviewResponse(shErr("bad"));
     var ro = GAS_RO[p.a] || (p.a === 'card' && !p.pin) || (p.a === 'poll' && shIdlePoll(gasDb(),p));
     if (!ro) { lock = LockService.getScriptLock(); lock.waitLock(15000); }
     out = shHandle(gasDb(), p, now, gasHash);
@@ -15,7 +16,53 @@ function doGet(e) {
   finally { if (lock) try { lock.releaseLock(); } catch (_) {} }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
-function doPost(e) { return doGet(e); }
+function gasReviewResponse(out) {
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+function doPost(e) {
+  if (!e || !e.parameter || e.parameter.a !== 'review') return doGet(e);
+  try { return gasReviewResponse(gasReview(e.parameter, Date.now())); }
+  catch (_) { return gasReviewResponse(shErr('server')); }
+}
+
+// POST only. Reserve quota under the script lock, then release it before sending.
+// Expiring per-browser hashes are kept for one minute, never included in mail.
+function gasReview(p, now) {
+  var text = String(p.text || '').trim();
+  if (!text || text.length > 200 || !/^[a-f0-9]{32}$/.test(p.key || '')) return shErr('bad');
+  var recipient = PropertiesService.getScriptProperties().getProperty('SHAROTANK_REVIEW_TO');
+  if (!recipient) return shErr('unconfigured');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var store = PropertiesService.getScriptProperties(), day = Math.floor(now / 86400000);
+    var state = JSON.parse(store.getProperty('reviews') || '{"recent":{}}');
+    if (state.day !== day) { state.day = day; state.count = 0; }
+    for (var k in state.recent) if (now - state.recent[k] >= 60000) delete state.recent[k];
+    var key = gasHash(p.key).slice(0,24);
+    if (state.recent[key] != null) return shErr('spam');
+    if (state.count >= 80 || MailApp.getRemainingDailyQuota() < 1) return shErr('limit');
+    state.recent[key] = now;
+    state.count++;
+    store.setProperty('reviews', JSON.stringify(state));
+  } finally { lock.releaseLock(); }
+  function clean(s) { return String(s || '').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,24); }
+  function number(s) { return /^\d{1,8}$/.test(s) ? s : '—'; }
+  var visit = p.visitor === 'first' ? 'Первый' : p.visitor === 'return' ? 'Повторный' : 'Неизвестно';
+  var modes = {menu:'Меню',solo:'Одиночная игра',ffa:'Каждый за себя',duel:'Снайперская дуэль'};
+  var body = [text,'','Данные игрового клиента',
+    'Позывной — ' + (clean(p.nick) || 'Гость'),
+    'Визит в браузере — ' + visit,
+    'Открытий с начала подсчёта — ' + number(p.visits),
+    'В игре за этот сеанс, с — ' + number(p.seconds),
+    'Последний режим — ' + (Object.prototype.hasOwnProperty.call(modes,p.mode) ? modes[p.mode] : '—'),
+    'Тип устройства — ' + (p.device === 'touch' ? 'Сенсорный экран' : 'Компьютер'),
+    'Средний FPS за сеанс — ' + (Number(p.fps) ? number(p.fps) : '—'),
+    'Версия — ' + clean(p.version)].join('\n');
+  MailApp.sendEmail(recipient, 'sharotank', body);
+  return {ok:true};
+}
+
 
 function gasHash(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)

@@ -30,7 +30,12 @@ export const tests=[{name:'обрыв, автоматическое восста
           this.addEventListener('message',e=>{
             const m=JSON.parse(e.data);
             if(m.t==='joined')(window.seats??=[]).push(m.id);
-            if(m.pilot?.motion)window.lastPose=m;
+            // A disconnected tank is still vulnerable to the warmup bots.
+            // A destroyed pilot has no motion acknowledgement until respawn.
+            if(m.pilot?.motion||(
+              Number.isFinite(m.pilot?.death)&&m.phase==='waiting'&&
+              m.players.some(p=>p.id===window.seats?.at(-1)&&p.hp===0)
+            ))window.lastPose=m;
           });
         }
       };

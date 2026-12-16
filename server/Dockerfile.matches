@@ -2,7 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server/match-audio.mjs server/match-sessions.mjs server/arena.mjs server/matches.mjs server/battle-map.mjs ./server/
+COPY server/warmup.mjs server/match-audio.mjs server/match-sessions.mjs server/arena.mjs server/matches.mjs server/battle-map.mjs ./server/
 COPY server/maps/ ./server/maps/
 COPY src/lib/feel.js src/lib/battle-motion.js src/lib/drive.js src/lib/voxel-hit.js src/lib/battle-rules.js ./src/lib/
 RUN mkdir /app/results && chown node:node /app/results

@@ -201,14 +201,19 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     retryAt=performance.now()+(attempt?Math.min(2500,300*2**attempt):0);
     attempt=Math.min(5,attempt+1);
   }
+  // Count silence only while the event loop is responsive. Synchronous
+  // map builds can queue both the timer and several seconds of snapshots.
+  let watchedAt=0,watchedSnapshot=-1,silentMs=0;
   function watch(){
     const now=performance.now();
+    silentMs=receivedAt===watchedSnapshot?silentMs+Math.min(200,now-watchedAt):0;
+    watchedSnapshot=receivedAt;watchedAt=now;
     if(deadline){
       if(now>=deadline){failed();return;}
       message('Восстанавливаем соединение · '+Math.ceil((deadline-now)/1000)+' с');
-      if(!socket&&now>=retryAt)dial();
+      if(!socket&&now>=retryAt&&navigator.onLine!==false)dial();
       else if(socket&&now-connectingAt>4000)recover();
-    }else if(now-receivedAt>(state?1500:8000))recover();
+    }else if(silentMs>(state?1500:8000))recover();
     else if(state&&now-receivedAt>250)message('Нестабильная связь');
     else if(now<restoredUntil)message('Соединение восстановлено','ok');
     else message('');
@@ -365,7 +370,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     document.body.classList.toggle('arena-driving',driving);
     const seconds=Math.ceil(msg.left/1000);
     const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-    const phase=msg.result?msg.result.leaders.join(' / '):msg.phase==='waiting'?'Разминка':clock;
+    const phase=msg.result?msg.result.leaders.join(' / '):msg.starting?'Старт через '+msg.starting:msg.phase==='waiting'?'Разминка':clock;
     setText(status,BATTLE_MAP_NAMES[msg.district]+' · '+phase+(self?'':' · Зритель'));
     const rows=msg.result?.rows||msg.players;
     ui.update(rows,id,msg.killFeed,msg.time);

@@ -19,7 +19,7 @@ async function save(result) {
   await writeFile(file+'.tmp',JSON.stringify(result));
   await rename(file+'.tmp',file);
 }
-const rooms=new Map(modes.map(mode=>[mode,new Arena(mode,r=>save(r).catch(console.error))]));
+const rooms=new Map(modes.map(mode=>[mode,new Arena(mode,r=>save(r).catch(console.error),true)]));
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.map':'application/json'};
 const server=createServer(async(req,res)=>{
   try {
@@ -29,7 +29,7 @@ const server=createServer(async(req,res)=>{
       res.setHeader('Cache-Control','no-store');
       if(pagesOrigin && req.headers.origin===pagesOrigin) res.setHeader('Access-Control-Allow-Origin',pagesOrigin);
       res.setHeader('Content-Type','application/json');
-      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.players.size,protocol:BATTLE_PROTOCOL}))));
+      return res.end(JSON.stringify([...rooms.values()].map(r=>({mode:r.mode,players:r.humans,protocol:BATTLE_PROTOCOL}))));
     }
     const file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
     if (!file.startsWith(path.resolve(root)+path.sep)) { res.writeHead(403); return res.end(); }
@@ -109,6 +109,12 @@ setInterval(()=>{
     room.tick(now,dt);
 
     for (const ws of sockets.clients) if (ws.room===room && ws.readyState===WebSocket.OPEN && ws.bufferedAmount<65536) {
+      // Large maps can block the browser while shaders compile. Give only
+      // the initial map load a longer pong window. Stale controls still
+      // expire in Arena.tick and a real socket close still detaches at once.
+      if(ws.district!==room.district){
+        ws.district=room.district;ws.loadingUntil=now+20000;
+      }
       const state=room.snapshot(now,ws.playerId);
       if(room.map){
         if(ws.match!==room.match){ ws.match=room.match; ws.voxelCursor=0; }
@@ -127,7 +133,9 @@ setInterval(()=>{
 },33);
 setInterval(()=>{
   for (const ws of sockets.clients) {
-    if (!ws.alive) ws.terminate();
+    if (!ws.alive){
+      if(Date.now()>=(ws.loadingUntil||0))ws.terminate();
+    }
     else { ws.alive=false; ws.ping(); }
   }
 },3000);
