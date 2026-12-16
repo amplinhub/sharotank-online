@@ -289,7 +289,17 @@ export const tests = [
       await c.js(() => document.querySelector('#drvMe').click());
       assert(await c.js(() => document.querySelectorAll('#drvCI .dmed button').length) === (await c.js(() => __dbg.MEDALS.length)), 'own card must list all medals');
       assert(await c.js(() => document.querySelectorAll('#drvCI .dav').length) === 9, '9 avatars');
-      await c.js(() => document.querySelector('#drvCI [data-av="6"]').click()); await c.js(() => { __dbg.DRV.syncT = 0; });
+      assert(await c.until(() => !__dbg.DRV.busy), 'previous profile request did not finish');
+      await c.js(async () => {
+        const d = __dbg.DRV;
+        d.busy = true; // Simulate a poll in flight during the avatar change.
+        try {
+          document.querySelector('#drvCI [data-av="6"]').click();
+          d.syncT = 0;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          if (d.syncT > 0 || !d.dirty) throw Error('busy poll consumed pending avatar sync');
+        } finally { d.busy = false; }
+      });
       for (let i = 0; i < 40 && sh.db.T.Pilots.find(p => p.nick === 'Аня').av !== 6; i++) await c.wait(200); // dirty clears when the request leaves
       assert(sh.db.T.Pilots.find(p => p.nick === 'Аня').av === 6, 'avatar not synced');
     } finally { await sh.close(); }
