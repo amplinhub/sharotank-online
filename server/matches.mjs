@@ -1,3 +1,4 @@
+import {snapshotDue,prepareSnapshot} from './warmup.mjs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
@@ -47,7 +48,13 @@ sockets.on('connection',(ws,req)=>{
   let id=randomUUID();
   let room=null;
   ws.alive=true;
-  ws.on('pong',()=>{ws.alive=true;});
+  ws.on('pong',()=>{
+    ws.alive=true;
+    if(ws.pingAt){
+      maxPong=Math.max(maxPong,performance.now()-ws.pingAt);
+      ws.pingAt=0;
+    }
+  });
   ws.on('error',()=>ws.terminate());
   ws.on('message',data=>{
     let m;
@@ -100,35 +107,41 @@ sockets.on('connection',(ws,req)=>{
     else ws.room?.leave(id);
   });
 });
-let last=Date.now();
+// Aggregate only. Compare the native WebSocket heartbeat with client JS RTT.
+let last=Date.now(),reportAt=last+30000,maxTick=0,maxGap=0,maxQueue=0,maxPong=0,maxBots=0;
+
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(.1,(now-last)/1000);
+  const started=performance.now();
+  if(sockets.clients.size)maxGap=Math.max(maxGap,now-last);
   last=now;
   seats.expire(now);
   for (const room of rooms.values()) {
     room.tick(now,dt);
 
-    for (const ws of sockets.clients) if (ws.room===room && ws.readyState===WebSocket.OPEN && ws.bufferedAmount<65536) {
+    maxBots=Math.max(maxBots,room.botCount);
+    for (const ws of sockets.clients) if (ws.room===room && ws.readyState===WebSocket.OPEN) {
+      maxQueue=Math.max(maxQueue,ws.bufferedAmount);
+      if(ws.bufferedAmount>=65536)continue;
       // Large maps can block the browser while shaders compile. Give only
       // the initial map load a longer pong window. Stale controls still
       // expire in Arena.tick and a real socket close still detaches at once.
       if(ws.district!==room.district){
         ws.district=room.district;ws.loadingUntil=now+20000;
       }
-      const state=room.snapshot(now,ws.playerId);
-      if(room.map){
-        if(ws.match!==room.match){ ws.match=room.match; ws.voxelCursor=0; }
-        state.voxelBase=ws.voxelCursor;
-        state.removed=room.map.removed.slice(ws.voxelCursor,ws.voxelCursor+2048);
-        ws.voxelCursor+=state.removed.length;
-        if(state.removed.length){
-          state.falls=[...room.map.falls].filter(([start,count])=>start<ws.voxelCursor&&start+count>state.voxelBase);
-          state.rammed=state.removed.filter(index=>room.map.rammed.has(index));
-          state.chips=state.removed.filter(index=>room.map.chipped.has(index));
-        }
-      }
+      if(!snapshotDue(room,ws,now))continue;
+      const state=prepareSnapshot(room,ws,now);
       ws.send(JSON.stringify(state));
     }
+  }
+  if(sockets.clients.size)maxTick=Math.max(maxTick,performance.now()-started);
+  if(now>=reportAt){
+    if(maxGap)console.log('matches-perf',JSON.stringify({
+      maxRoomBots:maxBots,tickMs:+maxTick.toFixed(2),intervalMs:maxGap,
+      queuedBytes:maxQueue,heartbeatMs:maxPong?Math.round(maxPong):null
+    }));
+    reportAt=now+30000;
+    maxTick=maxGap=maxQueue=maxPong=maxBots=0;
   }
 },33);
 setInterval(()=>{
@@ -136,7 +149,7 @@ setInterval(()=>{
     if (!ws.alive){
       if(Date.now()>=(ws.loadingUntil||0))ws.terminate();
     }
-    else { ws.alive=false; ws.ping(); }
+    else { ws.alive=false; ws.pingAt=performance.now(); ws.ping(); }
   }
 },3000);
 server.listen(Number(process.env.MATCH_PORT||4174),process.env.MATCH_HOST||'127.0.0.1',()=>console.log('Шаротанк: '+JSON.stringify(server.address())));

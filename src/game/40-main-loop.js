@@ -103,6 +103,10 @@ if(matchView){
     worldMat.onBeforeCompile=sh=>{xrInject(sh);shadeSight(sh);};
     groundMat.onBeforeCompile=shadeSight;worldMat.needsUpdate=groundMat.needsUpdate=true;
     const original=grid.slice(), changed=new Set(), shells=new Map(), trails=new Map(), port=new THREE.Vector3();
+    // Apply collisions immediately. Coalesce repeated mesh uploads between
+    // frames and spread large destruction bursts over several frames.
+    const pendingChunks=new Set();
+    let groundUploadAt=0;
     const initialLamps=LAMPS.map(l=>l.alive);
     const viewTrace={}, muzzleHeight=duel?IGLA_HEIGHT:tank.gun.getWorldPosition(piv).y, decals=[];
     const decalGeometry=new THREE.PlaneGeometry(.24,.24);
@@ -239,7 +243,16 @@ if(matchView){
           name.style.transform=`translate(${above[0]}px,${above[1]}px) translate(-50%,-100%)`;
         }
       },
-      render(dt){ waterTick(dt);BLASTS.render(camera,dt); },
+      render(dt){
+        if(pendingChunks.size){
+          const until=performance.now()+2;
+          for(const ci of pendingChunks){
+            buildChunk(ci);pendingChunks.delete(ci);
+            if(performance.now()>=until)break;
+          }
+        }
+        waterTick(dt);BLASTS.render(camera,dt);
+      },
       disposeEffects(){
         depths.dispose();
         BLASTS.clear();
@@ -255,6 +268,7 @@ if(matchView){
         tracksClear();trails.clear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
         grid.set(original);
+        pendingChunks.clear();
         for(const ci of changed) buildChunk(ci);
         changed.clear();
         while(rigids.length) removeRigid(rigids.length-1);
@@ -294,7 +308,7 @@ if(matchView){
           }
           grid[i]=0; markDirty(x,y,z);
         }
-        for(const ci of dirty){buildChunk(ci);changed.add(ci);}
+        for(const ci of dirty){pendingChunks.add(ci);changed.add(ci);}
         if(dirty.size){
           vehsCheck(showEffects);checkLamps();lightsRefresh();
           for(let i=decals.length-1;i>=0;i--){
@@ -412,7 +426,9 @@ if(matchView){
         }
         streetFrame(dt,nearby,visible);debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);
         flashUpdate(dt,visible); LINES.end();
-        if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; }
+        if(groundDirty&&performance.now()>=groundUploadAt){
+          gtex.needsUpdate=true;groundDirty=0;groundUploadAt=performance.now()+200;
+        }
       },
       cameraPref,
       follow(player,opponents,dt,width,height,angle,range,look){

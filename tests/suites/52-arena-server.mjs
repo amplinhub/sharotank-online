@@ -226,8 +226,12 @@ export const tests=[{name:'постоянные комнаты через мен
       return colors.some(c=>c.r>0&&!c.g&&!c.b)&&colors.some(c=>c.r>0&&c.g===c.r&&c.b===c.r);
     });
     await west.waitForFunction(()=>window.testModels.every(m=>!m.root.parent||!Object.values(m.mats)[0].emissive.r));
+    const tag=await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).elementHandle();
     await p.evaluate(()=>{window.testOpponent='hidden';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor({state:'hidden'});
+    await p.evaluate(()=>{window.testOpponent='visible';});
+    await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
+    assert.ok(await tag.evaluate(el=>el.isConnected&&!el.hidden));
     await p.evaluate(()=>{window.testOpponent=null;});
     const player=()=>lastSnapshot.players.find(v=>v.name==='Первый');
     const original=player();

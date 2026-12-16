@@ -206,6 +206,11 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   let watchedAt=0,watchedSnapshot=-1,silentMs=0;
   function watch(){
     const now=performance.now();
+    const delayed=now-watchedAt>250;
+    // Measure from the actual send, independently of animation timestamps.
+    if(state&&!deadline&&socket?.readyState===WebSocket.OPEN&&now-sentPing>1100){
+      sentPing=now;socket.send(JSON.stringify({t:'ping',at:now}));
+    }
     silentMs=receivedAt===watchedSnapshot?silentMs+Math.min(200,now-watchedAt):0;
     watchedSnapshot=receivedAt;watchedAt=now;
     if(deadline){
@@ -214,7 +219,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(!socket&&now>=retryAt&&navigator.onLine!==false)dial();
       else if(socket&&now-connectingAt>4000)recover();
     }else if(silentMs>(state?1500:8000))recover();
-    else if(state&&now-receivedAt>250)message('Нестабильная связь');
+    else if(state&&!delayed&&now-receivedAt>250)message('Нестабильная связь');
     else if(now<restoredUntil)message('Соединение восстановлено','ok');
     else message('');
   }
@@ -509,6 +514,10 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         return {tank,mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
       });
       const {tank,mesh,rings}=obj;
+      if(obj.parked){
+        obj.parked=false;scene.add(mesh);
+        rings.armor.mesh.visible=rings.ammo.mesh.visible=true;
+      }
       const sink=wreck?Math.max(0,Math.min(1,(state.time-p.death-WRECK_SOLID)/WRECK_SINK)):0;
       mesh.position.set(p.x,p.y-sink*3.6,p.z);mesh.rotation.y=p.h;
       tank.susp.rotation.set(p.bodyPitch,0,p.roll);
@@ -567,9 +576,20 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       mesh.position.set(mesh.position.x+(item.x-mesh.position.x)*glide,world.groundH(item.x,item.z)+.48+Math.max(0,.65+age*3-9*age*age)+.09*Math.sin(age*5),mesh.position.z+(item.z-mesh.position.z)*glide);
       mesh.rotation.y=age*3;mesh.scale.setScalar(Math.min(1,(10-age)*3));
     }
-    for(const [key,obj] of assets)if(!seen.has(key)){remove(obj);assets.delete(key);}
+    for(const [key,obj] of assets)if(!seen.has(key)){
+      // Keep at most one live model per hidden pilot still on the roster.
+      // Remove it from the scene so attached decals disappear as well.
+      if(obj.rings&&state.players.some(p=>p.hidden&&key==='p'+p.id)){
+        if(!obj.parked){
+          obj.parked=true;scene.remove(obj.mesh);
+          const r=obj.rings;
+          r.armor.mesh.visible=r.ammo.mesh.visible=false;
+          r.label.hidden=r.name.hidden=true;
+          r.ghost=null;r.key='';obj.flash=0;obj.clearFlash=true;
+        }
+      }else{remove(obj);assets.delete(key);}
+    }
     if(socket?.readyState===WebSocket.OPEN){
-      if(now-sentPing>1100){sentPing=now;socket.send(JSON.stringify({t:'ping',at:now}));}
       if(input&&now-sent>33){
         sent=now;
         const tap=taps[0]===weapon;
