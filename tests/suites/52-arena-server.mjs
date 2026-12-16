@@ -19,7 +19,7 @@ export const tests=[{name:'постоянные комнаты через мен
     return (await fetch(sheets.url+'?'+new URLSearchParams(params))).json();
   }
   for(const [nick,av] of [['Первый',2],['Второй',5]])assert.equal((await profileCall({a:'reg',nick,pin:'1234',av})).ok,true);
-  const proc=spawn(process.execPath,['server/matches.mjs'],{cwd:ROOT,windowsHide:true,
+  const proc=spawn(process.execPath,['tests/net/arena-hud.mjs'],{cwd:ROOT,windowsHide:true,
     env:{...process.env,MATCH_HOST:'127.0.0.1',MATCH_PORT:'0',MATCH_RESULTS_DIR:records,MATCH_PAGES_ORIGIN:'https://amplinhub.github.io',MATCH_PROFILE_URL:sheets.url}});
   const sockets=[];
   let browser;
@@ -180,8 +180,10 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForSelector('.arenaTankReadout[aria-label*="Ракеты"]');
     await p.waitForFunction(()=>document.querySelector('.arenaWeaponName')?.textContent==='Ракеты');
     assert.equal(await p.locator('.arenaWeapon .wdrum.spin .wd .w').count(),3);
+    assert.equal(lastSnapshot.players.filter(row=>row.bot).length,2);
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
+    assert.ok(!lastSnapshot.players.some(row=>row.bot));
     const ticket=randomBytes(32).toString('hex');
     assert.equal((await profileCall({a:'matchTicket',connection:second.id,ticket,nick:'Второй',pin:'1234'})).ok,true);
     assert.equal((await profileCall({a:'matchProfile',connection:randomBytes(18).toString('hex'),ticket})).ok,false);
@@ -350,6 +352,8 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForSelector('.scoreCard',{state:'hidden'});
     await p.tap('.arenaMenuToggle');await p.tap('.arenaExit');
     assert.deepEqual(errors,[]);
+  } catch (error) {
+    throw new Error(error.stack || error.message, {cause:error});
   } finally {
     for (const ws of sockets) ws.terminate();
     await browser?.close();proc.kill();
