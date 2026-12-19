@@ -20,7 +20,7 @@ export function paneDistance(p,x,y,z,dx,dy,dz){
 }
 export const BATTLE_STEP = .25;
 export const VIEW_HALF_ANGLE = 50*Math.PI/180;
-export const VIEW_NEAR = 4;
+export const VIEW_NEAR = 12;
 export const VIEW_RANGE = 88;
 export const RESPAWN_DELAY = 2000;
 export const WRECK_SOLID = 5000;
@@ -33,13 +33,21 @@ export const BATTLE_WEAPONS = [
   {...CANNON,id:'cn',name:'Пушка',damage:CANNON_DAMAGE,capacity:30,radius:1.7,reload:BASE_RELOAD,life:3.5},
   {id:'rk',name:'Ракеты',speed:16,g:0,damage:30,capacity:24,radius:1.15,reload:3.4,count:4,life:4},
 ];
-export function withinView(yaw,dx,dz) {
+// Forward trapezoid starts at the two lateral ends of the near circle.
+export function sightRange(p,angle){
+  const delta=Math.abs(wrapA(angle-p.yaw));
+  if(delta>=Math.PI/2)return VIEW_NEAR;
+  const half=VIEW_HALF_ANGLE+(1-(p.viewAim??0))*Math.PI/12;
+  if(delta<=half)return VIEW_RANGE;
+  return Math.min(VIEW_RANGE,VIEW_NEAR*Math.cos(half)/Math.sin(delta-half));
+}
+export function withinView(yaw,dx,dz,viewAim=0) {
   const range=Math.hypot(dx,dz);
-  return range<=VIEW_NEAR || (range<=VIEW_RANGE && Math.abs(wrapA(Math.atan2(dx,dz)-yaw))<=VIEW_HALF_ANGLE);
+  return range<=sightRange({yaw,viewAim},Math.atan2(dx,dz));
 }
 export function battleVisible(p,x,z,depth){
   const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
-  return d<.05 || withinView(p.yaw,dx,dz)&&depth(p,Math.atan2(dx,dz),d)>=d-.08;
+  return d<.05 || d<=sightRange(p,Math.atan2(dx,dz))&&depth(p,Math.atan2(dx,dz),d)>=d-.08;
 }
 export function viewBehindBodies(p,angle,depth,height,bodies,except){
   const dx=Math.sin(angle),dz=Math.cos(angle);

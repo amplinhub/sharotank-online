@@ -7,7 +7,7 @@ import {BATTLE_WEAPONS,DUEL_GUN,RESERVE_MS,ROOM_LIMIT,BATTLE_MAP_NAMES,BATTLE_PR
 import {engineUpdate,SND,sInit,sndAt,sndOff,sfxBoom,sfxCannon,sfxClang,sfxClick,sfxMg,sfxRocket,sfxRail,sO,sfxThud,sfxTick} from '../lib/sound.js';
 import {MatchMotion} from './match-motion.js';
 import {createMatchHud} from './match-hud.js';
-import {drawMatchSight,drawDamageArcs} from './match-sight.js';
+import {drawBonuses,drawMatchSight,drawDamageArcs} from './match-sight.js';
 import {createMatchMenu} from './match-menu.js';
 
 const colors=[0x48aaff,0xf46d66,0xffc048,0x77db90,0xbd88ff,0xff79bc,0x44ded7,0xff8e45];
@@ -21,6 +21,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   const view=panel.querySelector('.arenaView'),sight=view.querySelector('.arenaSight'),play=panel.querySelector('.arenaPlay');
   const hud=createMatchHud(panel),labelsRoot=panel.querySelector('.arenaTankLabels');
   const ui=createMatchMenu(panel,social,{exit:()=>exit(true),resetInput});
+  const watchLabel=document.createElement('div');
+  panel.querySelector('.arenaDefeatBody').append(watchLabel);
   const defeat=panel.querySelector('.arenaDefeat'),respawn=defeat.querySelector('.arenaRespawn');
   const reviveProgress=defeat.querySelector('progress'),waiting=defeat.querySelector('.arenaRespawnWait');
   const spawnWait=defeat.querySelector('.arenaSpawnWait'),defeatTitle=defeat.querySelector('.bru');
@@ -303,7 +305,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const received=performance.now();
     state=msg;motion.push(msg,received);
     motors.update(msg.pilot&&msg.pilot.death===null?msg.engines:[],msg.mode==='duel');
-    const self=msg.players.find(p=>p.id===id),listener=self||msg.players.find(p=>!p.hidden);
+    const self=msg.players.find(p=>p.id===id),listener=msg.players.find(p=>p.id===msg.pilot?.watch)||self||msg.players.find(p=>!p.hidden);
     if(newRound){
       resetInput();display.clear();prediction.reset();
       aimUntil=spreadUntil=0;
@@ -341,7 +343,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     }
     if((msg.removed?.length??0)<2048)catchup=false;
     prediction.accept(msg,self,world?.predictionMap);
-    world?.breakPanes(msg.panes,!newRound&&visibility(self));
+    world?.breakPanes(msg.panes,!newRound&&visibility(listener));
     if(world&&previous&&!newRound){
       if(msg.tracks)world.pastTracks(msg.tracks);
       const launches=msg.launches??msg.shots.filter(s=>!knownShots.has(s.id)).map(s=>{
@@ -359,7 +361,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       for(const beam of msg.beams??[])world.beam(beam);
     }
     if(world&&!newRound){
-      const canSee=visibility(self);
+      const canSee=visibility(listener);
       for(const hit of msg.impacts){
         if(hit.kind==='wreck'&&!hit.remote||hit.id<=lastImpact||msg.time-hit.time>=300||!hit.remote&&!canSee(hit.x,hit.z))continue;
         world.impactFx(hit,assets.get(hit.wreck?'w'+hit.wreck:'p'+hit.tank)?.mesh);
@@ -369,6 +371,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(msg.impacts.length)lastImpact=Math.max(lastImpact,msg.impacts.at(-1).id);
     knownShots=new Set(msg.shots.map(s=>s.id));
     play.hidden=Boolean(msg.pilot)||msg.players.length>=ROOM_LIMIT;
+    defeat.classList.toggle('watching',Boolean(msg.pilot?.watch));
     defeat.hidden=!!msg.result||!msg.pilot||Boolean(self?.hp);
     const driving=Boolean(!msg.result&&self?.hp&&world);
     if(!driving&&document.body.classList.contains('arena-driving'))resetInput();
@@ -414,7 +417,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         fallen.delete(start);
       }
     }
-    const impacts=world.updateVoxels(indices,audible&&visibility(state.players.find(p=>p.id===id&&!p.hidden)),batch.rammed,falls,batch.chips);
+    const impacts=world.updateVoxels(indices,audible&&visibility(listener),batch.rammed,falls,batch.chips);
     for(const {x,z,kind} of impacts)if(kind==='ram')playSoundAt(listener,x,z,()=>sfxThud(.6));
   }
   function initWorld(district){
@@ -475,12 +478,13 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const input=visible[index]?.hp&&!state.result?inputFrame():null;
     if(input)visible[index]=prediction.frame(input,dt)||visible[index];
     const self=visible[index];
-    const focus=self||visible[0]||{x:80,y:0,z:80,h:0,vx:0,vz:0,yaw:0};
-    const tracking=aiming(now)&&!ui.blocked();
+    const watching=visible.find(p=>p.id===state.pilot?.watch);
+    const focus=watching||self||visible[0]||{x:80,y:0,z:80,h:0,vx:0,vz:0,yaw:0};
+    const tracking=self?.hp&&aiming(now)&&!ui.blocked();
     if(state.pilot?.following&&!tracking){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
     const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
     if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
-    world.follow(focus,visible,now===lastRender?5:dt,w,h,aim,range,tracking?1:0);
+    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0));
     lastRender=now;
     SND.tick=Math.max(0,SND.tick-dt);SND.cl=Math.max(0,(SND.cl||0)-dt);
     if(self)engine.vF=self.vx*Math.sin(self.h)+self.vz*Math.cos(self.h);
@@ -530,7 +534,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
           explodedWrecks.add(p.id);
           if(state.time-p.death<750){
             world.impactFx({x:p.x,y:p.y+1.15,z:p.z,weapon:1,kind:'wreck'});
-            playSoundAt(self||focus,p.x,p.z,()=>sfxBoom(1.4));
+            playSoundAt(focus,p.x,p.z,()=>sfxBoom(1.4));
           }
         }
         if(sink<.35&&now>=obj.nextSmoke){
@@ -601,14 +605,15 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     for(const shot of shotsToDraw)world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
     shotsToDraw.length=0;
     const depth=depthFor(visible);
-    const visibleFx=visibility(self,world.viewDepth);
+    const visibleFx=visibility(watching||self,world.viewDepth);
     world.effects(dt,motion.sample('shots',state.shots,drawTime),(x,z)=>visibleFx(x,z)||
       state.flashes?.some(f=>(f.x-x)**2+(f.z-z)**2<=16));
     if(tracking)spreadUntil=now;
     const sinceShot=state.pilot?.lastShot==null?Infinity:state.time-state.pilot.lastShot;
     const alpha=Math.max(0,Math.min(1,1-Math.min(now-spreadUntil,sinceShot-1000)/280));
-    world.sightMask(self,depth,state.flashes??[],state.time);
-    drawMatchSight(sight,self,world.groundH,depth,project,w,h,bore,alpha,true);
+    world.sightMask(watching||self,depth,state.flashes??[],state.time);
+    drawMatchSight(sight,watching||self,world.groundH,depth,project,w,h,bore,alpha,true);
+    if(!sight.hidden)drawBonuses(sight.getContext('2d'),state,visible,self,project,world.groundH,w,h);
     if(self?.hp&&!state.result)display.warning(state.pilot,now,damageArcs);
     if(damageArcs.length){
       damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
@@ -618,13 +623,14 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(self?.hp&&state.pilot){
       const p=state.pilot,w=state.mode==='duel'?DUEL_GUN:BATTLE_WEAPONS[p.weapon];
       const age=Math.max(0,now-receivedAt);
-      const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/(1000*(w.reload||1/w.rate)),(p.swap-age)/350);
+      const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/((self.upgrade==="loader"&&p.weapon===1?850:1000)*(w.reload||1/w.rate)),(p.swap-age)/350);
       cross.update(progress,!p.ammo[p.weapon],state.mode==='duel'?'rail':w.id,lock!=null,!p.hot&&!p.salvo,p.heat,p.spin,p.hot);
     }
     hud.render(now,self,state.pilot,range,bore,screen,desired,state.mode==='duel');
     if(!defeat.hidden){
       const death=state.pilot.death;
       setText(defeatTitle,death===null?'Выход на арену':'Танк подбит');
+      setText(watchLabel,watching?'Камера · '+watching.name:'');
       const progress=death===null?RESPAWN_DELAY:Math.max(0,Math.min(RESPAWN_DELAY,state.time-death));
       const ready=progress>=RESPAWN_DELAY;
       const roundEnded=state.phase==='result';

@@ -44,11 +44,13 @@ export function setupReview(getNick,saveKey){
       fps:time?Math.round(frames/time):0,version});
     pending=false;
     if(reply.ok){
+      thanks.textContent=reply.mailed===false?'Спасибо! Отзыв сохранён для автора.':'Спасибо за отзыв! Он поможет улучшить игру.';
       sent=Date.now();
       try{localStorage.setItem('sharoReviewSent',String(sent));}catch{/* Storage is optional. */}
       form.hidden=true;thanks.hidden=false;input.value='';
       if(dialog.open)el('reviewClose').focus();
-    }else error.textContent=reply.err==='spam'?'Можно отправлять один отзыв в минуту.':
+    }else error.textContent=reply.err==='unconfigured'?'Получатель отзывов пока не настроен.':
+      reply.err==='spam'?'Можно отправлять один отзыв в минуту.':
       reply.err==='limit'?'Дневной лимит отзывов исчерпан. Попробуй завтра.':
         'Не удалось подтвердить отправку. Текст сохранён в окне, попробуй позже.';
     update();

@@ -154,7 +154,7 @@ if(matchView){
         eye.set(p.x,p.z);
         for(let i=0;i<bins;i++){
           const a=(i+.5)*TAU/bins;
-          samples[i]=depth(p,a,Math.abs(wrapA(a-p.yaw))<=VIEW_HALF_ANGLE?VIEW_RANGE:VIEW_NEAR);
+          samples[i]=depth(p,a,sightRange(p,a));
         }
         depths.needsUpdate=true;
       },
@@ -356,10 +356,10 @@ if(matchView){
         if(kind==='ground'||kind==='wreck')addMark({t:0,x,z,r:kind==='wreck'?1.7:weapon===1?.82:.65});
         if(y<.6&&inWater(x,z))waterPulse(x,z,1.5);
         if(kind==='wreck')for(let i=0;i<10+detailLevel*5;i++)debSpawn(x,y,z,(rnd()-.5)*12,2+rnd()*7,(rnd()-.5)*12,...(i%3?P.metal:P.rust),.09+rnd()*.23);
-        const scale=kind==='wreck'?1.6:1;
+        const scale=kind==='mega'?3:kind==='wreck'?1.6:1;
         groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
         sparkBurst(x,y,z,Math.round(18*scale));
-        BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='wreck'||weapon===2);
+        BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='mega'||kind==='wreck'||weapon===2);
       },
       wreckSmoke(x,y,z){
         const sm=mix3(P.dark,P.bg,.15);
@@ -438,7 +438,7 @@ if(matchView){
         shadowsEnd();
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
-        camUpdate(dt,look,pace(player)); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        camUpdate(dt,look,pace(player),player.viewAim||0); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();

@@ -5,7 +5,7 @@ let helpOpen=false, ctrlOpen=false;
 /* v30.7: in-game tutorial state (logic in 46-tutorial.js; declared early — read on load and by the HUD) */
 const TUT_KEY='sharotank_tut_v1';
 const TUT={done:false,hints:{},on:false,step:-1,t:0,fire:false,tg:[],okT:0,wait:0,kb:null,sig:'',hint:null,hintT:0,mgPing:0,startT:0,beacon:null};
-addEventListener('keydown',e=>{ const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||!$('#netArena').hidden) return; sInit(); if(ctrlOpen){ if(e.code==='Escape'||e.code==='Enter') ctrlClose(); return; } if(helpOpen){ closeHelp(); }
+addEventListener('keydown',e=>{ const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||!$('#netArena').hidden) return; sInit(); if(ctrlOpen){ if(e.code==='Escape'||e.code==='Enter') ctrlClose(); return; } if(helpOpen)return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   if(e.repeat) return; keys[e.code]=true;if(e.code==='KeyF')rememberTap();
   if(GAR.open){ if(e.code==='Escape') closeGarage(); return; }
@@ -15,7 +15,7 @@ addEventListener('keydown',e=>{ const tg=e.target&&e.target.tagName; if(tg==='IN
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; mouse.down=false; resetAimStick(); TCH.mActive=false; TCH.active=false; });
 addEventListener('pointermove',e=>{ if(e.pointerType==='mouse'&&!(e.target.closest&&e.target.closest('.pad'))){ mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; aimActivity(); } });
-canvas.addEventListener('pointerdown',e=>{ sInit(); if(helpOpen){ closeHelp(); return; }
+canvas.addEventListener('pointerdown',e=>{ sInit(); if(helpOpen)return;
   if(GAR.open){ GAR.drag={id:e.pointerId,x:e.clientX,y:e.clientY}; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} return; }
   if(e.pointerType==='mouse'&&e.button===1){ e.preventDefault(); midAim(e); return; }
   if(e.pointerType==='mouse'&&e.button===0){ mouse.down=true;rememberTap(); mouse.x=e.clientX; mouse.y=e.clientY; aimMode='mouse'; canvas.focus(); }
@@ -30,13 +30,13 @@ let resetFire;
 { const fb=$('#bFire'); let fid=null;
   resetFire=()=>{ fid=null; TCH.fire=false; fb.classList.remove('on'); };
   const end=e=>{ if(e.pointerId===fid) resetFire(); };
-  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true;rememberTap(); if(!TCH.active&&aimMode!=='swipe') aimMode='stick'; fb.classList.add('on'); });
+  fb.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden)return; fid=e.pointerId; try{ fb.setPointerCapture(e.pointerId); }catch(_){} TCH.fire=true;rememberTap(); if(!TCH.active&&aimMode!=='swipe') aimMode='stick'; fb.classList.add('on'); });
   fb.addEventListener('pointerup',end); fb.addEventListener('pointercancel',end); fb.addEventListener('lostpointercapture',end); fb.addEventListener('contextmenu',e=>e.preventDefault()); }
-$('#bSwap').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); cycleWeapon(1); });
+$('#bSwap').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen)return; cycleWeapon(1); });
 function makeStick(el,onMove,onEnd){ const kn=el.querySelector('.knob'); let id=null;
   const mv=e=>{ const r=el.getBoundingClientRect(), R=r.width/2; let dx=e.clientX-(r.left+R), dy=e.clientY-(r.top+R); const m=Math.hypot(dx,dy); if(m>R){ dx*=R/m; dy*=R/m; }
     kn.style.transform=`translate(${dx}px,${dy}px)`; onMove(dx/R,dy/R); };
-  el.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden) closeHelp(); id=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(_){} el.classList.add('live'); mv(e); });
+  el.addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen&&$('#netArena').hidden)return; id=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(_){} el.classList.add('live'); mv(e); });
   el.addEventListener('pointermove',e=>{ if(e.pointerId===id) mv(e); });
   const reset=()=>{ id=null; kn.style.transform=''; el.classList.remove('live'); onEnd(); };
   const end=e=>{ if(e.pointerId===id) reset(); };

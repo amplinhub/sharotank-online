@@ -14,7 +14,7 @@ function campaignPace(){
   const spec=chs();
   return pace(TK,ENG_V[UP.engine]*spec.spd,ENG_A[UP.engine]*spec.acc,spec.truck?.55:1);
 }
-function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace()){
+function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace(),aimZoom=0){
   const portrait=innerWidth<innerHeight,bf=portrait?48:36;
   const v=adaptive?velocity:0;
   zoomEase=adaptive?lerp(zoomEase,v,1-Math.exp(-4*dt)):0;
@@ -29,7 +29,7 @@ function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity
   shake=Math.max(0,shake-dt*2.6);
   camera.position.set(camLook.x+sx,H,camLook.z+Z+sy);
   camera.lookAt(camLook.x+sx*.5,0,camLook.z+sy*.5);
-  const nf=bf-(adaptive&&!REDUCED?camPunch*2.4:0);
+  const nf=bf-(adaptive&&!REDUCED?camPunch*2.4+aimZoom*1.6:0);
   if(Math.abs(camera.fov-nf)>.01){camera.fov=nf;camera.updateProjectionMatrix();}
   camPunch=Math.max(0,camPunch-dt*3.5);
 }
