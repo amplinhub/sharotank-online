@@ -102,6 +102,7 @@ export function createMatchMenu(panel,social,{exit,resetInput}){
       const line=document.createElement('li'),icon=document.createElement('span'),victim=document.createElement('span');
       if(event.killer){
         const killer=document.createElement('span');
+        if(id!=null&&event.killerId===id)line.className='myKill';
         killer.textContent=event.killer;line.append(killer);
       }
       icon.className='arenaKillIcon';

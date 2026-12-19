@@ -1,3 +1,4 @@
+import {tankEffects} from './tank-fx.js';
 import {magnet} from '../lib/feel.js';
 import {reticle,roundDisplay,pulse} from './feedback.js';
 import {RemoteEngines} from './match-engines.js';
@@ -107,6 +108,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   function remove(obj){
     world.scene.remove(obj.mesh);
     if(obj.rings)world.disposeRings(obj.rings);
+    obj.fx?.dispose();
     if(obj.paint)obj.paint.dispose();else world.disposeModel(obj.tank);
   }
   function clearWorld(){
@@ -318,8 +320,14 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     }
     if(!self?.hp&&oldSelf?.hp)resetInput();
     if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
+    if(self?.mega&&!oldSelf?.mega){
+      weapon=1;taps.length=0;preview=null;cancel=true;
+    }
     display.update(msg,id,received);
     if(!newRound&&msg.pilot&&previous?.pilot){
+      if(self&&oldSelf&&self.kills>oldSelf.kills){
+        sO(740,1100,.10,.12,'triangle');sO(1100,1480,.22,.085);
+      }
       if(msg.pilot.confirms>previous.pilot.confirms)cross.hit(self?.kills>oldSelf?.kills);
       if(msg.pilot.crash&&msg.pilot.crash.time!==previous.pilot.crash?.time){
         const c=msg.pilot.crash;
@@ -506,8 +514,12 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     };
     let bore;
     function drawTank(p,wreck){
+      const key='p'+p.id,prior=assets.get(key);
+      if(!wreck&&prior&&prior.upgrade!==p.upgrade){
+        remove(prior);assets.delete(key);
+      }
       const obj=model((wreck?'w':'p')+p.id,()=>{
-        const tank=world.makeModel(colors[p.slot]);
+        const tank=world.makeModel(colors[p.slot],p.upgrade);
         if(wreck){
           for(const mat of Object.values(tank.mats)){
             mat.color?.multiplyScalar(.29);
@@ -515,7 +527,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
           }
         }
         scene.add(tank.root);
-        return {tank,mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
+        return {tank,upgrade:p.upgrade,fx:wreck?null:tankEffects(world.graphics,tank),mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
       });
       const {tank,mesh,rings}=obj;
       if(obj.parked){
@@ -542,6 +554,13 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
           world.wreckSmoke(p.x,mesh.position.y,p.z);
         }
         return;
+      }
+      obj.fx.update(p,state.time+Math.max(0,now-receivedAt));
+      if(p.spawnAt!=null&&obj.arrived!==p.spawnAt){
+        obj.arrived=p.spawnAt;
+        if(state.time-p.spawnAt<350)playSoundAt(focus,p.x,p.z,()=>{
+          sO(145,910,.31,.10,'triangle');sO(1280,640,.42,.045);
+        });
       }
       // Same emissive decay as campaign robots. Only visible models receive hitAt.
       if(p.hitAt!=null&&obj.lastHit!==p.hitAt){
@@ -613,7 +632,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const alpha=Math.max(0,Math.min(1,1-Math.min(now-spreadUntil,sinceShot-1000)/280));
     world.sightMask(watching||self,depth,state.flashes??[],state.time);
     drawMatchSight(sight,watching||self,world.groundH,depth,project,w,h,bore,alpha,true);
-    if(!sight.hidden)drawBonuses(sight.getContext('2d'),state,visible,self,project,world.groundH,w,h);
+    if(!sight.hidden)drawBonuses(sight.getContext('2d'),state,visible,project,world.groundH,state.time+Math.max(0,now-receivedAt));
     if(self?.hp&&!state.result)display.warning(state.pilot,now,damageArcs);
     if(damageArcs.length){
       damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
@@ -623,7 +642,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(self?.hp&&state.pilot){
       const p=state.pilot,w=state.mode==='duel'?DUEL_GUN:BATTLE_WEAPONS[p.weapon];
       const age=Math.max(0,now-receivedAt);
-      const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/((self.upgrade==="loader"&&p.weapon===1?850:1000)*(w.reload||1/w.rate)),(p.swap-age)/350);
+      const progress=p.hot?1-p.heat:1-Math.max(0,(p.reload-age)/((self.upgrade==="load"&&p.weapon===1?800:1000)*(w.reload||1/w.rate)),(p.swap-age)/350);
       cross.update(progress,!p.ammo[p.weapon],state.mode==='duel'?'rail':w.id,lock!=null,!p.hot&&!p.salvo,p.heat,p.spin,p.hot);
     }
     hud.render(now,self,state.pilot,range,bore,screen,desired,state.mode==='duel');

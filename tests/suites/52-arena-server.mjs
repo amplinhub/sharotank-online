@@ -54,9 +54,14 @@ export const tests=[{name:'постоянные комнаты через мен
               if(msg.phase==='result')msg.result={leaders:[self.name],rows:msg.players.map(row=>({...row,accuracy:75}))};
             }
             if(window.testKillFeed){
-              msg.killFeed=[{id:990,time:msg.time,victim:'Третий',killer:'Второй',weapon:1},{id:991,time:msg.time,victim:'Четвёртый'}];
+              msg.killFeed=[{id:990,time:msg.time,victim:'Третий',killer:self.name,killerId:self.id,weapon:1},{id:991,time:msg.time,victim:'Четвёртый'}];
             }
             if(window.testOpponent){
+              if(window.testModule){
+                self.upgrade=window.testModule;self.upgradeAt=msg.time;
+                self.mega=true;self.repairAt=msg.time;self.boost=true;
+                self.spawnAt=msg.time-220;self.shield=2;
+              }
               self.hitAt=window.testHit;
               const other=msg.players.findIndex(p=>p.name==='Второй');
               if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,hidden:window.testOpponent==='hidden'};
@@ -85,9 +90,9 @@ export const tests=[{name:'постоянные комнаты через мен
           };
           world.wreckSmoke=(...position)=>{window.testWreck.smoke++;return smoke(...position);};
           const makeModel=world.makeModel;
-          world.makeModel=color=>{
-            const model=makeModel(color);
-            (window.testModels??=[]).push(model);
+          world.makeModel=(color,upgrade)=>{
+            const model=makeModel(color,upgrade);
+            model.testUpgrade=upgrade;(window.testModels??=[]).push(model);
             model.turret.traverse(mesh=>{
               if(mesh.isMesh) mesh.onAfterRender=()=>{window.testTurretDrawn=true;};
             });
@@ -198,6 +203,7 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.evaluate(()=>{window.testKillFeed=true;});
     await p.locator('.arenaKillFeed li').filter({hasText:'Четвёртый'}).waitFor();
     assert.equal(await p.locator('.arenaKillFeed li').filter({hasText:'Третий'}).locator('svg').count(),1);
+    assert.equal(await p.locator('.arenaKillFeed li.myKill').count(),1);
     await p.evaluate(()=>{window.testKillFeed=false;});
     await p.tap('.arenaMenuToggle');
     await p.tap('.arenaPlayers');
@@ -232,7 +238,16 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.evaluate(()=>{window.testOpponent='visible';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
     assert.ok(await tag.evaluate(el=>el.isConnected&&!el.hidden));
-    await p.evaluate(()=>{window.testOpponent=null;});
+    for(const upgrade of ['engine','load','stab']){
+      await p.evaluate(u=>{window.testModule=u;},upgrade);
+      await west.waitForFunction(u=>window.testModels.filter(m=>{
+        if(!m.root.parent||m.testUpgrade!==u)return false;
+        let outline=false;
+        m.root.traverse(o=>{if(o.userData.module&&o.children.some(c=>c.material.transparent))outline=true;});
+        return outline&&m.cn.children.some(c=>c.material?.uniforms?.phase);
+      }).length>=2,upgrade);
+    }
+    await p.evaluate(()=>{window.testModule=null;window.testOpponent=null;});
     const player=()=>lastSnapshot.players.find(v=>v.name==='Первый');
     const original=player();
     const touch=await p.context().newCDPSession(p);
