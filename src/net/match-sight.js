@@ -92,23 +92,10 @@ export function drawDamageArcs(ctx,pilot,hits,now,project){
   ctx.restore();
 }
 
-const pickups={
-  mega:['✹','#ff8b40'],shield:['⬡','#59dfff'],
-  boost:['»','#ffd353'],repair:['+','#61f5a7'],
-  upgrade:['↑','#d0a3ff']
-};
 
-export function drawBonuses(ctx,state,players,project,ground,time){
+export function drawBonuses(ctx,players,project,time){
   ctx.save();
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=2;
-  for(const item of state.bonuses||[]){
-    const at=project(item.x,ground(item.x,item.z)+1.2,item.z);
-    if(!at)continue;
-    const [symbol,color]=pickups[item.kind];
-    ctx.beginPath();ctx.arc(...at,14+Math.sin(time/240),0,2*Math.PI);
-    ctx.fillStyle='#081427ed';ctx.fill();ctx.strokeStyle=color;ctx.stroke();
-    ctx.fillStyle=color;ctx.font='bold 21px sans-serif';ctx.fillText(symbol,...at);
-  }
   for(const p of players){
     if(!p.hp||!(p.shield||p.boost||p.repairAt!=null||p.upgradeAt!=null||p.spawnAt!=null))continue;
     const center=project(p.x,p.y+1.2,p.z),edge=project(p.x+2.5,p.y+1.2,p.z);

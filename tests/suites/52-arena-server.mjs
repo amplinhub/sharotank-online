@@ -183,8 +183,7 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.waitForFunction(()=>/мс/.test(document.querySelector('.arenaPing').textContent));
     await p.tap('#bSwap');
     await p.waitForSelector('.arenaTankReadout[aria-label*="Ракеты"]');
-    await p.waitForFunction(()=>document.querySelector('.arenaWeaponName')?.textContent==='Ракеты');
-    assert.equal(await p.locator('.arenaWeapon .wdrum.spin .wd .w').count(),3);
+    assert.equal(await p.locator('.arenaWeapon').count(),0);assert.equal(lastSnapshot.pilot.weapon,2);
     assert.equal(lastSnapshot.players.filter(row=>row.bot).length,2);
     const second=await join('Второй');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('4:'));
@@ -335,7 +334,7 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.click('[data-mode="duel"]');
     await p.waitForSelector('.arenaView .arenaScene');
     await p.waitForFunction(()=>document.querySelector('#netArena h2').textContent.includes('Свалка'));
-    await p.waitForFunction(()=>document.querySelector('.arenaWeaponName').textContent==='Рельсотрон');
+    await p.waitForSelector('.arenaTankReadout[aria-label*="Рельсотрон"]');
     assert.equal(await p.locator('#bSwap').isVisible(),false);
     const duelFrame=p.frames().find(f=>f.url().endsWith('#match-junk'));
     await duelFrame.waitForFunction(()=>window.testModels?.length);

@@ -103,10 +103,14 @@ export function createBlastEffects(THREE, renderer, scene) {
   const waveScene=new THREE.Scene();
   const sphere=new THREE.SphereGeometry(1,20,12);
   const capture=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+  const gl=renderer.getContext();
+  // Multisampled buffers cannot resolve and shrink in a single WebGL blit.
+  const canBlit=renderer.capabilities.isWebGL2&&!gl.getContextAttributes()?.antialias;
   const frameSize=new THREE.Vector2();
   const waves=Array.from({length:WAVE_COUNT},()=>{
     const mesh=new THREE.Mesh(sphere,new THREE.ShaderMaterial({
-      vertexShader:waveVertex,fragmentShader:waveFragment,
+      vertexShader:waveVertex,fragmentShader:canBlit
+        ?waveFragment.replace('#include <encodings_fragment>',''):waveFragment,
       uniforms:{background:{value:capture.texture},frameSize:{value:frameSize},fade:{value:0}},
       transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
     }));
@@ -248,9 +252,16 @@ export function createBlastEffects(THREE, renderer, scene) {
       renderer.shadowMap.autoUpdate=false;
       cropCapture();
       renderer.setRenderTarget(capture);
-      renderer.autoClear=true;
-      plume.visible=false;
-      renderer.render(scene,camera);
+      if(canBlit&&!target){
+        // The default framebuffer already contains display-encoded colours.
+        // Scissor limits the copy. setRenderTarget restores both bindings below.
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+        gl.blitFramebuffer(0,0,frameSize.x,frameSize.y,0,0,capture.width,capture.height,gl.COLOR_BUFFER_BIT,gl.LINEAR);
+      }else{
+        renderer.autoClear=true;
+        plume.visible=false;
+        renderer.render(scene,camera);
+      }
       renderer.setRenderTarget(target);
       renderer.autoClear=false;
       renderer.render(waveScene,camera);

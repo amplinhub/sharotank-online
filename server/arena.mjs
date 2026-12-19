@@ -7,7 +7,7 @@ import {applyGravity,clamp,segSphere} from '../src/lib/drive.js';
 import {softArenaGround,DUEL_GUN,IGLA_HEIGHT,ROOM_LIMIT,duelDamage,paneDistance,BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
 import {BattleMap} from './battle-map.mjs';
 
-import {Brain,Roads,adjustSkill} from './warmup.mjs';
+import {BOT_SIGHT,Brain,Roads,adjustSkill} from './warmup.mjs';
 
 export const modes=BATTLE_MODES;
 const ROUND_MS=300000, RESULT_MS=10000;
@@ -107,7 +107,7 @@ export class Arena {
     Object.assign(p,{audioAt:0,trackX:x,trackZ:z,x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       queuedUntil:0,mouse:false,locked:null,crash:null,move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
-      spawnAt:p.death!=null?this.now:null,repairAt:null,upgradeAt:null,megaAt:null,shield:0,shieldEnd:0,boostEnd:0,boost:false,mega:false,upgrade:null,viewAim:0,aiming:false,spectate:null,shotFlash:null,weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
+      spawnAt:p.death!=null?this.now:null,pickup:null,repairAt:null,upgradeAt:null,megaAt:null,shield:0,shieldEnd:0,boostEnd:0,boost:false,mega:false,upgrade:null,viewAim:0,aiming:false,spectate:null,shotFlash:null,weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
       salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hitAt:null,hits:[]});
     return true;
   }
@@ -286,6 +286,7 @@ export class Arena {
           p.upgradeAt=now;
           if(p.upgrade==='load'&&p.nextShot[1]>now)p.nextShot[1]=now+(p.nextShot[1]-now)*.8;
         }
+        p.pickup={kind:b.kind,time:now};
         return false;
       }
       return true;
@@ -348,7 +349,7 @@ export class Arena {
   sightBodies(){
     return [...this.players.values()].filter(p=>p.hp).concat(this.wrecks.filter(w=>this.now<w.death+WRECK_SOLID));
   }
-  visible(p,q,bodies){return p===q||(!p||Number.isFinite(p.x))&&this.sees(p,q.x,q.z,q.id,bodies);}
+  visible(p,q,bodies){return p===q||(!p?.brain||distance(p,q)<=BOT_SIGHT)&&(!p||Number.isFinite(p.x))&&this.sees(p,q.x,q.z,q.id,bodies);}
   aimAndFire(p,now,dt){
     const weapon=aimBattleTank(this,p,dt);
     const stopped=Math.hypot(p.vx,p.vz)<.35&&!p.air&&!p.move&&!p.joy&&!p.turn;
@@ -602,6 +603,8 @@ export class Arena {
         if(!Number.isFinite(x)||(!hp&&p!==own&&p!==eye)||p!==own&&p!==eye&&!firing.has(id)&&!seen(x,z,id))return {...stats,hidden:true};
         return {...stats,mega:p.mega||undefined,
           spawnAt:p.spawnAt!=null&&now-p.spawnAt<850?p.spawnAt:undefined,
+          pickup:p.pickup&&now-p.pickup.time<400?p.pickup:undefined,
+          barrel:p.heat>0?Math.ceil(p.heat*100)*(p.hot?-1:1):undefined,
           repairAt:p.repairAt!=null&&now-p.repairAt<950?p.repairAt:undefined,
           upgradeAt:p.upgradeAt!=null&&now-p.upgradeAt<850?p.upgradeAt:undefined,
           shield:p.shield||undefined,boost:p.boost||undefined,upgrade:p.upgrade||undefined,viewAim:p.viewAim,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,

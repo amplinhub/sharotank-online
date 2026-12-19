@@ -1,5 +1,26 @@
 // Attached effects follow the actual turret, including pitch, and share its visibility.
-export function tankEffects(THREE,tank){
+export function tankEffects(THREE,tank,smoke){
+  const tips=tank.mgMuz||[],point=new THREE.Vector3();
+  let hot=false,until=0,next=0;
+  const glow=tips.length?new THREE.MeshBasicMaterial({color:0xff300a,transparent:true,
+    blending:THREE.AdditiveBlending,depthWrite:false,visible:false}):null;
+  for(const tip of tips){
+    const g=new THREE.CylinderGeometry(.219,.224,.46,12,1,true);
+    g.rotateX(Math.PI/2);g.translate(0,0,-.28);
+    tip.add(new THREE.Mesh(g,glow));
+  }
+  function heat(value,time){
+    if(!glow)return;
+    glow.opacity=Math.min(1,Math.abs(value)/100);
+    glow.visible=glow.opacity>0;
+    if(value<0&&!hot){until=time+540;next=time;}
+    hot=value<0;
+    if(!hot)until=0;
+    if(tank.mg.visible&&time<until&&time>=next){
+      next=time+85;
+      for(const tip of tips)smoke(tip.getWorldPosition(point));
+    }
+  }
   let charge,outline,arrival;
   const parts=[];
   tank.root.traverse(node=>{if(node.userData.module)parts.push(node);});
@@ -29,7 +50,7 @@ export function tankEffects(THREE,tank){
   function installArrival(){
     const progress={value:0},copies=new Map();
     tank.root.traverse(o=>{
-      if(!o.isMesh||o.material.isShaderMaterial||o.material===outline)return;
+      if(!o.isMesh||o.material.isShaderMaterial||o.material===glow||o.material===outline)return;
       const source=o.material;
       if(!copies.has(source)){
         const m=source.clone(),compile=source.onBeforeCompile;
@@ -58,6 +79,7 @@ export function tankEffects(THREE,tank){
   }
   return {
     update(p,time){
+      heat(p.barrel||0,time);
       if(p.mega&&!charge)installCharge();
       if(charge){
         charge.visible=!!p.mega;
@@ -79,6 +101,7 @@ export function tankEffects(THREE,tank){
     },
     dispose(){
       charge?.material.dispose();
+      glow?.dispose();
       outline?.dispose();
       if(arrival)for(const m of arrival.copies.values())m.dispose();
     }

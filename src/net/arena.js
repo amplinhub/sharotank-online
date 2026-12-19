@@ -1,3 +1,4 @@
+import {createPickups} from './pickups.js';
 import {tankEffects} from './tank-fx.js';
 import {magnet} from '../lib/feel.js';
 import {reticle,roundDisplay,pulse} from './feedback.js';
@@ -58,7 +59,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     aimHeight=hit.y;lock=hit.id;touchTarget=null;
   }
   const shotSounds=[()=>sfxMg('gau'),sfxCannon,sfxRocket];
-  let worldFrame,world,frame,socket,state,id,openedFromMenu;
+  let worldFrame,world,pickups,frame,socket,state,id,openedFromMenu;
   const shotsToDraw=[];
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
   let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=1,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
@@ -115,6 +116,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     cancelAnimationFrame(frame);
     if(world){
       for(const obj of assets.values())remove(obj);
+      pickups?.dispose();pickups=null;
       world.disposeEffects();
       world.renderer.dispose();world.renderer.forceContextLoss();world.renderer.domElement.remove();
     }
@@ -223,7 +225,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(!socket&&now>=retryAt&&navigator.onLine!==false)dial();
       else if(socket&&now-connectingAt>4000)recover();
     }else if(silentMs>(state?1500:8000))recover();
-    else if(state&&!delayed&&now-receivedAt>250)message('Нестабильная связь');
+    else if(state&&!delayed&&silentMs>=300&&now-receivedAt>350)message('Нестабильная связь');
     else if(now<restoredUntil)message('Соединение восстановлено','ok');
     else message('');
   }
@@ -317,6 +319,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       ui.clearFeed();
       if(changeMap)clearWorld();
       else world?.resetMap();
+      pickups?.reset();
     }
     if(!self?.hp&&oldSelf?.hp)resetInput();
     if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
@@ -394,8 +397,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   }
   function depthFor(players){
     const bodies=players.filter(p=>p.hp).concat(state.wrecks.filter(w=>state.time<w.death+WRECK_SOLID));
-    return (p,angle,range,except,face)=>{
-      const terrain=world.viewDepth(p,angle,range,face);
+    return (p,angle,range,except,face,clipped=false)=>{
+      const terrain=clipped?range:world.viewDepth(p,angle,range,face);
       const depth=viewBehindBodies(p,angle,terrain,world.sightHeight(p),bodies,except);
       if(face&&depth<terrain)face.top=undefined;
       return depth;
@@ -439,6 +442,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
         const selected=document.querySelector('#qseg button.on')?.dataset.q;
         world=iframe.contentWindow.openMatchWorld(selected==='med'||selected==='low'?selected:'high',state.mode==='duel');
         world.breakPanes(state.panes,false);
+        pickups=createPickups(world);
         for(const batch of pending)applyVoxels({...batch,audible:false});
         pending=[];
         const canvas=world.renderer.domElement;
@@ -471,7 +475,9 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   }
   function render(now){
     frame=requestAnimationFrame(render);
-    if(deadline||performance.now()-receivedAt>250)return;
+    if(deadline||!state)return;
+    // Bound prediction, but keep rendering, sending controls and receiving corrections.
+    const stale=performance.now()-receivedAt>300;
     const {renderer,camera,scene}=world;
     const w=view.clientWidth,h=view.clientHeight;
     if(w!==width||h!==height){
@@ -484,7 +490,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     guide(prediction.pose||visible[index],dt);
     if(preview&&preview.until<now)preview=null;
     const input=visible[index]?.hp&&!state.result?inputFrame():null;
-    if(input)visible[index]=prediction.frame(input,dt)||visible[index];
+    if(input)visible[index]=(stale?prediction.pose:prediction.frame(input,dt))||visible[index];
     const self=visible[index];
     const watching=visible.find(p=>p.id===state.pilot?.watch);
     const focus=watching||self||visible[0]||{x:80,y:0,z:80,h:0,vx:0,vz:0,yaw:0};
@@ -492,7 +498,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(state.pilot?.following&&!tracking){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
     const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
     if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
-    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0));
+    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&touchTarget!=null);
     lastRender=now;
     SND.tick=Math.max(0,SND.tick-dt);SND.cl=Math.max(0,(SND.cl||0)-dt);
     if(self)engine.vF=self.vx*Math.sin(self.h)+self.vz*Math.cos(self.h);
@@ -509,8 +515,9 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       if(vector.z>1)return null;
       return [(vector.x*.5+.5)*w,(.5-vector.y*.5)*h];
     };
+    const left=view.offsetLeft,top=view.offsetTop;
     const screen=(x,y,z)=>{
-      const p=project(x,y,z);return p&&[p[0]+view.offsetLeft,p[1]+view.offsetTop];
+      const p=project(x,y,z);return p&&[p[0]+left,p[1]+top];
     };
     let bore;
     function drawTank(p,wreck){
@@ -527,7 +534,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
           }
         }
         scene.add(tank.root);
-        return {tank,upgrade:p.upgrade,fx:wreck?null:tankEffects(world.graphics,tank),mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
+        return {tank,upgrade:p.upgrade,fx:wreck?null:tankEffects(world.graphics,tank,world.barrelSmoke),mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
       });
       const {tank,mesh,rings}=obj;
       if(obj.parked){
@@ -613,7 +620,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       }else{remove(obj);assets.delete(key);}
     }
     if(socket?.readyState===WebSocket.OPEN){
-      if(input&&now-sent>33){
+      if(input&&now-sent>=32&&socket.bufferedAmount<4096){
         sent=now;
         const tap=taps[0]===weapon;
         socket.send(JSON.stringify({...input,seq:++prediction.seq,tap,cancel:cancel&&!tap,lock:lock??undefined,mouse:mouseMode||undefined}));
@@ -632,7 +639,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const alpha=Math.max(0,Math.min(1,1-Math.min(now-spreadUntil,sinceShot-1000)/280));
     world.sightMask(watching||self,depth,state.flashes??[],state.time);
     drawMatchSight(sight,watching||self,world.groundH,depth,project,w,h,bore,alpha,true);
-    if(!sight.hidden)drawBonuses(sight.getContext('2d'),state,visible,project,world.groundH,state.time+Math.max(0,now-receivedAt));
+    if(!sight.hidden)drawBonuses(sight.getContext('2d'),visible,project,state.time+Math.max(0,now-receivedAt));
     if(self?.hp&&!state.result)display.warning(state.pilot,now,damageArcs);
     if(damageArcs.length){
       damageArcs=damageArcs.filter(hit=>now<hit.started+hit.duration);
@@ -658,6 +665,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       spawnWait.hidden=!state.pilot.requested&&!roundEnded;
       setText(spawnWait,roundEnded?'Ожидание следующего раунда':'Поиск безопасной позиции…');
     }
+    pickups.update(state.bonuses??[],visible,state.time+Math.max(0,now-receivedAt));
     world.render(dt);
   }
   function selectWeapon(index){

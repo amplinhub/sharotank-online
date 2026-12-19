@@ -1,6 +1,6 @@
 import {clamp,lerp,wrapA} from '../lib/drive.js';
 
-const MIN_DELAY=65,MAX_DELAY=155,MAX_GAP=260,MAX_COAST=42,TELEPORT=8;
+const MIN_DELAY=65,MAX_DELAY=155,MAX_GAP=500,MAX_COAST=65,TELEPORT=8;
 const fields=['x','y','z','vx','vy','vz','pitch','bodyPitch','roll','steer','spin'];
 const axes=['x','y','z'], velocities=['vx','vy','vz'],angles=['h','yaw'];
 const stepSeconds=ms=>ms*.001;
@@ -11,8 +11,9 @@ export class MatchMotion {
   jitter=0;
   interval=33;
   cursor=-Infinity;
+  sampledAt=null;
   clear(){
-    this.frames.length=0;this.cursor=-Infinity;this.interval=33;this.jitter=0;this.offset=0;
+    this.frames.length=0;this.sampledAt=null;this.cursor=-Infinity;this.interval=33;this.jitter=0;this.offset=0;
   }
   push(state,received){
     const at=state.time,last=this.frames.at(-1);
@@ -30,14 +31,20 @@ export class MatchMotion {
     this.frames.push({at,received,match:state.match,
       players:new Map(state.players.filter(p=>!p.hidden).map(p=>[p.id,p])),
       shots:new Map(state.shots.map(p=>[p.id,p]))});
-    if(this.frames.length>12)this.frames.shift();
+    if(this.frames.length>20)this.frames.shift();
   }
   time(now){
     const newest=this.frames.at(-1);
     if(!newest)return 0;
     const delay=clamp(2*this.interval+3*this.jitter,MIN_DELAY,MAX_DELAY);
     const target=Math.min(now-this.offset-delay,newest.at+MAX_COAST);
-    this.cursor=Math.max(this.cursor,target);
+    // A late batch changes the jitter estimate abruptly. Slew playback instead
+    // of stopping on a rising delay, or jumping forward when it drops.
+    const elapsed=this.sampledAt==null?Infinity:Math.max(0,now-this.sampledAt);
+    this.sampledAt=now;
+    if(elapsed>250||target-this.cursor>400)this.cursor=Math.max(this.cursor,target);
+    else this.cursor=Math.min(newest.at+MAX_COAST,
+      this.cursor+clamp(target-this.cursor,elapsed*.82,elapsed*1.35));
     return this.cursor;
   }
   sample(key,items,target){

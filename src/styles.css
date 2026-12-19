@@ -170,7 +170,7 @@ body.crit #critV{animation:cv .9s ease-in-out infinite alternate}
 /* reticle */
 #ret,#imp,.arenaAimTarget{position:fixed;left:0;top:0;pointer-events:none;z-index:4;will-change:transform}
 :is(#ret,.arenaAimTarget){width:34px;height:34px;margin:-17px 0 0 -17px}
-body.arena-duel #bSwap,body.arena-duel .arenaWeapon .chm i:not(:first-child){display:none!important}
+body.arena-duel #bSwap{display:none!important}
 #ret.safe{opacity:.35}
 #imp{width:10px;height:10px;margin:-5px 0 0 -5px}
 #imp b{position:absolute;inset:0;border:1.5px solid var(--warn);transform:rotate(45deg)}
@@ -813,9 +813,6 @@ body.arena-ui-blocked .pad{visibility:hidden}
 #netArena .arenaPilotHud .bc{display:flex}
 #netArena .arenaPilotHud #hz{display:block}
 .arenaPilotHud .bc>.gauge:last-child{display:none}
-.arenaWeapon .wbox{pointer-events:none}
-.arenaWeapon .wdrum{cursor:default}
-.arenaWeaponState{min-width:58px;text-align:right;color:var(--acc);white-space:nowrap}
 .arenaPlay{position:absolute;z-index:3;bottom:24px;left:50%;transform:translateX(-50%)}
 body.arena-driving .pad{z-index:1001}
 body.arena-driving #bShield{display:none!important}
