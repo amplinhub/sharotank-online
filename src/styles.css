@@ -787,6 +787,13 @@ button.arenaPilotName:hover,button.arenaPilotName:focus-visible{color:var(--acc)
 .arenaKillFeed li span:not(.arenaKillIcon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arenaKillIcon{flex:none;color:var(--acc)}
 .arenaKillIcon svg{width:14px;height:14px;vertical-align:middle}
+.arenaKillFeed li.myKill{animation-name:arenaKillConfirmed}
+@keyframes arenaKillConfirmed{
+  0%{color:#111928;background:#fff5b6;box-shadow:0 0 12px #ffce53}
+  3%{background:#98630c;color:white}
+  9%,92.59%{background:var(--panel);opacity:1;box-shadow:none}
+  100%{opacity:0}
+}
 @keyframes arenaKillFade{0%,92.59%{opacity:1}100%{opacity:0}}
 body:has(#netArena:not([hidden])) :is(#drivers,#drvReply,#drvNotes){z-index:1010}
 body.arena-ui-blocked .pad{visibility:hidden}

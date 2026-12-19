@@ -299,7 +299,7 @@ export const tests=[
     assert.ok(hit.amount>0&&Math.abs(Math.cos(hit.yaw)+1)<.05);
     assert.equal(arena.snapshot(death,p.id).pilot.hits,undefined);
     assert.equal(arena.snapshot(death,'spectator').pilot,undefined);
-    assert.deepEqual(arena.snapshot(death,p.id).killFeed,[{id:1,time:death,victim:q.name,killer:p.name,weapon:1}]);
+    assert.deepEqual(arena.snapshot(death,p.id).killFeed,[{id:1,time:death,victim:q.name,killerId:p.id,killer:p.name,weapon:1}]);
     assert.equal(arena.snapshot(death,p.id).players.find(row=>row.id===q.id).deaths,1);
     assert.equal(arena.clearOfTanks(p,wreck.x,wreck.z),false);
     arena.input(q.id,{t:'respawn',match:arena.match},death+RESPAWN_DELAY-1);
@@ -317,7 +317,7 @@ export const tests=[
     arena.tick(death+WRECK_SOLID+WRECK_SINK,.033);assert.equal(arena.wrecks.length,0);
     const crash=death+WRECK_SOLID+WRECK_SINK+1;
     arena.damage(p,100,crash);
-    assert.deepEqual(arena.snapshot(crash,q.id).killFeed,[{id:2,time:crash,victim:p.name,killer:undefined,weapon:undefined}]);
+    assert.deepEqual(arena.snapshot(crash,q.id).killFeed,[{id:2,time:crash,victim:p.name,killerId:undefined,killer:undefined,weapon:undefined}]);
     assert.equal(arena.snapshot(crash+5400,q.id).killFeed.length,0);
   }}
 ];

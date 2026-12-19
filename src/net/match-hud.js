@@ -80,7 +80,7 @@ export function createMatchHud(panel){
     text(el('spd'),String(Math.round(Math.hypot(self.vx,self.vz)*3.6)));
     const index=pilot.weapon,selected=duel?DUEL_GUN:BATTLE_WEAPONS[index],count=pilot.ammo?.[index]??0;
     const remaining=Math.max(pilot.reload??0,pilot.swap??0);
-    const progress=pilot.hot?1-pilot.heat:remaining?1-remaining/Math.max(350,(selected.reload??0)*(self.upgrade==="loader"&&index===1?850:1000)):1;
+    const progress=pilot.hot?1-pilot.heat:remaining?1-remaining/Math.max(350,(selected.reload??0)*(self.upgrade==="load"&&index===1?800:1000)):1;
     roll(duel,index,pilot);
     weaponLights.forEach((light,i)=>light.classList.toggle('on',i===(duel?0:index)));
     text(weaponState,pilot.hot?'Перегрев':!count?'Пусто':remaining?`${(remaining/1000).toFixed(1)} с`:'Готов');

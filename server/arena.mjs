@@ -107,7 +107,7 @@ export class Arena {
     Object.assign(p,{audioAt:0,trackX:x,trackZ:z,x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
       hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       queuedUntil:0,mouse:false,locked:null,crash:null,move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
-      pickup:null,shield:0,shieldEnd:0,boostEnd:0,boost:false,mega:false,upgrade:null,viewAim:0,aiming:false,spectate:null,shotFlash:null,weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
+      spawnAt:p.death!=null?this.now:null,repairAt:null,upgradeAt:null,megaAt:null,shield:0,shieldEnd:0,boostEnd:0,boost:false,mega:false,upgrade:null,viewAim:0,aiming:false,spectate:null,shotFlash:null,weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
       salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hitAt:null,hits:[]});
     return true;
   }
@@ -145,16 +145,18 @@ export class Arena {
       ?{x:x/Math.max(1,length),y:y/Math.max(1,length),m:clamp(magnitude,0,1)}:null;
     if(Number.isFinite(m.range)) p.range=clamp(m.range,3,120);
     p.aimHeight=Number.isFinite(m.height)?clamp(m.height,-3,20):undefined;
-    if(!this.duel&&BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
+    // Ignore stale held fire and weapon selection while the pickup travels to the client.
+    const stale=p.mega&&now-p.megaAt<350&&m.weapon!==1;
+    if(!this.duel&&!stale&&BATTLE_WEAPONS[m.weapon]&&Number.isInteger(m.weapon)&&m.weapon!==p.weapon){
       p.queuedUntil=0;p.weapon=m.weapon; if(p.weapon<2)p.lastMain=p.weapon; p.swapUntil=now+350;
     }
     p.mouse=m.mouse===true;p.locked=m.lock;
-    if(m.cancel)p.queuedUntil=0;
-    else if(m.tap===true && p.ammo[p.weapon] && !p.hot &&
+    if(m.cancel||stale)p.queuedUntil=0;
+    else if(m.tap===true && p.ammo[p.weapon] && (p.weapon!==0||!p.hot) &&
       Math.max(p.nextShot[p.weapon],p.swapUntil)<=now+140)p.queuedUntil=now+180;
     p.aiming=m.aiming===true;
     if(p.aiming){p.following=false;p.fastTime=0;}
-    Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),aimYaw:m.yaw%(2*Math.PI),hb:m.hb===true,fire:m.fire===true,inputAt:now});
+    Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),aimYaw:m.yaw%(2*Math.PI),hb:m.hb===true,fire:!stale&&m.fire===true,inputAt:now});
   }
   clearOfTanks(p,x,z,h=p.h){
     if(this.duel){
@@ -237,7 +239,7 @@ export class Arena {
           this.scrap.push({id:++this.dropId,x,z,slot:p.slot,kind:Math.random()<.5?'repair':'ammo',born:now});
         }
       }
-      this.killFeed.push({id:++this.killId,time:now,victim:p.name,killer:credited?attacker.name:undefined,weapon:credited?hit?.weapon:undefined});
+      this.killFeed.push({id:++this.killId,time:now,victim:p.name,killerId:credited?attacker.id:undefined,killer:credited?attacker.name:undefined,weapon:credited?hit?.weapon:undefined});
       if(this.killFeed.length>4)this.killFeed.shift();
     }
   }
@@ -267,19 +269,23 @@ export class Arena {
         if(this.map.ray(p.x,p.y+.75,p.z,b.x,this.map.height(b.x,b.z)+.75,b.z)!==null)continue;
         if(b.kind==='repair'){
           if(p.hp>=100)continue;
-          p.hp=100;
+          p.hp=100;p.repairAt=now;
         }else if(b.kind==='shield'){
           p.shield=3;p.shieldEnd=now+6000;
         }else if(b.kind==='boost'){
           p.boostEnd=now+5000;
         }else if(b.kind==='mega'){
           if(p.mega)continue;
-          p.mega=true;
+          p.mega=true;p.megaAt=now;
+          p.weapon=p.lastMain=1;
+          p.ammo[1]=Math.max(1,p.ammo[1]);
+          p.fire=false;p.queuedUntil=p.salvo=p.swapUntil=0;
         }else{
           if(p.upgrade)continue;
-          p.upgrade=['engine','loader','turret'][Math.floor(Math.random()*3)];
+          p.upgrade=['engine','load','stab'][Math.floor(Math.random()*3)];
+          p.upgradeAt=now;
+          if(p.upgrade==='load'&&p.nextShot[1]>now)p.nextShot[1]=now+(p.nextShot[1]-now)*.8;
         }
-        p.pickup={kind:b.kind,time:now};
         return false;
       }
       return true;
@@ -297,7 +303,7 @@ export class Arena {
         {x:(q.x-x)/Math.max(.1,d),z:(q.z-z)/Math.max(.1,d),weapon:1});
     }
     this.recordImpact({x,y,z,weapon:1,kind:'mega'},now);
-    this.map.impact(x,y,z,2.4);
+    this.map.impact(x,y,z,4);
   }
   updateScrap(now,dt){
     this.scrap=this.scrap.filter(item=>{
@@ -362,7 +368,7 @@ export class Arena {
         p.queuedUntil=0;p.nextShot[0]=now+1000/weapon.rate; p.ammo[0]--;p.heat=Math.min(1,p.heat+weapon.heat);p.hot=p.heat>=1;
         this.fire(p,weapon,now,0);
       }else if(p.weapon===1){
-        p.queuedUntil=0;p.nextShot[1]=now+weapon.reload*(p.upgrade==="loader"?850:1000);p.ammo[1]--;this.fire(p,weapon,now,1);
+        p.queuedUntil=0;p.nextShot[1]=now+weapon.reload*(p.upgrade==="load"?800:1000);p.ammo[1]--;this.fire(p,weapon,now,1);
       }else if(p.weapon===2&&!p.salvo){
         p.queuedUntil=0;p.nextShot[2]=now+weapon.reload*1000;p.salvo=Math.min(weapon.count,p.ammo[2]);p.salvoAt=now;
       }
@@ -594,13 +600,17 @@ export class Arena {
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
         const stats={id,name,bot:p.brain?true:undefined,team,kills,deaths:p.deaths,profile:p.profile};
         if(!Number.isFinite(x)||(!hp&&p!==own&&p!==eye)||p!==own&&p!==eye&&!firing.has(id)&&!seen(x,z,id))return {...stats,hidden:true};
-        return {...stats,shield:p.shield||undefined,boost:p.boost||undefined,upgrade:p.upgrade||undefined,viewAim:p.viewAim,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
+        return {...stats,mega:p.mega||undefined,
+          spawnAt:p.spawnAt!=null&&now-p.spawnAt<850?p.spawnAt:undefined,
+          repairAt:p.repairAt!=null&&now-p.repairAt<950?p.repairAt:undefined,
+          upgradeAt:p.upgradeAt!=null&&now-p.upgradeAt<850?p.upgradeAt:undefined,
+          shield:p.shield||undefined,boost:p.boost||undefined,upgrade:p.upgrade||undefined,viewAim:p.viewAim,slot,x,y,z,h,yaw,hp,vx,vy:yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin,
           hitAt:p.hitAt!=null&&now-p.hitAt<200?p.hitAt:undefined,
           ammunition:p.ammo?.[weapon],spread:shotSpread(p,weapon)};
       }),
-      pilot:own&&{pickup:own.pickup&&now-own.pickup.time<1100?own.pickup:undefined,mega:own.mega||undefined,shieldEnd:own.shield?own.shieldEnd:undefined,boostEnd:own.boost?own.boostEnd:undefined,watch:eye!==own?eye.id:undefined,warning:this.threatened(own,bodies,now)||undefined,confirms:own.confirms,
+      pilot:own&&{mega:own.mega||undefined,shieldEnd:own.shield?own.shieldEnd:undefined,boostEnd:own.boost?own.boostEnd:undefined,watch:eye!==own?eye.id:undefined,warning:this.threatened(own,bodies,now)||undefined,confirms:own.confirms,
         crash:own.crash&&now-own.crash.time<250?own.crash:undefined,motion:own.hp&&own.ack?[own.ack,own.jyaw,+own.joyRev,+own.air,+own.wet,own.bodyPitchV,own.rollV,own.previousSpeed,own.acceleration,own.fastTime,own.aimKick,own.pitchKick]:undefined,
-        following:own.following,lastShot:own.lastShot,weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
+        following:own.following,lastShot:own.lastShot,weapon:own.weapon,ammo:own.ammo,heat:own.heat,hot:own.weapon===0&&own.hot,spin:own.spin,death:own.death,hits:own.hits?.length?own.hits:undefined,
         requested:own.requested,stability:own.stability,
         reload:Math.max(0,own.nextShot?.[own.weapon]-now)||0,swap:Math.max(0,own.swapUntil-now)||0,salvo:own.salvo},
       wrecks:this.wrecks.filter(w=>w.pilot===eye?.id||seen(w.x,w.z,w.id)),

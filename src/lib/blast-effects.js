@@ -119,12 +119,13 @@ export function createBlastEffects(THREE, renderer, scene) {
   const drawOrder=new Array(PUFF_COUNT);
   let now=0, newestEnd=0, nextPuff=0, nextWave=0, canSee=null;
 
-  function spawn(x,y,z,scale,flame=true){
+  function spawn(x,y,z,scale,flame=true,mega=false){
     const strength=Math.max(0.42,Math.min(3,scale));
     const wave=waves[nextWave++%WAVE_COUNT];
     wave.start=now;
-    wave.end=now+WAVE_TIME;
-    wave.size=strength;
+    wave.duration=mega ? .58 : WAVE_TIME;
+    wave.end=now+wave.duration;
+    wave.size=mega?3.6:strength;
     wave.puffEnd=wave.end;
     wave.mesh.position.set(x,y,z);
     if(!flame){newestEnd=Math.max(newestEnd,wave.end);return;}
@@ -177,13 +178,39 @@ export function createBlastEffects(THREE, renderer, scene) {
     }
   }
 
+  // Union of projected bounds. Only shade the portion sampled by visible waves.
+  const corner=new THREE.Vector4();
+  function cropCapture(){
+    const w=capture.width,h=capture.height;
+    let left=1,right=-1,bottom=1,top=-1;
+    capture.scissorTest=false;
+    for(const {mesh} of waves){
+      if(!mesh.visible)continue;
+      const {x,y,z}=mesh.position,r=mesh.scale.x;
+      for(let i=0;i<8;i++){
+        corner.set(x+(i&1?r:-r),y+(i&2?r:-r),z+(i&4?r:-r),1).applyMatrix4(viewProjection);
+        if(corner.w<=0)return;
+        const u=corner.x/corner.w,v=corner.y/corner.w;
+        left=Math.min(left,u);right=Math.max(right,u);
+        bottom=Math.min(bottom,v);top=Math.max(top,v);
+      }
+    }
+    // Maximum RGB refraction is .0181 UV. Include one extra filtering texel.
+    const x=Math.max(0,Math.floor((left*.5+.48)*w)-1);
+    const y=Math.max(0,Math.floor((bottom*.5+.48)*h)-1);
+    const x2=Math.min(w,Math.ceil((right*.5+.52)*w)+1);
+    const y2=Math.min(h,Math.ceil((top*.5+.52)*h)+1);
+    capture.scissor.set(x,y,x2-x,y2-y);
+    capture.scissorTest=true;
+  }
+
   function updateWaves(){
     let visible=false;
     for(const wave of waves){
       const {mesh}=wave;
       mesh.visible=false;
       if(wave.end<=now||!wave.visibleToPilot) continue;
-      const t=(now-wave.start)/WAVE_TIME;
+      const t=(now-wave.start)/wave.duration;
       const radius=wave.size*(0.4+4.2*t*(2-t));
       bounds.set(mesh.position,radius);
       if(!frustum.intersectsSphere(bounds)) continue;
@@ -219,6 +246,7 @@ export function createBlastEffects(THREE, renderer, scene) {
     capture.setSize(Math.max(1,frameSize.x>>1),Math.max(1,frameSize.y>>1));
     try{
       renderer.shadowMap.autoUpdate=false;
+      cropCapture();
       renderer.setRenderTarget(capture);
       renderer.autoClear=true;
       plume.visible=false;

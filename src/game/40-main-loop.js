@@ -158,8 +158,8 @@ if(matchView){
         }
         depths.needsUpdate=true;
       },
-      makeModel(color){
-        const model=makeArenaTank(color,quality,duel?'igla':'base');
+      makeModel(color,upgrade){
+        const model=makeArenaTank(color,quality,duel?'igla':'base',upgrade);
         mergeStatic(model.root);
         model.root.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial) o.castShadow=true;});
         return model;
@@ -359,7 +359,7 @@ if(matchView){
         const scale=kind==='mega'?3:kind==='wreck'?1.6:1;
         groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
         sparkBurst(x,y,z,Math.round(18*scale));
-        BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='mega'||kind==='wreck'||weapon===2);
+        BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='mega'||kind==='wreck'||weapon===2,kind==='mega');
       },
       wreckSmoke(x,y,z){
         const sm=mix3(P.dark,P.bg,.15);

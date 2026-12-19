@@ -65,7 +65,7 @@ export function viewBehindBodies(p,angle,depth,height,bodies,except){
 export function shotSpread(p,weapon){
   const base=[.014,.004,.018][weapon];
   const tilt=Math.hypot(p.roll,p.bodyPitch*.45);
-  return base+Math.min(.24,tilt*.72)+(1-p.stability)*.055;
+  return base+Math.min(.24,tilt*(p.upgrade==='stab' ? .36 : .72))+(1-p.stability)*.055;
 }
 export function spreadShot(yaw,pitch,angle,random=Math.random){
   const a=Math.acos(1-random()*(1-Math.cos(angle))), spin=random()*2*Math.PI;

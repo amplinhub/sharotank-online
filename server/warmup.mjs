@@ -252,7 +252,7 @@ export class Brain {
         this.miss=(Math.random()<.5?-1:1)*error;
         this.errorAt=now+550+Math.random()*450;
       }
-      if(!room.duel&&!p.salvo&&now>=p.swapUntil){
+      if(!room.duel&&!p.mega&&!p.salvo&&now>=p.swapUntil){
         weapon=d<(p.weapon===0?12:9)&&!p.hot?0:
           d>12&&d<31&&(p.weapon===2||p.nextShot[1]>now+700&&this.style.flank>.35)&&p.nextShot[2]<=now?2:1;
       }

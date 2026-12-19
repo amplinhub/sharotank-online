@@ -2,11 +2,13 @@ import {BASE_DRIVE,BASE_ENGINE,clamp,driveTank,gunPitch,solvePitch,turretYaw} fr
 import {BATTLE_WEAPONS,DUEL_GUN,COLLISION_DAMAGE,softArenaGround} from './battle-rules.js';
 
 // Browser maps only expose contact queries. Damage and destruction stay on the server.
+const engineUpgrade={speed:13.8,accel:18};
 const wheels=[[1.08,.88],[-1.08,.88],[1.08,-.88],[-1.08,-.88]];
 export function moveBattleTank(arena,p,now,dt){
   const map=arena.map;
-  const power=p.boost?1.35:p.upgrade==="engine"?1.12:1;
-  const {nfx,nfz,yaw}=driveTank(p,{throttle:p.move,steer:p.turn,hb:p.hb,joy:p.joy},dt,BASE_DRIVE,BASE_ENGINE.speed*power,BASE_ENGINE.accel*power,
+  const power=p.boost?1.35:1;
+  const engine=p.upgrade==='engine'?engineUpgrade:BASE_ENGINE;
+  const {nfx,nfz,yaw}=driveTank(p,{throttle:p.move,steer:p.turn,hb:p.hb,joy:p.joy},dt,BASE_DRIVE,engine.speed*power,engine.accel*power,
     false,map.district==='junk'&&softArenaGround('junk',p.x,p.z)?.86:1,h=>map.contacts(p.x,p.z,h)||(arena.duel&&!arena.clearOfTanks(p,p.x,p.z,h)));
   let x=clamp(p.x+p.vx*dt,1.6,map.size-1.6),z=clamp(p.z+p.vz*dt,1.6,map.size-1.6);
   const speed=Math.hypot(p.vx,p.vz);
@@ -74,7 +76,7 @@ export function aimBattleTank(arena,p,dt){
   const x=p.x+Math.sin(yaw)*range,z=p.z+Math.cos(yaw)*range;
   const y=p.following?p.y+1.25:p.aimHeight??arena.map.height(x,z);
   p.aimKick*=Math.exp(-dt*6);p.pitchKick*=Math.exp(-dt*6);
-  p.yaw=turretYaw(p.yaw,yaw+p.aimKick,(p.weapon===0?3.4:2.4)*(p.upgrade==="turret"?1.2:1),dt);
+  p.yaw=turretYaw(p.yaw,yaw+p.aimKick,p.weapon===0?3.4:2.4,dt);
   p.pitch=gunPitch(p.pitch,solvePitch(0,pivot,0,0,y,Math.max(.01,range),weapon)+p.pitchKick,-.32,dt);
   return weapon;
 }

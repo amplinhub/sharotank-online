@@ -120,7 +120,7 @@ const CH_BUILD={
   add(B(0.2,0.06,2.3),BL,T.cn,0,0,1.6); add(B(0.3,0.14,2.3),D,T.cn,0,-0.1,1.6);
   for(let k=0;k<(o.up.cal|0);k++) for(const s of [-1,1]){ add(zc(Cy(0.21,0.21,0.1,12)),Te,T.cn,s*0.26,0,0.96+k*0.42); add(zc(Cy(0.215,0.215,0.025,12)),cmz(0.96+k*0.42),T.cn,s*0.26,0,0.96+k*0.42); }
   if((o.up.cal|0)>=2) for(const s of [-1,1]) add(zc(Cy(0.15,0.19,0.4,12)),M,T.cn,s*0.26,0,3.2,true);
-  for(let k=0;k<(o.up.load|0);k++){ add(B(0.26,0.26,0.5),D,Tu,(k-1)*0.34,0.66,-1.3,true); add(B(0.28,0.03,0.36),BL,Tu,(k-1)*0.34,0.8,-1.3); }
+  for(let k=0;k<(o.up.load|0);k++){ modulePart(T,add,B(0.26,0.26,0.5),D,Tu,(k-1)*0.34,0.66,-1.3,true); modulePart(T,add,B(0.28,0.03,0.36),BL,Tu,(k-1)*0.34,0.8,-1.3); }
   T.cnMuz.position.set(0,0,3.1); T.cn.add(T.cnMuz); T.rkPos=new THREE.Vector3(-0.95,0.1,-1.6); },
  /* «Пчела» — ref: white/red armoured car; drone hive with an opening hatch, machine gun only */
  pchela(T,o){ const {add,B,Cy,zc,xc,hi}=o, Sp=T.susp, Tu=T.turret, W=0xe8e6df, W2=0xcfccc4, Rr=0xd8322a, Or=0xf0a030, D=0x2a2e33, M=0x8a9096;
@@ -251,7 +251,7 @@ const CH_BUILD={
 };
 
 /* ================= v14: visible engine / armour / stabiliser upgrades for every chassis ================= */
-function upGyro(T,o,par,x,y,z,col){ const {add,B,Cy}=o, l=o.up.stab; if(l>=1){ add(new THREE.SphereGeometry(0.2,12*o.S,8*o.S,0,TAU,0,Math.PI/2),col||0x3d4a44,par,x,y,z,true); const r=add(new THREE.TorusGeometry(0.2,0.028,6,16*o.S),0x5a5f64,par,x,y,z); r.rotation.x=Math.PI/2; }
+function upGyro(T,o,par,x,y,z,col){ const {add,B,Cy}=o, l=o.up.stab; if(l>=1){ modulePart(T,add,new THREE.SphereGeometry(0.2,12*o.S,8*o.S,0,TAU,0,Math.PI/2),col||0x3d4a44,par,x,y,z,true); const r=modulePart(T,add,new THREE.TorusGeometry(0.2,0.028,6,16*o.S),0x5a5f64,par,x,y,z); r.rotation.x=Math.PI/2; }
   if(l>=2){ add(Cy(0.03,0.03,0.6,8),0x5a5f64,par,-x,y+0.3,z); const sp=new THREE.Group(); sp.position.set(-x,y+0.62,z); par.add(sp); add(B(0.55,0.05,0.1),0x5a5f64,sp,0,0,0,true); add(B(0.08,0.12,0.12),glowMat(0xffc94a),sp,0.24,0,0); T.spinners.push(sp); } }
 const CH_UPG={
  ten(T,o){ const {add,B,Cy,zc,up}=o, Sp=T.susp, Tu=T.turret, D=0x15191c, A=0x4a535b, GL=glowMat(0x5dff9a), e=up.engine, a=up.armor;
@@ -271,7 +271,7 @@ const CH_UPG={
   if(a>=3) for(const s of [-1,1]){ for(let k=0;k<4;k++) add(B(0.05,0.05,2.3),M,Sp,s*1.2,1.3+k*0.27,-0.6); for(let k=0;k<4;k++) add(B(0.05,1.0,0.05),M,Sp,s*1.2,1.7,-1.6+k*0.66); add(B(0.08,0.4,0.5),O2,Tu,s*0.62,0.35,0.35,true); }
   upGyro(T,o,Tu,0.3,0.62,-0.4,0x3d4a44); },
  igla(T,o){ const {add,B,Cy,zc,up}=o, Sp=T.susp, Tu=T.turret, R=0xb8323a, Rd=0x8c2630, D=0x2e1b20, M=0x5a5f64, BL=glowMat(0x7fe8ff), e=up.engine, a=up.armor;
-  if(e>=1) for(let k=0;k<3;k++) add(B(1.0,0.02,0.05),BL,Sp,0,1.39,-1.6+k*0.18);
+  if(e>=1) for(let k=0;k<3;k++) modulePart(T,add,B(1.0,0.02,0.05),BL,Sp,0,1.39,-1.6+k*0.18);
   if(e>=2) for(const s of [-1,1]){ add(Cy(0.22,0.22,0.16,14),D,Sp,s*0.45,1.42,-1.72,true); add(Cy(0.14,0.14,0.04,12),BL,Sp,s*0.45,1.51,-1.72); }
   if(e>=3){ for(const s of [-1,1]){ add(zc(Cy(0.16,0.2,0.3,14)),M,Sp,s*0.5,1.0,-2.05,true); add(zc(Cy(0.12,0.12,0.04,12)),BL,Sp,s*0.5,1.0,-2.21); } add(B(1.4,0.3,0.08),D,Sp,0,1.05,-1.98,true); }
   if(a>=1) for(const s of [-1,1]){ add(B(0.08,0.2,3.9),Rd,Sp,s*1.58,1.34,0.05,true); for(let k=0;k<4;k++) add(B(0.09,0.05,0.4),D,Sp,s*1.59,1.34,-1.3+k*0.85); }
@@ -309,10 +309,16 @@ const UPINFO={
  stab:{ten:'Башня держит линию огня, когда корпус кренится. Гироблок и мачта датчиков на башне.',krep:'Башня держит линию огня, когда корпус кренится. Гироблок и мачта датчиков на башне.',igla:'Башня держит линию огня, когда корпус кренится. Гироблок и мачта датчиков на корме башни.',pchela:'Башня держит линию огня, когда корпус кренится. Гироблок и мачта датчиков на башне.',kovch:'Башня держит линию огня, когда корпус кренится. Гироблок и мачта датчиков на башне.',rszo:'Пулемёт держит линию огня, когда тягач кренится. Гироблок на турели.'}};
 function upInfo(u){ return (UPINFO[u.k]&&UPINFO[u.k][UP.tank])||u.info; }
 
+// Keep the purchased hardware separate from merged hull geometry for its outline.
+function modulePart(T,add,...args){
+  const mesh=add(...args);
+  if(T.markUpgrade)mesh.userData.keep=mesh.userData.module=true;
+  return mesh;
+}
 function makeTank(hi,up){
   const U={rootInv:{value:new THREE.Matrix4()},dmg:{value:new THREE.Vector4()},top:{value:0}};
   const mats={}; const mt=cc=>mats[cc]||(mats[cc]=dmgMat(cc,U));
-  const T={hi,U,mats,root:new THREE.Group(),susp:new THREE.Group(),stab:new THREE.Group(),turret:new THREE.Group(),gun:new THREE.Group(),mg:new THREE.Group(),cn:new THREE.Group(),rk:null,
+  const T={hi,U,mats,markUpgrade:up.markUpgrade,root:new THREE.Group(),susp:new THREE.Group(),stab:new THREE.Group(),turret:new THREE.Group(),gun:new THREE.Group(),mg:new THREE.Group(),cn:new THREE.Group(),rk:null,
     wheels:[],spins:[],barrels:[],mgMuz:[],rkMuz:[],spinners:[],cnMuz:new THREE.Object3D()};
   const OL=hi?1.03:1.05, S=hi?2:1;
   const add=(geo,cc,par,x,y,z,ol)=>{ const m=new THREE.Mesh(geo,typeof cc==='number'?mt(cc):cc); m.position.set(x,y,z); par.add(m); if(ol){ const o=new THREE.Mesh(geo,outlineMat); o.scale.setScalar(typeof ol==='number'?ol:OL); m.add(o); } return m; };
@@ -337,7 +343,7 @@ function makeTank(hi,up){
     add(B(1.35,0.02,0.02),0x161c1f,Sp,0,0.72,1.282); add(B(0.02,0.02,2.3),0x161c1f,Sp,0.754,0.72,0);
     for(const s of [-1,1]) add(xc(Cy(0.03,0.03,0.5,8)),C_MET,Sp,s*0.5,1.16,1.18); }
   const eng=up.engine;
-  const pipe=x=>{ add(Cy(0.09,0.09,0.95,10*S),C_MET,Sp,x,1.45,-1.16,1.15); const e=add(Cy(0.09,0.09,0.5,10*S),C_MET,Sp,x,1.92,-1.0,1.15); e.rotation.x=Math.PI/2.4;
+  const pipe=x=>{ const pipePart=x<0?((...args)=>modulePart(T,add,...args)):add; pipePart(Cy(0.09,0.09,0.95,10*S),C_MET,Sp,x,1.45,-1.16,1.15); const e=pipePart(Cy(0.09,0.09,0.5,10*S),C_MET,Sp,x,1.92,-1.0,1.15); e.rotation.x=Math.PI/2.4;
     if(eng>=3){ const tip=add(Cy(0.12,0.13,0.16,12),glowMat(0xff9b1a),Sp,x,2.08,-0.84); tip.rotation.x=Math.PI/2.4; } };
   pipe(0.62); if(eng>=1) pipe(-0.62);
   if(eng>=2){ add(B(0.8,0.26,0.5),C_DK,Sp,0,1.25,-1.02,true); for(let k=0;k<(hi?6:3);k++) add(B(0.7,0.03,0.04),C_MET,Sp,0,1.39,-1.2+k*(hi?0.07:0.14)); add(xc(Cy(0.16,0.16,0.28,12*S)),C_MET,Sp,0.3,1.45,-0.96,true); }
@@ -365,7 +371,7 @@ function makeTank(hi,up){
   T.beacon=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0xffb53a})); T.beacon.userData.keep=true; T.beacon.position.set(0.5,2.56,-0.55); Tu.add(T.beacon);
   if(ar>=3){ for(let k=0;k<16;k++){ const a=k/16*TAU, deg=a*180/Math.PI; if(deg<26||deg>334||(deg>28&&deg<72)||(up.rk&&deg>250&&deg<292)) continue;
     const pl=add(B(0.38,0.36,0.07),C_ARM,Tu,Math.sin(a)*1.0,0.9,Math.cos(a)*1.0,true); pl.rotation.y=a; if(hi) add(zc(Cy(0.03,0.03,0.04,8)),C_MET,pl,0,0.1,0.04); } }
-  if(up.stab>=1){ add(new THREE.SphereGeometry(0.22,12*S,8*S,0,TAU,0,Math.PI/2),0x3d4a44,Tu,-0.32,1.78,-0.42,true); const tr=add(new THREE.TorusGeometry(0.22,0.03,6,16*S),C_MET,Tu,-0.32,1.78,-0.42); tr.rotation.x=Math.PI/2; }
+  if(up.stab>=1){ modulePart(T,add,new THREE.SphereGeometry(0.22,12*S,8*S,0,TAU,0,Math.PI/2),0x3d4a44,Tu,-0.32,1.78,-0.42,true); const tr=modulePart(T,add,new THREE.TorusGeometry(0.22,0.03,6,16*S),C_MET,Tu,-0.32,1.78,-0.42); tr.rotation.x=Math.PI/2; }
   if(up.stab>=2){ add(Cy(0.035,0.035,0.7,8),C_MET,Tu,-0.55,2.12,0.1); const sp=new THREE.Group(); sp.position.set(-0.55,2.48,0.1); Tu.add(sp); add(B(0.55,0.05,0.1),C_MET,sp,0,0,0,true); add(B(0.08,0.12,0.12),glowMat(0xffc94a),sp,0.24,0,0); T.spinners.push(sp); }
   T.gun.position.set(0,0.88,0.74); }
   T.turret.add(T.gun); T.gun.add(T.mg); T.gun.add(T.cn);
@@ -387,7 +393,7 @@ function makeTank(hi,up){
   add(zc(Cy(0.19*mb,0.19*mb,0.32*mb,14*S)),C_RIM,T.cn,0,0,0.3+L+0.1,true);
   if(hi) for(const s of [-1,1]) add(B(0.06,0.1*mb,0.18*mb),0x111518,T.cn,s*0.19*mb,0,0.3+L+0.1);
   if(up.cal>=2) add(zc(Cy(0.21,0.21,0.36,14*S)),C_GUN2,T.cn,0,0,0.3+L*0.55,true);
-  if(up.load>=1){ const s=1+0.18*(up.load-1); add(xc(Cy(0.22*s,0.22*s,0.52,16*S)),0x3a4248,T.cn,0,0.4,0.24,true); if(hi) for(const o of [-0.18,0.18]) add(xc(Cy(0.23*s,0.23*s,0.04,16)),C_MET,T.cn,o,0.4,0.24);
+  if(up.load>=1){ const drum=up.markUpgrade?T.gun:T.cn,s=1+0.18*(up.load-1); modulePart(T,add,xc(Cy(0.22*s,0.22*s,0.52,16*S)),0x3a4248,drum,0,0.4,0.24,true); if(hi) for(const o of [-0.18,0.18]) modulePart(T,add,xc(Cy(0.23*s,0.23*s,0.04,16)),C_MET,drum,o,0.4,0.24);
     if(up.load>=3) add(B(0.12,0.3,0.12),C_MET,T.cn,0.3,0.15,0.3,true); }
   T.cnMuz.position.set(0,0,0.3+L+0.3); T.cn.add(T.cnMuz); }
   if(up.rk>=1&&CHASSIS[CHID].w.includes(2)){ const rows=up.rk>=2?3:2, pod=new THREE.Group(); if(T.rkPos) pod.position.copy(T.rkPos); else pod.position.set(-1.25,0.15,-0.62); T.gun.add(pod); T.rk=pod; T.rkBase=pod.position.y;
