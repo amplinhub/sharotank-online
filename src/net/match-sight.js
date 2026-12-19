@@ -1,4 +1,4 @@
-import {VIEW_HALF_ANGLE,VIEW_NEAR,VIEW_RANGE} from '../lib/battle-rules.js';
+import {sightRange} from '../lib/battle-rules.js';
 
 export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,height,bore,alpha=1,masked=false){
   canvas.hidden=!pilot;
@@ -15,14 +15,14 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
   ctx.fillStyle='rgba(156,179,200,.045)';
   for(let row=1;row<height;row+=4)ctx.fillRect(0,row,width,1);
 
-  function cut(start,span,range,steps){
+  function cut(start,span,steps){
     const faces=[],face={};
     ctx.beginPath();
     ctx.moveTo(...origin);
     for(let i=0;i<=steps;i++){
       const angle=start+span*i/steps;
       face.top=undefined;
-      const depth=depthAt(pilot,angle,range,undefined,face);
+      const depth=depthAt(pilot,angle,sightRange(pilot,angle),undefined,face);
       const dx=Math.sin(angle),dz=Math.cos(angle);
       const tx=x+dx*depth,tz=z+dz*depth;
       let rangeOnScreen=depth,point=ground(tx,tz);
@@ -48,8 +48,7 @@ export function drawMatchSight(canvas,pilot,groundHeight,depthAt,project,width,h
   }
   ctx.globalCompositeOperation='destination-out';
   ctx.fillStyle='#000';
-  cut(-Math.PI,2*Math.PI,VIEW_NEAR,56);
-  cut(yaw-VIEW_HALF_ANGLE,2*VIEW_HALF_ANGLE,VIEW_RANGE,96);
+  cut(-Math.PI,2*Math.PI,180);
 
   ctx.globalCompositeOperation='source-over';
   }
@@ -87,6 +86,64 @@ export function drawDamageArcs(ctx,pilot,hits,now,project){
       continuous=Boolean(point);
     }
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const pickups={
+  mega:['✹','#ff8b40','Мегаснаряд'],shield:['⬡','#59dfff','Щит'],
+  boost:['»','#ffd353','Форсаж'],repair:['+','#61f5a7','Ремонт'],
+  upgrade:['↑','#d0a3ff','Апгрейд']
+};
+const upgrades={engine:'Тяга +12%',loader:'Перезарядка −15%',turret:'Башня +20%'};
+
+export function drawBonuses(ctx,state,players,self,project,ground,w,h){
+  ctx.save();
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.lineWidth=2;
+  for(const item of state.bonuses||[]){
+    const at=project(item.x,ground(item.x,item.z)+1.2,item.z);
+    if(!at)continue;
+    const [symbol,color,label]=pickups[item.kind];
+    const [x,y]=at;
+    ctx.beginPath();
+    ctx.arc(x,y,14+Math.sin(state.time/240),0,2*Math.PI);
+    ctx.fillStyle='#081427ed';ctx.fill();
+    ctx.strokeStyle=color;ctx.stroke();
+    ctx.fillStyle=color;ctx.font='bold 21px sans-serif';
+    ctx.fillText(symbol,x,y);
+    ctx.font='bold 11px sans-serif';
+    ctx.strokeStyle='#081427';ctx.lineWidth=3;
+    ctx.strokeText(label,x,y+24);ctx.fillText(label,x,y+24);
+    ctx.lineWidth=2;
+  }
+  for(const p of players){
+    if(!p.hp||!p.shield)continue;
+    const center=project(p.x,p.y+1.2,p.z),edge=project(p.x+2.4,p.y+1.2,p.z);
+    if(!center||!edge)continue;
+    const radius=Math.abs(edge[0]-center[0]);
+    ctx.fillStyle='#44ceff22';ctx.strokeStyle='#6feaff';
+    ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);ctx.fill();
+    for(let i=0;i<p.shield;i++){
+      ctx.beginPath();ctx.arc(...center,radius,i*2.094,i*2.094+2);ctx.stroke();
+    }
+  }
+  if(self?.hp&&state.pilot){
+    const pilot=state.pilot;
+    const seconds=end=>Math.max(0,Math.ceil((end-state.time)/1000));
+    const active=[];
+    if(pilot.pickup?.kind==="repair")active.push("+ Броня 100%");
+    if(pilot.mega)active.push('✹ Мегаснаряд');
+    if(self.shield)active.push('⬡ '+self.shield+' · '+seconds(pilot.shieldEnd)+' с');
+    if(self.boost)active.push('» '+seconds(pilot.boostEnd)+' с');
+    if(self.upgrade)active.push(upgrades[self.upgrade]);
+    if(active.length){
+      ctx.font='bold 12px sans-serif';ctx.fillStyle='#09172bd9';
+      const width=Math.min(w-20,ctx.measureText(active.join('   ')).width+20);
+      ctx.fillRect((w-width)/2,h*.21-12,width,24);
+      ctx.fillStyle='#ffdf85';ctx.fillText(active.join('   '),w/2,h*.21,width-10);
+    }
   }
   ctx.restore();
 }

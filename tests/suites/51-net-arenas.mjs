@@ -11,7 +11,7 @@ export const tests=[
   {name:'анонимный след приходит при повороте камеры один раз и исчезает через 10 секунд',browser:false,run(){
     const a=new Arena('ffa');a.join('a','А',1);a.join('b','Б',2);a.map.cells.fill(0);
     const [p,q]=a.players.values();
-    Object.assign(p,{x:10,z:10,y:0,yaw:Math.PI});
+    Object.assign(p,{x:10,z:6,y:0,yaw:Math.PI});
     Object.assign(q,{x:11,z:20,trackX:10,trackZ:20,h:0});
     a.leaveTrack(q,100);q.x=30;
     assert.equal(a.snapshot(300,'a').tracks,undefined);
@@ -67,12 +67,12 @@ export const tests=[
     const canvas={getContext:()=>ctx};
     drawMatchSight(canvas,{x:0,z:0,yaw:0},()=>0,depth,(x,y,z)=>[x,z+y],100,200);
     assert.ok(paths.length>2);
-    for(const face of paths.slice(2)){
+    for(const face of paths.slice(1)){
       assert.equal(face.length,4);
       assert.ok(face.slice(0,2).every(([,y])=>Math.abs(y-12.07)<1e-6));
       assert.ok(face.slice(2).every(([,y])=>Math.abs(y-17)<1e-6));
     }
-    assert.ok(paths[1].some(([x,y])=>Math.abs(x)<1e-6&&Math.abs(y-12.07)<1e-6));
+    assert.ok(paths[0].some(([x,y])=>Math.abs(x)<1e-6&&Math.abs(y-12.07)<1e-6));
   }},
   {name:'буфер серверных снимков, угол через π и скрытие без послесвечения',browser:false,run(){
     const motion=new MatchMotion();
@@ -159,8 +159,8 @@ export const tests=[
   {name:'башня следует за задним ходом до ручного наведения',browser:false,run(){
     const a=new Arena('ffa');a.join('a','А',1);const p=a.players.get('a');
     Object.assign(p,{speed:-8,vz:-8,vx:0,yaw:0,aimYaw:0});
-    for(let i=0;i<9;i++)a.aimAndFire(p,i*50,.05);
-    assert.equal(p.following,false);a.aimAndFire(p,500,.05);assert.ok(p.following);
+    for(let i=0;i<4;i++)a.aimAndFire(p,i*50,.05);
+    assert.equal(p.following,false);a.aimAndFire(p,250,.05);assert.ok(p.following);
     a.input('a',input(a,{aiming:true}),550);assert.equal(p.following,false);
   }},
   {name:'две комнаты, восемь мест и совместное продолжение раунда',browser:false,run(){
@@ -201,7 +201,7 @@ export const tests=[
       }
     }
   }},
-  {name:'обзор 100° и ближний радиус 4 м обрезаются препятствием на высоте пушки',browser:false,run(){
+  {name:'обзор 130° и ближний радиус 12 м обрезаются препятствием на высоте пушки',browser:false,run(){
     const arena=new Arena('duel');arena.join('a','А',0);arena.join('b','Б',0);
     arena.map.cells.fill(0);
     const [p,q]=arena.players.values(),angle=48*Math.PI/180;
@@ -232,7 +232,9 @@ export const tests=[
     map.cells.fill(0);
     Object.assign(q,{x:40,z:36.5});
     assert.ok(arena.visible(p,q));
-    Object.assign(q,{x:40,z:35});
+    Object.assign(q,{x:40,z:29});
+    assert.ok(arena.visible(p,q));
+    Object.assign(q,{x:40,z:27});
     assert.equal(arena.visible(p,q),false);
   }},
   {name:'разброс растёт при движении и крене, а снаряды укладываются в конус',browser:false,run(){

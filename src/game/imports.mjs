@@ -13,4 +13,4 @@ import { bindParticles, G, _q, _v, DEB, LINES, SMOKE, FIRE, setSmoke, Puffs, fla
 import { driveTank, BASE_ENGINE, BASE_DRIVE, BASE_RELOAD, CANNON, CANNON_DAMAGE, turretYaw, gunPitch, spreadDirection, solvePitch, applyGravity, segSphere } from '@lib/drive.js';
 import { carveHit, carveRam, castGrid, findDetached, voxelContacts } from '@lib/voxel-hit.js';
 
-import { DUEL_GUN, softArenaGround, VIEW_HALF_ANGLE, VIEW_NEAR, VIEW_RANGE, paneDistance, IGLA_HEIGHT, BATTLE_MAPS, BATTLE_STEP, BATTLE_WEAPONS, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';
+import { DUEL_GUN, softArenaGround, sightRange, paneDistance, IGLA_HEIGHT, BATTLE_MAPS, BATTLE_STEP, BATTLE_WEAPONS, BASE_MINIGUN, blastsPane, hitsPane, steerRocket, rocketLoft } from '@lib/battle-rules.js';

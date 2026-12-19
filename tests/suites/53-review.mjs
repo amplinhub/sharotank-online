@@ -4,6 +4,18 @@ export const tests=[
   {name:'Форма на телефоне сохраняет текст при ошибке и подтверждает успешную отправку',async run(ctx){
     const c=await client({name:'review',w:360,h:740,touch:true,start:false});ctx.clients.push(c);
     const p=c.page;
+    for(const width of [320,360,412]){
+      await p.setViewportSize({width,height:740});
+      const box=await p.locator('#help .start').boundingBox();
+      assert.ok(Math.abs(box.x+box.width/2-width/2)<1);
+      assert.ok(await p.locator('#help').evaluate(el=>el.scrollWidth===el.clientWidth));
+    }
+    await p.touchscreen.tap(4,340);
+    await p.tap('#startSound');
+    assert.equal(await p.getAttribute('#startSound','aria-pressed'),'false');
+    assert.ok(await p.isVisible('#help'));
+    await p.tap('#startSound');
+    assert.equal(await p.getAttribute('#startSound','aria-pressed'),'true');
     await p.tap('#bReview');
     await p.fill('#reviewText','   ');assert.ok(await p.isDisabled('#reviewSend'));
     await p.fill('#reviewText','а'.repeat(205));assert.equal((await p.inputValue('#reviewText')).length,200);

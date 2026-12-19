@@ -308,22 +308,6 @@ function doPost(e) {
 function gasReview(p, now) {
   var text = String(p.text || '').trim();
   if (!text || text.length > 200 || !/^[a-f0-9]{32}$/.test(p.key || '')) return shErr('bad');
-  var recipient = PropertiesService.getScriptProperties().getProperty('SHAROTANK_REVIEW_TO');
-  if (!recipient) return shErr('unconfigured');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-  try {
-    var store = PropertiesService.getScriptProperties(), day = Math.floor(now / 86400000);
-    var state = JSON.parse(store.getProperty('reviews') || '{"recent":{}}');
-    if (state.day !== day) { state.day = day; state.count = 0; }
-    for (var k in state.recent) if (now - state.recent[k] >= 60000) delete state.recent[k];
-    var key = gasHash(p.key).slice(0,24);
-    if (state.recent[key] != null) return shErr('spam');
-    if (state.count >= 80 || MailApp.getRemainingDailyQuota() < 1) return shErr('limit');
-    state.recent[key] = now;
-    state.count++;
-    store.setProperty('reviews', JSON.stringify(state));
-  } finally { lock.releaseLock(); }
   function clean(s) { return String(s || '').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,24); }
   function number(s) { return /^\d{1,8}$/.test(s) ? s : '—'; }
   var visit = p.visitor === 'first' ? 'Первый' : p.visitor === 'return' ? 'Повторный' : 'Неизвестно';
@@ -337,10 +321,71 @@ function gasReview(p, now) {
     'Тип устройства — ' + (p.device === 'touch' ? 'Сенсорный экран' : 'Компьютер'),
     'Средний FPS за сеанс — ' + (Number(p.fps) ? number(p.fps) : '—'),
     'Версия — ' + clean(p.version)].join('\n');
-  MailApp.sendEmail(recipient, 'sharotank', body);
-  return {ok:true};
+  var recipient = PropertiesService.getScriptProperties().getProperty('SHAROTANK_REVIEW_TO');
+  var status;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var store = PropertiesService.getScriptProperties(), day = Math.floor(now / 86400000);
+    var state = JSON.parse(store.getProperty('reviews') || '{"recent":{}}');
+    if (state.day !== day) { state.day = day; state.count = 0; }
+    for (var k in state.recent) if (now - state.recent[k] >= 60000) delete state.recent[k];
+    var key = gasHash(p.key).slice(0,24);
+    if (state.recent[key] != null) return shErr('spam');
+    if (state.count >= 80) return shErr('limit');
+    var book = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = book.getSheetByName('Reviews');
+    if (!sheet) {
+      sheet = book.insertSheet('Reviews');
+      sheet.appendRow(['Дата', 'Отзыв', 'Почта']);
+    }
+    // Prefix user text with a constant so the cell can never be a formula.
+    sheet.appendRow([new Date(now), 'Отзыв — ' + body, 'В очереди']);
+    status = sheet.getRange(sheet.getLastRow(), 3);
+    SpreadsheetApp.flush();
+    state.recent[key] = now;
+    state.count++;
+    store.setProperty('reviews', JSON.stringify(state));
+  } finally { lock.releaseLock(); }
+  return gasDeliverReview(recipient,body,status);
 }
 
+function gasDeliverReview(recipient,body,status) {
+  var result = 'Нет адреса';
+  try {
+    if (recipient) {
+      if (MailApp.getRemainingDailyQuota() < 1) result = 'Нет квоты';
+      else {
+        MailApp.sendEmail(recipient, 'sharotank', body);
+        result = 'Принято MailApp';
+      }
+    }
+  } catch (err) {
+    result = 'Ошибка отправки';
+    console.error('Review mail: ' + String(err));
+  }
+  status.setValue(result);
+  return {ok:true, mailed:result === 'Принято MailApp'};
+}
+
+// Manual retry by the spreadsheet owner. Never exposed through doPost.
+function retrySharotankReviews() {
+  var recipient = PropertiesService.getScriptProperties().getProperty('SHAROTANK_REVIEW_TO');
+  if (!recipient) throw Error('Настройте SHAROTANK_REVIEW_TO');
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Reviews');
+  if (!sheet) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var rows = sheet.getDataRange().getValues();
+    for (var i=1; i<rows.length; i++) {
+      if (!['Нет адреса','Ошибка отправки','Нет квоты'].includes(rows[i][2])) continue;
+      var sent = gasDeliverReview(recipient,String(rows[i][1]),sheet.getRange(i+1,3));
+      SpreadsheetApp.flush();
+      if (!sent.mailed) break;
+    }
+  } finally { lock.releaseLock(); }
+}
 
 function gasHash(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)

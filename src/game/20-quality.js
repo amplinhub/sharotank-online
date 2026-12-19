@@ -53,7 +53,7 @@ $('#kAmmo').addEventListener('click',e=>{ e.stopPropagation(); sInit(); useAmmo(
 $('#kArt').addEventListener('click',e=>{ e.stopPropagation(); sInit(); useArt(); });
 function abilPress(){ const a=chs().abil; if(a==='gdrone') gdLaunch(); else if(a==='rail') magPress(); else if(a==='mlrs') mlrsPress(); else shieldToggle(); }
 $('#kAbil').addEventListener('click',e=>{ e.stopPropagation(); sInit(); abilPress(); });
-$('#bShield').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen) closeHelp(); abilPress(); });
+$('#bShield').addEventListener('pointerdown',e=>{ e.preventDefault(); sInit(); if(helpOpen)return; abilPress(); });
 let menuOpen=false; $('#bMenu').addEventListener('click',e=>{ e.stopPropagation(); menuOpen=!menuOpen; $('#trMenu').hidden=!menuOpen; document.body.classList.toggle('menu',menuOpen); $('#bMenu').setAttribute('aria-expanded',String(menuOpen)); sfxClick(); });
 /* v30.12: the ☰ menu folds itself away as soon as the player touches anything else (stick, fire, the world) or presses a game key;
    the touch is not swallowed — it goes on into the game */
@@ -68,7 +68,17 @@ $('#bResetY').addEventListener('click',e=>{ e.stopPropagation(); $('#rConf').hid
 function resetProgress(){ try{ localStorage.removeItem(SAVE_KEY); }catch(_){} ST.scrap=1000; Object.assign(UP,{engine:0,armor:0,cal:0,load:0,stab:0,rk:0,ammo:0,mg:'gau',own:{gau:1},tank:'base',tanks:{base:1},per:{},abl:0,rdr:0}); TK.hp=ARM_HP[0]; TK.dmgS.fill(0);
   refillAmmo(); ST.kits.rep=ST.kits.ammo=0; Object.assign(MS,{i:0,active:false,prog:0,rank:0,ease:{}}); rankUI(); objUI(); for(const k in LOC_STATE) delete LOC_STATE[k];
   wcur=0; buildGameTank(); updateWeaponUI(); tutReset(); if(helpOpen) closeHelp(); if(LOC_ID!=='camp') goLocation('camp',null,{x:40,z:44,h:Math.PI}); else { Object.assign(TK,{x:40,z:44,h:Math.PI,tYaw:Math.PI,vx:0,vz:0,vF:0}); tutStart(1.2); } toast('Прогресс сброшен'); }
-$('#help').addEventListener('pointerdown',e=>{ if(e.target.id==='help') closeHelp(); });
+const startSound=$('#bSnd').cloneNode(true);
+startSound.id='startSound';
+startSound.setAttribute('aria-label','Звук');
+function syncStartSound(){
+  startSound.classList.toggle('on',!SND.muted);
+  startSound.setAttribute('aria-pressed',String(!SND.muted));
+}
+startSound.onclick=()=>$('#bSnd').click();
+$('#bSnd').addEventListener('click',syncStartSound);
+$('#help').prepend(startSound);
+syncStartSound();
 let firstBanner=true;
 function helpShow(){ helpOpen=true; tutHelpMode(); $('#help').hidden=false; }
 function closeHelp(){ helpOpen=false; $('#help').hidden=true; canvas.focus(); if(firstBanner){ firstBanner=false; banner(LOC); } if(TUT.bonus){ TUT.bonus=false; setTimeout(()=>{ toast('Приветственный бонус · +500 лома'); sfxBuy(); },900); } if(!TUT.done&&!TUT.on) tutStart(2.4); }

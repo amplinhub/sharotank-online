@@ -2,7 +2,7 @@
    First «Поехали» → a short drill in the safe camp, one control at a time, each step stays until it is done:
    drive to the beacon → shoot two targets → switch to the cannon for the armoured one → drive into HQ.
    Prompts show the real control (live keycaps / mouse on a PC, a ghost thumb over the real stick and a pulse on the real
-   button on a phone), General Jiao says one short line per step. After that: one-off hints at the moment they are needed
+   button on a phone). After that: one-off hints at the moment they are needed
    (target lock, repair kit). State: TUT in 18-input.js. */
 const TUT_W1={x:56,z:55};
 const TUT_TG=[{x:67,z:52.5,arm:0},{x:70.5,z:57.5,arm:0},{x:73,z:53.5,arm:1}];
@@ -11,16 +11,16 @@ const kc=(k,l)=>`<kbd data-k="${k}">${l}</kbd>`;
 const TUT_MOUSE=b=>`<svg class="tmouse" viewBox="0 0 40 58" aria-hidden="true"><rect x="3" y="3" width="34" height="52" rx="17"/><path class="mb${b==='l'?' hot':''}" d="M20 3A17 17 0 0 0 3 20v4h17z"/><path class="mb" d="M20 3a17 17 0 0 1 17 17v4H20z"/><rect class="mw${b==='m'?' hot':''}" x="17" y="9" width="6" height="11" rx="3"/></svg>`;
 const TUT_STICK=`<svg class="tstk" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle class="kn" cx="24" cy="24" r="9"/></svg>`;
 const TUT_STEPS=[
-  { say:'Водитель, на связи генерал Джао. Сначала проверим ход: доедь до отметки.',
+  {
     kb:{v:`<div class="twasd">${kc('KeyW','W')}${kc('KeyA','A')}${kc('KeyS','S')}${kc('KeyD','D')}</div>`, t:'Доедь до отметки', s:'W S — газ и назад · A D — руль'},
     tc:{v:TUT_STICK, t:'Доедь до отметки', s:'Левый стик — езда', hand:'#moveStick', anim:'mv'} },
-  { say:'Хорошо идёшь. Впереди мишени, сбей обе.',
+  {
     kb:{v:`<div class="trow">${TUT_MOUSE('l')}<span class="tor">или</span>${kc('KeyF','F')}</div>`, t:'Сбей мишени', s:'Мышь — прицел · левая кнопка — огонь'},
     tc:{v:`<div class="trow"><span class="tbtn">ОГОНЬ</span></div>`, t:'Сбей мишени', s:'Свайп по экрану — прицел · ОГОНЬ — выстрел', pulse:'#bFire'} },
-  { say:'Эта мишень в броне. Пулемёт её не возьмёт, бери пушку.',
+  {
     kb:{v:`<div class="trow">${kc('KeyQ','Q')}<span class="tor">или</span>${TUT_MOUSE('m')}<span class="tor">или</span>${kc('Digit2','2')}</div>`, t:'Возьми пушку', s:'Q или колесо мыши — смена оружия'},
     tc:{v:`<div class="trow"><span class="tbtn sw">⇄ СМЕНА</span></div>`, t:'Возьми пушку', s:'Кнопка СМЕНА — другое оружие', pulse:'#bSwap'} },
-  { say:'Машина в порядке. Заезжай в штаб, там тебя ждёт первое задание.',
+  {
     kb:{v:'<div class="thq"><b>!</b></div>', t:'Заезжай в штаб', s:'Иди по стрелке к зданию с флажком'},
     tc:{v:'<div class="thq"><b>!</b></div>', t:'Заезжай в штаб', s:'Иди по стрелке к зданию с флажком'} }
 ];
@@ -51,7 +51,7 @@ $('#tutSkip').addEventListener('click',e=>{ e.stopPropagation(); sfxClick(); tut
 $('#tutX').addEventListener('click',e=>{ e.stopPropagation(); tutHintEnd(); });
 
 function tutGo(i){ TUT.step=i; TUT.okT=0; TUT.t=0; if(i>=TUT_N){ tutFinish(false); return; }
-  TUT.fire=i===1||i===2; TUT.kb=null; radioSay(TUT_STEPS[i].say);
+  TUT.fire=i===1||i===2; TUT.kb=null;
   tutBeacon(i===0); if(i===1) tutSpawn(0,1); if(i===2) tutSpawn(2,2); }
 function tutOk(){ TUT.okT=1.1; $('#tut').classList.add('ok'); sO(660,660,0.08,0.05,'triangle'); setTimeout(()=>sO(990,990,0.16,0.05,'triangle'),90); }
 

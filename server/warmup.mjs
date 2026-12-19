@@ -132,6 +132,7 @@ export class Brain {
   style=styles[Math.floor(Math.random()*styles.length)];
   side=Math.random()<.5?-1:1;
   reset(){
+    this.waitForShot=0;this.seenShot=null;this.burstEnds=0;
     this.patrol=null;this.contacts=new Map();this.last=this.target=this.sound=this.anchor=this.goal=null;
     this.path=[];this.action='patrol';this.avoid=null;
     this.escapeUntil=this.lookAt=this.thinkAt=this.driveAt=this.planAt=this.commitUntil=this.errorAt=this.patrolAt=0;
@@ -245,7 +246,10 @@ export class Brain {
     if(q){
       const d=dist(p,q);
       if(now>=this.errorAt){
-        this.bias=(Math.random()*2-1)*level.error;this.miss=(Math.random()*2-1)*level.error;
+        this.bias=(Math.random()*2-1)*level.error;// A rushed shot can miss by a hull width even when the turret settles.
+        const rushed=Math.random()<.12+level.error*.5;
+        const error=rushed?(1.9+Math.random()*1.2)/Math.max(7,d):level.error*.15*Math.random();
+        this.miss=(Math.random()<.5?-1:1)*error;
         this.errorAt=now+550+Math.random()*450;
       }
       if(!room.duel&&!p.salvo&&now>=p.swapUntil){
@@ -255,9 +259,18 @@ export class Brain {
       const w=room.duel?DUEL_GUN:BATTLE_WEAPONS[weapon];
       const t=d/(weapon===2?35:w.speed)*(1+this.bias);
       const lead={x:q.x+q.vx*t,z:q.z+q.vz*t};
-      yaw=angle(p,lead)+this.miss*.12;range=dist(p,lead);height=q.y+1.25;
+      yaw=angle(p,lead)+this.miss;range=dist(p,lead);height=q.y+1.25;
       if(weapon===1&&d>12&&p.nextShot[1]<=now+300&&this.action==='engage'){joy=null;this.anchor=null;}
-      fire=weapon===p.weapon&&Math.abs(wrapA(p.yaw-yaw))<Math.min(.19,1.2/Math.max(1,d))
+      if(p.lastShot!==this.seenShot){
+        this.seenShot=p.lastShot;
+        if(p.weapon!==0)this.waitForShot=p.nextShot[p.weapon]+80+Math.random()*level.delay;
+      }
+      if(weapon===0&&now>=this.burstEnds&&now>=this.waitForShot){
+        this.burstEnds=now+650+Math.random()*500;
+        this.waitForShot=this.burstEnds+220+Math.random()*400;
+      }
+      const ready=weapon===0?now<this.burstEnds:now>=this.waitForShot;
+      fire=ready&&weapon===p.weapon&&Math.abs(wrapA(p.yaw-yaw))<Math.min(.19,1.2/Math.max(1,d))
         &&(weapon!==1||d<12||p.stability>.32||this.action!=='engage')
         &&(weapon!==0||p.heat<.85)&&room.players.get(q.id)?.hp>0&&room.visible(p,room.players.get(q.id))
         &&room.map.sight(p.x,p.y+room.pivot,p.z,lead.x,height,lead.z);
