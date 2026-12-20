@@ -63,7 +63,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   const shotsToDraw=[];
   let knownShots=new Set(),pending=[],fallen=new Map(),catchup=true,lastImpact=0;
   let aim=0,range=24,aimHeight,firePointer=null,aimDrag=null,weapon=1,lastRender=0,width=0,height=0,sent=0,sentPing=0,rtt=null;
-  let touchTarget=null,aimUntil=0,spreadUntil=0;
+  let mouseTarget=null,touchTarget=null,aimUntil=0,spreadUntil=0;
   const aiming=now=>lock!=null||Boolean(aimDrag)||now<aimUntil;
   let damageArcs=[],lastDamage=0;
   const roomCounts=new Map([...modes.querySelectorAll('[data-mode]')]
@@ -124,7 +124,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     worldFrame?.remove();worldFrame=world=null;
     sight.hidden=true;width=height=0;lastRender=0;
   }
-  function resetInput(){cancel=true;taps.length=0;pressed.clear();preview=lock=null;mouseMode=assist=false;keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
+  function resetInput(){cancel=true;taps.length=0;pressed.clear();preview=lock=null;mouseTarget=null;mouseMode=assist=false;keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
   function clear(keepSeat=false){
     stopRoomRefresh();
     clearInterval(monitor);monitor=null;deadline=retryAt=restoredUntil=0;
@@ -498,7 +498,9 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(state.pilot?.following&&!tracking){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
     const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
     if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
-    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&touchTarget!=null);
+    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&touchTarget!=null,watching||!self?.hp?null:mouseTarget);
+    if(mouseTarget&&self?.hp&&!watching&&!ui.blocked()&&(!state.pilot?.following||tracking))
+      aimAt(mouseTarget.x,mouseTarget.y,self);
     lastRender=now;
     SND.tick=Math.max(0,SND.tick-dt);SND.cl=Math.max(0,(SND.cl||0)-dt);
     if(self)engine.vF=self.vx*Math.sin(self.h)+self.vz*Math.cos(self.h);
@@ -714,7 +716,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     aimUntil=performance.now()+220;
     touchTarget=null;
     const b=view.getBoundingClientRect();
-    aimAt(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height,prediction.pose||state?.players.find(p=>p.id===id));
+    mouseTarget={x:boundAxis(2*(e.clientX-b.left)/b.width-1),y:boundAxis(1-2*(e.clientY-b.top)/b.height)};
+    aimAt(mouseTarget.x,mouseTarget.y,prediction.pose||state?.players.find(p=>p.id===id));
   }
   const boundAxis=value=>Math.max(-1,Math.min(1,value));
   view.onpointermove=e=>{
@@ -731,7 +734,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   view.onpointerdown=e=>{
     if(deadline||ui.blocked()||e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
-      mouseMode=assist=false;lock=null;
+      mouseTarget=null;mouseMode=assist=false;lock=null;
       const me=state?.players.find(p=>p.id===id);
       if(aimDrag||!world||!me?.hp)return;
       if(!touchTarget){

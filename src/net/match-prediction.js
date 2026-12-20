@@ -1,3 +1,4 @@
+import {carveRam,voxelContacts} from '../lib/voxel-hit.js';
 import {needleOverlap} from '../lib/feel.js';
 import {clamp,wrapA} from '../lib/drive.js';
 import {moveBattleTank,aimBattleTank} from '../lib/battle-motion.js';
@@ -27,6 +28,7 @@ export class LocalMotion {
   accept(state,self,map){
     const data=state.pilot?.motion;
     if(!self?.hp||!map||!data||state.phase==='result'){this.reset();return;}
+    map.beginReplay?.();
     const [ack,jyaw,joyRev,air,wet,bodyPitchV,rollV,previousSpeed,acceleration,fastTime,aimKick,pitchKick]=data;
     const bodies=state.players.filter(q=>q.hp&&q.id!==self.id).concat(state.wrecks.filter(q=>state.time-q.death<WRECK_SOLID));
     const duel=state.mode==='duel';
@@ -38,14 +40,14 @@ export class LocalMotion {
     for(const f of this.history)step(arena,p,f.input,f.dt);
     const prev=this.base;
     this.base=p;
-    if(!prev)return;
+    if(!prev){this.pose={...p};return;}
     const distance=Math.hypot(prev.x-p.x,prev.z-p.z);
     if(distance>2){this.offset=null;return;}
     // Preserve the displacement of this frame. Only ease out the server correction.
     const err=this.offset??={};
     for(const k of axes)err[k]=(err[k]||0)+delta(prev,p,k);
     if(Math.hypot(err.x,err.z)>2)this.offset=null;
-    this.tau=distance<.05 ? .07 : distance<.3 ? .085 : distance<1 ? .036 : .022;
+    this.tau=distance<.05 ? .07 : .095;
   }
   frame(input,dt){
     if(!this.base)return null;
@@ -59,9 +61,36 @@ export class LocalMotion {
       const decay=Math.exp(-dt/this.tau);
       for(const k of axes)view[k]+=this.offset[k]*=decay;
       if(!this.arena.passable(view.x,view.z,view.h)||!this.arena.clearOfTanks(p,view.x,view.z,view.h)){
-        view.x=p.x;view.z=p.z;view.h=p.h;this.offset=null;
+        // Keep the tangent component when a correction would cross a wall.
+        const fits=(x,z,h)=>this.arena.passable(x,z,h)&&this.arena.clearOfTanks(p,x,z,h);
+        view.h=p.h;this.offset.h=0;
+        if(!fits(view.x,view.z,p.h)){
+          if(fits(view.x,p.z,p.h)){view.z=p.z;this.offset.z=0;}
+          else if(fits(p.x,view.z,p.h)){view.x=p.x;this.offset.x=0;}
+          else {view.x=p.x;view.z=p.z;this.offset.x=this.offset.z=0;}
+        }
       }
     }
     return view;
   }
+}
+
+// Temporary contact grid for unacknowledged inputs. Never edit rendered voxels.
+export function predictedGrid({size,district,height,water,step,foot,get,index,hardness}){
+  const removed=new Set(),scratch=[];
+  const read=(x,y,z)=>removed.size&&removed.has(index(x,y,z))?0:get(x,y,z);
+  const remove=(x,y,z)=>removed.add(index(x,y,z));
+  return {size,district,height,meta:{water},step,scratch,
+    beginReplay(){removed.clear();},
+    contacts:(x,z,h)=>voxelContacts(x,z,scratch,h,foot,step,read),
+    ram(x,z,h,power){
+      // moveBattleTank just populated scratch for this contact.
+      let count=0;
+      for(let i=0;i<scratch.length;i+=6){
+        if(hardness(scratch[i+3])>power)continue;
+        count++;
+        carveRam(read,remove,hardness,step,scratch[i],scratch[i+1],scratch[i+2],power);
+      }
+      return {count,hardSum:0};
+    }};
 }

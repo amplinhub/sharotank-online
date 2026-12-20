@@ -14,14 +14,22 @@ function campaignPace(){
   const spec=chs();
   return pace(TK,ENG_V[UP.engine]*spec.spd,ENG_A[UP.engine]*spec.acc,spec.truck?.55:1);
 }
-function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace(),aimZoom=0){
+function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace(),aimZoom=0,mouseTarget=null){
   const portrait=innerWidth<innerHeight,bf=portrait?48:36;
   const v=adaptive?velocity:0;
   zoomEase=adaptive?lerp(zoomEase,v,1-Math.exp(-4*dt)):0;
   const H=(portrait?54:40)*(1+.05*zoomEase),Z=(portrait?26:22)*(1+.05*zoomEase);
-  const dx=AIM.x-TK.x,dz=AIM.z-TK.z;
+  let dx=AIM.x-TK.x,dz=AIM.z-TK.z;
   const span=2*Math.hypot(H,Z)*Math.tan(bf*Math.PI/360);
-  const weight=adaptive&&look?Math.min(.24,.15*span/Math.max(.01,Math.hypot(dx/camera.aspect,dz))):0;
+  // At the midpoint, the tank-to-centre offset equals centre-to-cursor.
+  // Use a flat plane so roofs and camera motion cannot feed back into the pan.
+  if(adaptive&&mouseTarget){
+    const slope=mouseTarget.y*Math.tan(bf*Math.PI/360);
+    const scale=span*.5/(1-slope*Z/H);
+    dx=mouseTarget.x*camera.aspect*scale;
+    dz=-mouseTarget.y*scale*Math.hypot(H,Z)/H;
+  }
+  const weight=adaptive&&mouseTarget?Math.min(1,.34*span/Math.max(.01,Math.hypot(dx/camera.aspect,dz))):adaptive&&look?Math.min(.24,.15*span/Math.max(.01,Math.hypot(dx/camera.aspect,dz))):0;
   const k=adaptive?1-Math.exp(-10*dt):1;
   camLook.x+=(TK.x+weight*dx-camLook.x)*k;camLook.z+=(TK.z+weight*dz-camLook.z)*k;
   const j=adaptive&&!REDUCED?shake*shake*.75:0;
