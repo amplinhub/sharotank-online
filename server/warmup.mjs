@@ -128,6 +128,7 @@ function listen(room,p,now){
   }
   if(sector!=null)return sector*Math.PI/8+(Math.random()-.5)*.4;
 }
+export const BOT_SIGHT=20;
 export class Brain {
   style=styles[Math.floor(Math.random()*styles.length)];
   side=Math.random()<.5?-1:1;
@@ -166,7 +167,7 @@ export class Brain {
   }
   decide(room,p,now){
     const q=this.target,s=this.style,d=q?dist(p,q):Infinity;
-    const range=room.duel?Math.max(22,s.range+10):s.range;
+    const range=Math.min(BOT_SIGHT-4,room.duel?s.range+5:s.range);
     const choices=[];
     const add=(action,value,goal)=>choices.push({action,value,goal});
     if(q){
@@ -299,11 +300,11 @@ export class Brain {
 // The simulation always runs at full rate. While the pilot is idle, alternate
 // snapshots, but never defer transient events, map catch-up or active combat.
 export function snapshotDue(room,peer,now){
-  if(!room.botCount||room.countdown||peer.match!==room.match||peer.sentAt==null)return true;
+  if(peer.match!==room.match||peer.sentAt==null)return true;
   if(room.launches.length||room.beams.length)return true;
   // Keep room for pong replies instead of building a queue of old poses.
   if(peer.bufferedAmount>=4096)return false;
-  if(now-peer.sentAt>=60)return true;
+  if(!room.botCount||room.countdown||now-peer.sentAt>=60)return true;
   const p=room.players.get(peer.playerId);
   return Boolean(!p||p.hp!==peer.health||p.weapon!==peer.weapon||p.move||p.turn||p.joy||p.aiming||
     p.fire||p.queuedUntil>now||p.swapUntil>now||Math.abs(p.speed)>.05||room.shots.length||
@@ -320,22 +321,19 @@ export function prepareSnapshot(room,peer,now){
   if(fresh){
     peer.match=room.match;peer.voxelCursor=0;peer.lastImpact=peer.lastKill=0;
   }
-  const warm=room.botCount>0&&!room.countdown;
-  const state=room.snapshot(now,peer.playerId,warm?peer.lastImpact:0);
-  if(warm){
-    peer.sentAt=now;peer.impactId=room.impactId;
-    peer.health=room.players.get(peer.playerId)?.hp;
-    peer.weapon=state.pilot?.weapon;
-    // Ordered socket, same cursors as receive() and the HUD. Reconnect
-    // starts with an empty cursor and gets all still-relevant events again.
-    if(state.impacts.length)peer.lastImpact=state.impacts.at(-1).id;
-    if(state.killFeed.length){
-      state.killFeed=state.killFeed.filter(e=>e.id>peer.lastKill);
-      if(state.killFeed.length)peer.lastKill=state.killFeed.at(-1).id;
-    }
-    for(const p of state.players)if(!p.hidden)trimPose(p);
-    for(const shot of state.shots)trimPose(shot);
+  const state=room.snapshot(now,peer.playerId,peer.lastImpact);
+  peer.sentAt=now;peer.impactId=room.impactId;
+  peer.health=room.players.get(peer.playerId)?.hp;
+  peer.weapon=state.pilot?.weapon;
+  // Ordered socket, same cursors as receive() and the HUD. Reconnect
+  // starts with an empty cursor and gets all still-relevant events again.
+  if(state.impacts.length)peer.lastImpact=state.impacts.at(-1).id;
+  if(state.killFeed.length){
+    state.killFeed=state.killFeed.filter(e=>e.id>peer.lastKill);
+    if(state.killFeed.length)peer.lastKill=state.killFeed.at(-1).id;
   }
+  for(const p of state.players)if(!p.hidden)trimPose(p);
+  for(const shot of state.shots)trimPose(shot);
   const map=room.map;
   state.voxelBase=peer.voxelCursor;
   state.removed=map.removed.slice(peer.voxelCursor,peer.voxelCursor+2048);

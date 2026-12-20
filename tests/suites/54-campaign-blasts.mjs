@@ -134,6 +134,8 @@ export const tests=[
       const effects=createBlastEffects(THREE,r,scene);
       const gl=r.getContext();
       const calls=[];
+      const blit=gl.blitFramebuffer?.bind(gl);
+      if(blit)gl.blitFramebuffer=(...args)=>{calls.push(['copy',args[6],args[7]]);blit(...args);};
       let sampleMain=false, beforeWave;
       const original=r.render.bind(r);
       r.render=(world,cam)=>{
@@ -175,7 +177,7 @@ export const tests=[
       return {idle,active,smoke,smokeVisible,offscreen,instances,frontChanged,behindChanged,refracted,hot};
     },source);
     assert.deepEqual(result.idle,[null]);
-    assert.deepEqual(result.active,[null,[96,80],null]);
+    assert.deepEqual(result.active,[null,['copy',96,80],null]);
     assert.deepEqual(result.smoke,[null]);
     assert(result.smokeVisible);
     assert.deepEqual(result.offscreen,[null]);

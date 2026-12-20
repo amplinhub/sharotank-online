@@ -65,6 +65,10 @@ if(matchView){
     // Sample the obstruction distance in world space. An overhanging roof never
     // inherits the shadow of a column merely because both cover the same pixel.
     const bins=768, samples=new Float32Array(bins);
+    // Reuse terrain rays only for an unchanged eye and grid. Moving bodies
+    // still clip every ray every frame, even when the observer is stationary.
+    const ranges=new Float64Array(bins),terrain=new Float64Array(bins);
+    let eyeY;
     const depths=new THREE.DataTexture(samples,bins,1,THREE.RedFormat,THREE.FloatType);
     const eye=new THREE.Vector2(-1000,-1000);
     const flashZones=Array.from({length:8},()=>new THREE.Vector3(-1,-1,0));
@@ -151,10 +155,16 @@ if(matchView){
           if(f)v.set(f.x,f.z,clamp((400-time+f.time)/95,0,1));else v.z=0;
         });
         if(!p){eye.set(-1000,-1000);return;}
-        eye.set(p.x,p.z);
+        if(eye.x!==p.x||eye.y!==p.z||eyeY!==p.y)ranges.fill(0);
+        eye.set(p.x,p.z);eyeY=p.y;
         for(let i=0;i<bins;i++){
           const a=(i+.5)*TAU/bins;
-          samples[i]=depth(p,a,sightRange(p,a));
+          const range=sightRange(p,a);
+          if(range>ranges[i]){
+            ranges[i]=range;
+            terrain[i]=this.viewDepth(p,a,range);
+          }
+          samples[i]=depth(p,a,Math.min(range,terrain[i]),undefined,undefined,true);
         }
         depths.needsUpdate=true;
       },
@@ -267,7 +277,7 @@ if(matchView){
         fixtures.forEach(f=>f.used=false);jets.length=arcsFX.length=0;
         tracksClear();trails.clear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
-        grid.set(original);
+        ranges.fill(0);grid.set(original);
         pendingChunks.clear();
         for(const ci of changed) buildChunk(ci);
         changed.clear();
@@ -290,6 +300,7 @@ if(matchView){
         }
       },
       updateVoxels(indices,showEffects=false,rammed=[],falls=[],chips=[]){
+        ranges.fill(0);
         const observable=(x,z)=>showEffects&&(typeof showEffects!=='function'||showEffects(x,z));
         for(const group of falls){
           const [x,,z]=voxelPlace(group[0]);
@@ -361,6 +372,9 @@ if(matchView){
         sparkBurst(x,y,z,Math.round(18*scale));
         BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='mega'||kind==='wreck'||weapon===2,kind==='mega');
       },
+      barrelSmoke(pos){
+        SMOKE.spawn(pos.x,pos.y,pos.z,(rnd()-.5)*.28,1.25,(rnd()-.5)*.28,.18,.52,.52,.39,.57,.58,.60);
+      },
       wreckSmoke(x,y,z){
         const sm=mix3(P.dark,P.bg,.15);
         SMOKE.spawn(x+(rnd()-.5)*.8,y+1.35,z+(rnd()-.5)*.8,(rnd()-.5)*.7,2+rnd(),(rnd()-.5)*.7,.78,1.6,2.2,.68,...sm);
@@ -431,14 +445,14 @@ if(matchView){
         }
       },
       cameraPref,
-      follow(player,opponents,dt,width,height,angle,range,look){
+      follow(player,opponents,dt,width,height,angle,range,look,touchZoom){
         nearby=opponents;
         shadowsBegin();
         for(const p of opponents)if(p.hp)shadowAdd(p.x,p.z,duel?4.5:3.9,p.y-groundH(p.x,p.z),.45);
         shadowsEnd();
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
-        camUpdate(dt,look,pace(player),player.viewAim||0); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        camUpdate(dt,look,pace(player),touchZoom?player.viewAim||0:0); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();
