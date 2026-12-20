@@ -145,9 +145,9 @@ if(matchView){
     }
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
-    let nearby=[];const contactsBuffer=[];
-    const predictionMap={district:LOC_ID,size:NX*VS,height:groundH,meta:{water:LOC.water},scratch:contactsBuffer,
-      contacts:(x,z,h)=>voxelContacts(x,z,contactsBuffer,h,duel?needleFoot:SAMP,VS,get)};
+    let nearby=[];
+    const predictionMap=predictedGrid({district:LOC_ID,size:NX*VS,height:groundH,water:LOC.water,
+      step:VS,foot:duel?needleFoot:SAMP,get,index:gi,hardness:m=>MD[m].hard});
     return {predictionMap,renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
       sightMask(p,depth,flashes,time){
         flashZones.forEach((v,i)=>{
@@ -312,8 +312,9 @@ if(matchView){
           const material=grid[i];
           if(!material) continue;
           const x=i%NX, y=Math.floor(i/(NX*NZ)), z=Math.floor(i/NX)%NZ;
-          if(observable((x+.5)*VS,(z+.5)*VS)) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
-          if((fromRam.has(i)||material===M.CRED)&&y*VS<1.6&&(material===M.METAL||material===M.CRED)&&observable((x+.5)*VS,(z+.5)*VS)){
+          const seen=observable((x+.5)*VS,(z+.5)*VS);
+          if(seen) (fromRam.has(i)?ramFragments:fromBullet.has(i)?bulletFragments:fragments).push(x,y,z,material);
+          if((fromRam.has(i)||material===M.CRED)&&y*VS<1.6&&(material===M.METAL||material===M.CRED)&&seen){
             const driver=nearby.find(p=>p.hp&&Math.hypot(p.x-x*VS,p.z-z*VS)<3.6)||TK;
             breakFixture((x+.5)*VS,(z+.5)*VS,driver.vx,driver.vz);
           }
@@ -343,7 +344,7 @@ if(matchView){
         return impacts;
       },
       crashFx(c){
-        if(c.speed>5)shake=Math.max(shake,Math.min(.85,c.speed*.063));
+        if(c.speed>5)shake=Math.max(shake,Math.min(.32,c.speed*.025));
         materialBurst(c.x,c.y,c.z,c.m);
       },
       impactFx(event,anchor){
@@ -445,14 +446,14 @@ if(matchView){
         }
       },
       cameraPref,
-      follow(player,opponents,dt,width,height,angle,range,look,touchZoom){
+      follow(player,opponents,dt,width,height,angle,range,look,touchZoom,mouseTarget){
         nearby=opponents;
         shadowsBegin();
         for(const p of opponents)if(p.hp)shadowAdd(p.x,p.z,duel?4.5:3.9,p.y-groundH(p.x,p.z),.45);
         shadowsEnd();
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
-        camUpdate(dt,look,pace(player),touchZoom?player.viewAim||0:0); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        camUpdate(dt,look,pace(player),touchZoom?player.viewAim||0:0,mouseTarget); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();
