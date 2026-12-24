@@ -14,11 +14,12 @@ function campaignPace(){
   const spec=chs();
   return pace(TK,ENG_V[UP.engine]*spec.spd,ENG_A[UP.engine]*spec.acc,spec.truck?.55:1);
 }
-function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace(),aimZoom=0,mouseTarget=null){
+function camUpdate(dt,look=aimMode==="mouse"||TCH.active||AIM.lockE?1:0,velocity=campaignPace(),aimZoom=0,mouseTarget=null,magnification=1){
   const portrait=innerWidth<innerHeight,bf=portrait?48:36;
   const v=adaptive?velocity:0;
   zoomEase=adaptive?lerp(zoomEase,v,1-Math.exp(-4*dt)):0;
-  const H=(portrait?54:40)*(1+.05*zoomEase),Z=(portrait?26:22)*(1+.05*zoomEase);
+  const distanceScale=(1+.05*zoomEase)/magnification;
+  const H=(portrait?54:40)*distanceScale,Z=(portrait?26:22)*distanceScale;
   let dx=AIM.x-TK.x,dz=AIM.z-TK.z;
   const span=2*Math.hypot(H,Z)*Math.tan(bf*Math.PI/360);
   // At the midpoint, the tank-to-centre offset equals centre-to-cursor.

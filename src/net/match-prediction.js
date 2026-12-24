@@ -1,7 +1,7 @@
 import {carveRam,voxelContacts} from '../lib/voxel-hit.js';
 import {needleOverlap} from '../lib/feel.js';
 import {clamp,wrapA} from '../lib/drive.js';
-import {moveBattleTank,aimBattleTank} from '../lib/battle-motion.js';
+import {moveBattleTank,aimBattleTank,ramTanks} from '../lib/battle-motion.js';
 import {IGLA_HEIGHT,WRECK_SOLID} from '../lib/battle-rules.js';
 
 const axes=['x','z','y','h','yaw','pitch','bodyPitch','roll'];
@@ -15,6 +15,17 @@ function step(arena,p,input,dt){
     range:clamp(input.range,3,120),aimHeight:input.height});
   if(p.aiming){p.fastTime=0;p.following=false;}
   moveBattleTank(arena,p,0,dt);
+  // A stationary pilot can also be rammed. Advance nearby visible hulls
+  // for a bounded interval without moving the rendered opponents.
+  const ahead=Math.min(dt,arena.remaining);
+  arena.remaining-=ahead;
+  if(ahead>0)for(const q of arena.near){
+    const x=q.x+q.vx*ahead,z=q.z+q.vz*ahead;
+    if(!arena.passable(x,z,q.h))continue;
+    if(arena.duel?needleOverlap(x,z,q.h,p):(p.x-x)**2+(p.z-z)**2<5.76){
+      ramTanks(arena,p,q,0);
+    }else {q.x=x;q.z=z;}
+  }
   aimBattleTank(arena,p,dt);
 }
 
@@ -30,10 +41,14 @@ export class LocalMotion {
     if(!self?.hp||!map||!data||state.phase==='result'){this.reset();return;}
     map.beginReplay?.();
     const [ack,jyaw,joyRev,air,wet,bodyPitchV,rollV,previousSpeed,acceleration,fastTime,aimKick,pitchKick]=data;
-    const bodies=state.players.filter(q=>q.hp&&q.id!==self.id).concat(state.wrecks.filter(q=>state.time-q.death<WRECK_SOLID));
+    // Impulses must never mutate snapshots used for remote interpolation.
+    const live=state.players.filter(q=>q.hp&&!q.hidden&&q.id!==self.id).map(q=>({...q}));
+    const bodies=live.concat(state.wrecks.filter(q=>state.time-q.death<WRECK_SOLID));
     const duel=state.mode==='duel';
-    const arena=this.arena={map,duel,pivot:duel?IGLA_HEIGHT:2,
+    const near=live.filter(q=>(q.x-self.x)**2+(q.z-self.z)**2<144);
+    const arena=this.arena={map,duel,near,remaining:.15,pivot:duel?IGLA_HEIGHT:2,
       passable:(x,z,h)=>x>=1.6&&z>=1.6&&x<=map.size-1.6&&z<=map.size-1.6&&!map.contacts(x,z,h),
+      contactTank:(p,x,z)=>live.find(q=>duel?needleOverlap(x,z,p.h,q):(q.x-x)**2+(q.z-z)**2<5.76),
       clearOfTanks:(p,x,z,h=p.h)=>!bodies.some(q=>duel?needleOverlap(x,z,h,q):(q.x-x)**2+(q.z-z)**2<5.76)};
     const p={...self,yV:self.vy,jyaw,joyRev,air,wet,bodyPitchV,rollV,previousSpeed,acceleration,fastTime,aimKick,pitchKick,following:state.pilot.following};
     this.history=this.history.filter(f=>f.seq>ack);

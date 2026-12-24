@@ -232,10 +232,22 @@ export const tests=[{name:'постоянные комнаты через мен
     });
     await west.waitForFunction(()=>window.testModels.every(m=>!m.root.parent||!Object.values(m.mats)[0].emissive.r));
     const tag=await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).elementHandle();
+    // Force clear terrain for the synthetic opponent regardless of spawn.
+    await west.evaluate(()=>{
+      const w=window.testMatchWorld;
+      w.savedDepth=w.viewDepth;w.viewDepth=(_p,_a,r)=>r;
+    });
+    const label=await tag.boundingBox();
+    await p.touchscreen.tap(label.x+label.width/2,label.y+label.height+42);
+    await p.waitForSelector('.arenaAimTarget.captured',{timeout:4000});
     await p.evaluate(()=>{window.testOpponent='hidden';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testOpponent='visible';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
+    await p.waitForSelector('.arenaAimTarget.captured',{state:'detached',timeout:4000});
+    await west.evaluate(()=>{const w=window.testMatchWorld;w.viewDepth=w.savedDepth;});
+    // Release the remembered world point before testing relative swipe controls.
+    await p.touchscreen.tap(112,210);
     assert.ok(await tag.evaluate(el=>el.isConnected&&!el.hidden));
     for(const upgrade of ['engine','load','stab']){
       await p.evaluate(u=>{window.testModule=u;},upgrade);
@@ -291,7 +303,7 @@ export const tests=[{name:'постоянные комнаты через мен
     const initialYaw=lastInput.yaw;
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[right]});
     await awaitInput(input=>Math.abs(input.yaw-initialYaw)>.05);
-    await p.waitForFunction(()=>!document.querySelector('.arenaAimTarget').classList.contains('arenaAimLocked'));
+    await p.waitForFunction(()=>!document.querySelector('.arenaAimTarget').classList.contains('captured'));
     const actual=p.locator('.arenaPilotHud #imp');
     await actual.waitFor();
     assert.equal(await actual.locator('b').count(),1);

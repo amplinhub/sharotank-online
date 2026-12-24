@@ -446,14 +446,14 @@ if(matchView){
         }
       },
       cameraPref,
-      follow(player,opponents,dt,width,height,angle,range,look,touchZoom,mouseTarget){
+      follow(player,opponents,dt,width,height,angle,range,look,touchZoom,mouseTarget,desktop){
         nearby=opponents;
         shadowsBegin();
         for(const p of opponents)if(p.hp)shadowAdd(p.x,p.z,duel?4.5:3.9,p.y-groundH(p.x,p.z),.45);
         shadowsEnd();
         Object.assign(TK,{x:player.x,y:groundH(player.x,player.z),z:player.z,vx:player.vx||0,vz:player.vz||0});
         AIM.x=TK.x+Math.sin(angle)*range; AIM.z=TK.z+Math.cos(angle)*range;
-        camUpdate(dt,look,pace(player),touchZoom?player.viewAim||0:0,mouseTarget); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
+        camUpdate(dt,look,pace(player),touchZoom?player.viewAim||0:0,mouseTarget,desktop?1.2:1); camera.updateMatrixWorld(); shadowFollow(); shadowMark(dt); lampsFrame();
         xrayUpdate(dt,width,height);
         let i=0;
         const pr=renderer.getPixelRatio();
