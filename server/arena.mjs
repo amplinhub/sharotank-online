@@ -105,7 +105,7 @@ export class Arena {
     }
     if(x===undefined){p.spawnRetry=this.now+1000;return false;}
     Object.assign(p,{audioAt:0,trackX:x,trackZ:z,x,z,h,y:this.map.height(x,z),yaw:h,aimYaw:h,aimHeight:undefined,vx:0,vz:0,steer:0,jyaw:0,range:24,pitch:0,
-      hy:1.25,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
+      hy:1.25,ramYaw:0,bodyPitch:0,roll:0,bodyPitchV:0,rollV:0,previousSpeed:0,acceleration:0,yV:0,air:false,wet:false,hp:100,
       queuedUntil:0,mouse:false,locked:null,crash:null,move:0,turn:0,joy:null,joyRev:false,hb:false,fire:false,inputAt:0,death:null,requested:false,spawnRetry:0,speed:0,
       spawnAt:p.death!=null?this.now:null,pickup:null,repairAt:null,upgradeAt:null,megaAt:null,shield:0,shieldEnd:0,boostEnd:0,boost:false,mega:false,upgrade:null,viewAim:0,aiming:false,spectate:null,shotFlash:null,weapon:1,lastMain:1,fastTime:0,following:false,lastShot:null,ammo:BATTLE_WEAPONS.map(w=>w.capacity),nextShot:[0,0,0],swapUntil:0,spin:0,heat:0,hot:false,
       salvo:0,salvoAt:0,stability:0,aimKick:0,pitchKick:0,hitAt:null,hits:[]});
@@ -158,13 +158,14 @@ export class Arena {
     if(p.aiming){p.following=false;p.fastTime=0;}
     Object.assign(p,{move:clamp(m.move,-1,1),turn:clamp(m.turn,-1,1),aimYaw:m.yaw%(2*Math.PI),hb:m.hb===true,fire:!stale&&m.fire===true,inputAt:now});
   }
-  clearOfTanks(p,x,z,h=p.h){
-    if(this.duel){
-      for(const q of this.players.values())if(q!==p&&q.hp&&needleOverlap(x,z,h,q))return false;
-      return !this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&needleOverlap(x,z,h,q));
+  contactTank(p,x,z,h=p.h){
+    for(const q of this.players.values()){
+      if(q!==p&&q.hp&&(this.duel?needleOverlap(x,z,h,q):(q.x-x)**2+(q.z-z)**2<5.76))return q;
     }
-    for(const q of this.players.values()) if(q!==p&&q.hp>0&&Math.hypot(q.x-x,q.z-z)<2.4) return false;
-    return !this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&Math.hypot(q.x-x,q.z-z)<2.4);
+  }
+  clearOfTanks(p,x,z,h=p.h){
+    return !this.contactTank(p,x,z,h)&&!this.wrecks.some(q=>this.now<q.death+WRECK_SOLID&&
+      (this.duel?needleOverlap(x,z,h,q):(q.x-x)**2+(q.z-z)**2<5.76));
   }
   passable(x,z,h=0){return this.map.clear(x,z,h);}
   credit(s){
@@ -601,7 +602,7 @@ export class Arena {
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
         const stats={id,name,bot:p.brain?true:undefined,team,kills,deaths:p.deaths,profile:p.profile};
         if(!Number.isFinite(x)||(!hp&&p!==own&&p!==eye)||p!==own&&p!==eye&&!firing.has(id)&&!seen(x,z,id))return {...stats,hidden:true};
-        return {...stats,mega:p.mega||undefined,
+        return {...stats,ramYaw:p.ramYaw||undefined,mega:p.mega||undefined,
           spawnAt:p.spawnAt!=null&&now-p.spawnAt<850?p.spawnAt:undefined,
           pickup:p.pickup&&now-p.pickup.time<400?p.pickup:undefined,
           barrel:p.heat>0?Math.ceil(p.heat*100)*(p.hot?-1:1):undefined,

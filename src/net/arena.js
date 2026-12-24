@@ -37,6 +37,20 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   const display=roundDisplay(panel,status),cross=reticle(panel.querySelector('.arenaAimTarget'));
   const taps=[],pressed=new Set();
   const held=key=>keys.has(key)||pressed.has(key);
+  const coarse=matchMedia('(pointer:coarse)');
+  let manual=null,lastPoint=null,drawn=[];
+  function pickTank(x,y){
+    const b=view.getBoundingClientRect();
+    let best=null,dist=46+1.2*24;
+    for(const q of drawn){
+      if(!q.hp||q.id===id)continue;
+      vector.set(q.x,q.y+1.18,q.z).project(world.camera);
+      if(Math.abs(vector.x)>1||Math.abs(vector.y)>1||Math.abs(vector.z)>1)continue;
+      const d=Math.hypot(b.left+(1+vector.x)*b.width/2-x,b.top+(1-vector.y)*b.height/2-y);
+      if(d<dist){best=q.id;dist=d;}
+    }
+    return best;
+  }
   let assist=false,lock=null,mouseMode=false,preview=null,cancel=false;
   function press(){
     sInit();
@@ -51,7 +65,22 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   }
   function guide(me,dt){
     lock=null;
-    if(!assist||!me?.hp||aimDrag||ui.blocked()||state.result)return;
+    if(!me?.hp||aimDrag||ui.blocked()||state.result)return;
+    if(manual!=null){
+      const q=state.players.find(p=>p.id===manual&&p.hp&&!p.hidden);
+      if(q)vector.set(q.x,q.y+1.18,q.z).project(world.camera);
+      if(q&&Math.abs(vector.x)<=1&&Math.abs(vector.y)<=1&&Math.abs(vector.z)<=1&&visibility(me)(q.x,q.z,q.id)){
+        lastPoint={x:q.x,z:q.z,y:q.y+1.18};
+        lock=q.id;
+      }else manual=null;
+    }
+    if(lastPoint){
+      aim=Math.atan2(lastPoint.x-me.x,lastPoint.z-me.z);
+      range=Math.hypot(lastPoint.x-me.x,lastPoint.z-me.z);
+      aimHeight=lastPoint.y;touchTarget=null;
+      return;
+    }
+    if(!assist)return;
     const duel=state.mode==='duel';
     const hit=magnet(me,state.players,me.x+Math.sin(aim)*range,me.z+Math.cos(aim)*range,duel,(duel?DUEL_GUN:BATTLE_WEAPONS[weapon]).speed,dt);
     if(!hit)return;
@@ -124,7 +153,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     worldFrame?.remove();worldFrame=world=null;
     sight.hidden=true;width=height=0;lastRender=0;
   }
-  function resetInput(){cancel=true;taps.length=0;pressed.clear();preview=lock=null;mouseTarget=null;mouseMode=assist=false;keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
+  function resetInput(){cancel=true;taps.length=0;pressed.clear();preview=lock=manual=lastPoint=null;drawn=[];mouseTarget=null;mouseMode=assist=false;keys.clear();firePointer=aimDrag=null;engine.load=0;resetTouch();}
   function clear(keepSeat=false){
     stopRoomRefresh();
     clearInterval(monitor);monitor=null;deadline=retryAt=restoredUntil=0;
@@ -308,6 +337,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const oldSelf=previous?.players.find(p=>p.id===id);
     const received=performance.now();
     state=msg;motion.push(msg,received);
+    if(manual!=null&&!msg.players.some(q=>q.id===manual&&q.hp&&!q.hidden))manual=lock=null;
     motors.update(msg.pilot&&msg.pilot.death===null?msg.engines:[],msg.mode==='duel');
     const self=msg.players.find(p=>p.id===id),listener=msg.players.find(p=>p.id===msg.pilot?.watch)||self||msg.players.find(p=>!p.hidden);
     if(newRound){
@@ -322,7 +352,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       pickups?.reset();
     }
     if(!self?.hp&&oldSelf?.hp)resetInput();
-    if(self?.hp&&(newRound||!oldSelf?.hp)){aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
+    if(self?.hp&&(newRound||!oldSelf?.hp)){manual=lastPoint=lock=null;assist=false;aim=self.yaw;range=24;aimHeight=undefined;touchTarget=null;aimDrag=null;damageArcs=[];weapon=msg.pilot.weapon;}
     if(self?.mega&&!oldSelf?.mega){
       weapon=1;taps.length=0;preview=null;cancel=true;
     }
@@ -470,7 +500,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(touchTarget?.moved&&aimDrag){
       aimAt(touchTarget.x,touchTarget.y,prediction.pose||state.players.find(p=>p.id===id));
     }
-    return {t:'input',match:state.match,move:horizontal,turn,joy,aiming:aiming(performance.now()),hb:held('Space'),yaw:aim,range,height:aimHeight,weapon,
+    return {t:'input',match:state.match,move:horizontal,turn,joy,aiming:lastPoint!=null||aiming(performance.now()),hb:held('Space'),yaw:aim,range,height:aimHeight,weapon,
       fire:keys.has('KeyF')||firePointer!==null||Boolean(touch.fire)};
   }
   function render(now){
@@ -485,7 +515,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     }
     const dt=Math.max(0,Math.min(.1,(now-lastRender)/1000));
     const drawTime=motion.time(now);
-    const visible=motion.sample('players',state.players.filter(p=>!p.hidden),drawTime);
+    const visible=drawn=motion.sample('players',state.players.filter(p=>!p.hidden),drawTime);
     const index=visible.findIndex(p=>p.id===id);
     guide(prediction.pose||visible[index],dt);
     if(preview&&preview.until<now)preview=null;
@@ -495,10 +525,10 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     const watching=visible.find(p=>p.id===state.pilot?.watch);
     const focus=watching||self||visible[0]||{x:80,y:0,z:80,h:0,vx:0,vz:0,yaw:0};
     const tracking=self?.hp&&aiming(now)&&!ui.blocked();
-    if(state.pilot?.following&&!tracking){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
+    if(state.pilot?.following&&!tracking&&!lastPoint){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
     const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
     if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
-    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&touchTarget!=null,watching||!self?.hp?null:mouseTarget);
+    world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&(touchTarget!=null||manual!=null),watching||!self?.hp?null:mouseTarget,mouseMode||!coarse.matches);
     if(mouseTarget&&self?.hp&&!watching&&!ui.blocked()&&(!state.pilot?.following||tracking))
       aimAt(mouseTarget.x,mouseTarget.y,self);
     lastRender=now;
@@ -712,7 +742,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     }
   }
   function mouseAim(e){
-    mouseMode=true;assist=false;lock=null;
+    mouseMode=true;assist=false;manual=lastPoint=lock=null;
     aimUntil=performance.now()+220;
     touchTarget=null;
     const b=view.getBoundingClientRect();
@@ -725,6 +755,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(e.pointerType!=='touch'){if(!aimDrag)mouseAim(e);return;}
     if(e.pointerId!==aimDrag?.id||!touchTarget)return;
     const deltaX=e.clientX-aimDrag.x,deltaY=e.clientY-aimDrag.y;
+    if(!touchTarget.moved&&Math.hypot(deltaX,deltaY)<4)return;
     aimDrag.x=e.clientX;aimDrag.y=e.clientY;
     if(!deltaX&&!deltaY)return;
     touchTarget.x=boundAxis(touchTarget.x+4*deltaX/view.clientWidth);
@@ -734,15 +765,17 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
   view.onpointerdown=e=>{
     if(deadline||ui.blocked()||e.button!==0||state?.pilot?.death!=null)return;
     if(e.pointerType==='touch'){
-      mouseTarget=null;mouseMode=assist=false;lock=null;
       const me=state?.players.find(p=>p.id===id);
       if(aimDrag||!world||!me?.hp)return;
+      const releasing=manual!=null;
+      mouseTarget=null;mouseMode=assist=false;lock=manual=lastPoint=null;
+      if(touchTarget)touchTarget.moved=false;
       if(!touchTarget){
         const tx=me.x+Math.sin(aim)*range,tz=me.z+Math.cos(aim)*range;
         vector.set(tx,aimHeight??world.groundH(tx,tz),tz).project(world.camera);
         touchTarget={x:boundAxis(vector.x),y:boundAxis(vector.y),moved:false};
       }
-      aimDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+      aimDrag={id:e.pointerId,releasing,start:e.timeStamp,x:e.clientX,y:e.clientY};
     }else{
       firePointer=e.pointerId;press();
       mouseAim(e);
@@ -753,7 +786,12 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     if(e.pointerId===firePointer)firePointer=null;
     if(e.pointerId===aimDrag?.id){
       if(touchTarget?.moved)aimAt(touchTarget.x,touchTarget.y,prediction.pose||state?.players.find(p=>p.id===id));
-      assist=e.type==='pointerup'&&e.pointerType==='touch'&&matchMedia('(pointer:coarse)').matches;
+      const released=e.type==='pointerup'&&e.pointerType==='touch'&&coarse.matches;
+      assist=released&&!aimDrag.releasing&&touchTarget?.moved;
+      if(released&&!touchTarget?.moved&&e.timeStamp-aimDrag.start<350){
+        manual=pickTank(e.clientX,e.clientY);
+        if(manual!=null){touchTarget=null;sfxClick();}
+      }
       aimDrag=null;
     }
   };

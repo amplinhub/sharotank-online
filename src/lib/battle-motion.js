@@ -4,8 +4,45 @@ import {BATTLE_WEAPONS,DUEL_GUN,COLLISION_DAMAGE,softArenaGround} from './battle
 // Browser maps only expose contact queries. Damage and destruction stay on the server.
 const engineUpgrade={speed:13.8,accel:18};
 const wheels=[[1.08,.88],[-1.08,.88],[1.08,-.88],[-1.08,-.88]];
+// Equal masses, restitution .30. Only the closing component can cause damage.
+// A glancing impact transfers a little tangential momentum into hull rotation.
+export function ramTanks(arena,p,q,now){
+  const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
+  if(d<1e-6)return false;
+  const nx=dx/d,nz=dz/d,ux=p.vx-q.vx,uz=p.vz-q.vz;
+  const closing=ux*nx+uz*nz;
+  if(closing<=0)return false;
+  const impulse=closing*.65,friction=clamp((ux*nz-uz*nx)*.15,-impulse*.25,impulse*.25);
+  const energy=clamp((closing-3)/7,0,1.5)**2;
+  const crash=closing>2.5&&arena.damage?{time:now,x:(p.x+q.x)/2,z:(p.z+q.z)/2,
+    y:(p.y+q.y)/2+1,m:6,speed:closing}:null;
+  function kick(t,sign){
+    const forward=sign*(nx*Math.sin(t.h)+nz*Math.cos(t.h));
+    const side=sign*(nx*Math.cos(t.h)-nz*Math.sin(t.h));
+    t.vx-=sign*(nx*impulse+nz*friction);
+    t.vz-=sign*(nz*impulse-nx*friction);
+    if(closing>2.5){
+      t.ramYaw=clamp((t.ramYaw||0)-friction*.85-side*forward*impulse*.23,-2,2);
+      t.rollV=clamp((t.rollV||0)+side*impulse*.27,-3,3);
+      t.bodyPitchV=clamp((t.bodyPitchV||0)-forward*impulse*.18,-3,3);
+      if(crash&&(!t.crash||now-t.crash.time>300))t.crash=crash;
+    }
+    return Math.round(energy*(forward>.707?5:forward<-.707?20:15));
+  }
+  const a=kick(p,1),b=kick(q,-1);
+  if(a)arena.damage?.(p,a,now,q);
+  if(b)arena.damage?.(q,b,now,p);
+  return true;
+}
+
 export function moveBattleTank(arena,p,now,dt){
   const map=arena.map;
+  if(p.ramYaw){
+    const h=p.h+p.ramYaw*dt;
+    if(arena.passable(p.x,p.z,h)&&arena.clearOfTanks(p,p.x,p.z,h))p.h=h;
+    p.ramYaw*=Math.exp(-5*dt);
+    if(Math.abs(p.ramYaw)<.01)p.ramYaw=0;
+  }
   const power=p.boost?1.35:1;
   const engine=p.upgrade==='engine'?engineUpgrade:BASE_ENGINE;
   const {nfx,nfz,yaw}=driveTank(p,{throttle:p.move,steer:p.turn,hb:p.hb,joy:p.joy},dt,BASE_DRIVE,engine.speed*power,engine.accel*power,
@@ -41,7 +78,14 @@ export function moveBattleTank(arena,p,now,dt){
     x=clamp(p.x+p.vx*dt,1.6,map.size-1.6);z=clamp(p.z+p.vz*dt,1.6,map.size-1.6);
   }
   if(!p.hp)return;
-  if(arena.passable(x,z,p.h)&&arena.clearOfTanks(p,x,z)){p.x=x;p.z=z;}
+  const other=arena.contactTank?.(p,x,z);
+  if(other&&arena.passable(x,z,p.h)&&ramTanks(arena,p,other,now)){
+    if(!p.hp)return;
+    // Keep the new velocity even if the other body has not moved yet.
+    const tx=p.x+p.vx*dt,tz=p.z+p.vz*dt;
+    if(arena.passable(tx,tz,p.h)&&arena.clearOfTanks(p,tx,tz)){p.x=tx;p.z=tz;}
+  }
+  else if(arena.passable(x,z,p.h)&&arena.clearOfTanks(p,x,z)){p.x=x;p.z=z;}
   else if(arena.passable(x,p.z,p.h)&&arena.clearOfTanks(p,x,p.z)){p.x=x;p.vz*=-.12;}
   else if(arena.passable(p.x,z,p.h)&&arena.clearOfTanks(p,p.x,z)){p.z=z;p.vx*=-.12;}
   else {p.vx*=-.12;p.vz*=-.12;}
