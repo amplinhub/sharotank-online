@@ -6,7 +6,10 @@ export const tests=[
     const p=c.page;
     for(const width of [320,360,412]){
       await p.setViewportSize({width,height:740});
-      const box=await p.locator('#help .start').boundingBox();
+      const menu=p.locator('#help .start');
+      await menu.waitFor({state:'visible'});
+      const box=await menu.boundingBox();
+      assert.ok(box,'Главное меню скрыто при ширине '+width);
       assert.ok(Math.abs(box.x+box.width/2-width/2)<1);
       assert.ok(await p.locator('#help').evaluate(el=>el.scrollWidth===el.clientWidth));
     }
