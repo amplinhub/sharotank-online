@@ -264,9 +264,35 @@ function vBlip(base){ const ctx=SND.ctx; if(!ctx||SND.muted) return; const t=ctx
 function vSeek(){ sNz(0.02,'bandpass',1500+rnd()*1200,3,0.16); sO(120,70,0.03,0.09,'square'); }
 function vKey(){ sO(1500,1100,0.025,0.12,'square'); sNz(0.18,'bandpass',2800,0.6,0.09); }
 /* v30.8: «Карта путей» — with the map on board, two «Бизоны» step out at the exit you came in by (out of sight) and block the way */
-function flagAmbush(){ const c=WX/2, ex=ENTRY.x, ez=ENTRY.z, nx=c-ex, nz=c-ez, l=Math.hypot(nx,nz)||1, ux=nx/l, uz=nz/l;
-  for(const s of [-1,1]){ let p=null; for(const k of [9,12,15,7]){ const x=ex+ux*k-uz*s*3.4, z=ez+uz*k+ux*s*3.4; p=pickNear(x,z,1.1); if(p&&(Math.hypot(p[0]-TK.x,p[1]-TK.z)>32||!losClear(TK.x,TK.y+1.4,TK.z,p[0],1.9,p[1]))) break; }
-    if(!p) continue; const e=spawnEnemy('bull',p[0],p[1],{mod:s>0?'ac':'mg'}); e.home={x:p[0],z:p[1]}; e.h=Math.atan2(-ux,-uz); e.guard=true; dustAt(p[0],p[1],1); }
+// Validate the full bull footprint before spawning. A narrower check would
+// allow spawnEnemy to move the guard again, possibly outside the ambush.
+function guardSpot(ux,uz,side,other){
+  const r=ER.bull;
+  let fallback=null;
+  for(const k of [9,12,15,7,10,13,16,6,8,11,14,17]){
+    for(const offset of [3.4,2,1,4.5,6,7.5,9,0,-2,-3.4,-5]){
+      if(k*k+offset*offset>19*19)continue;
+      const x=ENTRY.x+ux*k-uz*side*offset,z=ENTRY.z+uz*k+ux*side*offset;
+      if(other&&Math.hypot(x-other.x,z-other.z)<2*r+.5)continue;
+      const distance=Math.hypot(x-TK.x,z-TK.z);
+      if(distance<4||!navOk(Math.floor(x),Math.floor(z),.8)||!eFree(x,z,r)||indoor(x,z))continue;
+      if(distance>32||!losClear(TK.x,TK.y+1.4,TK.z,x,1.9,z))return {x,z};
+      if(!fallback)fallback={x,z};
+    }
+  }
+  return fallback;
+}
+function flagAmbush(){
+  const nx=WX/2-ENTRY.x,nz=WZ/2-ENTRY.z,l=Math.hypot(nx,nz)||1,ux=nx/l,uz=nz/l;
+  let other=null;
+  for(const s of [-1,1]){
+    const p=guardSpot(ux,uz,s,other);
+    if(!p)continue;
+    const e=spawnEnemy('bull',p.x,p.z,{mod:s>0?'ac':'mg'});
+    e.home=p;e.h=Math.atan2(-ux,-uz);e.guard=true;
+    dustAt(e.x,e.z,1);
+    other=e;
+  }
   later(1.5,()=>radioSay('Водитель, у выезда, которым ты въехал, два «Бизона». Выход перекрыт — пробивайся или ищи обход.')); }
 function radioStop(fin){ if(VOICE.timer){ clearInterval(VOICE.timer); VOICE.timer=null; } if(VOICE.el&&fin) VOICE.el.textContent=VOICE.text; if(VOICE.av) VOICE.av.classList.remove('talk'); const d=VOICE.done; VOICE.done=null; if(fin&&d) d(); }
 function radioType(el,text,av,done){ radioStop(false); const vw=el.dataset.vw||(el.id==='radioTx'?VOX_W:'zhao'), vx=VOX[vw]||VOX.zhao; Object.assign(VOICE,{el,text,i:0,av,done}); el.textContent=''; av.classList.add('talk'); vKey(); let pause=0; const base=(150+rnd()*30)*vx.f;
