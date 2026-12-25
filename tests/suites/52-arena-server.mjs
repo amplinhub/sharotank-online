@@ -155,14 +155,14 @@ export const tests=[{name:'постоянные комнаты через мен
     const flashes=await west.evaluate(()=>{
       const w=window.testMatchWorld,tank=window.testModels[0];
       const fire=w.scene.children.find(o=>o.isPoints&&o.geometry.attributes.palpha&&o.material.blending===2);
-      const sparks=w.scene.children.find(o=>o.isLineSegments&&o.geometry.attributes.position.count===5200);
+      const sparks=window.__dbg.detail.particleFx.sparks;
       return [0,1,2].map(weapon=>{
         w.muzzle({weapon,dx:0,dy:0,dz:1},tank,false);
         w.effects(.05,[],()=>true);
         const lit=fire.geometry.attributes.palpha.array.subarray(0,fire.geometry.drawRange.count).some(a=>a>0);
-        const lines=sparks.geometry.drawRange.count;
+        const points=sparks.isPoints&&sparks.visible&&sparks.geometry.drawRange.count;
         w.effects(2,[],()=>true);
-        return lit&&lines>0;
+        return lit&&points>0&&!sparks.visible;
       });
     });
     assert.deepEqual(flashes,[true,true,true]);

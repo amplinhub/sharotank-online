@@ -133,5 +133,8 @@ export class ProceduralMaterials {
     `+shader.fragmentShader.replace(chunk,chunk+`
       float detailFade=1.-smoothstep(detailRadius*.7,detailRadius,length(detailPos.xz-detailCenter));
     `+'if(detailFade>0.){\n'+(ground?groundCode:faceCode+(shadow?'':materialCode))+'}\n');
+    // The puddle function references the probe uniforms prepended by lighting.
+    if(ground)this.puddles?.inject(shader,true);
+    if(!shadow)this.lighting?.inject(shader);
   }
 }

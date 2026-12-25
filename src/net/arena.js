@@ -528,6 +528,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
     if(state.pilot?.following&&!tracking&&!lastPoint){assist=false;aim=focus.yaw;touchTarget=null;range=24;aimHeight=undefined;}
     const pref=panel.querySelector(".camToggle").getAttribute("aria-pressed")==="true";
     if(world.adaptive!==pref){world.cameraPref(pref);world.adaptive=pref;}
+    world.setQuality(getQuality());
     world.follow(focus,visible,now===lastRender?5:dt,w,h,watching?.yaw??aim,watching?24:range,watching?watching.viewAim:(tracking?1:0),!mouseMode&&(touchTarget!=null||manual!=null),watching||!self?.hp?null:mouseTarget,mouseMode||!coarse.matches);
     if(mouseTarget&&self?.hp&&!watching&&!ui.blocked()&&(!state.pilot?.following||tracking))
       aimAt(mouseTarget.x,mouseTarget.y,self);
@@ -698,7 +699,6 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
       setText(spawnWait,roundEnded?'Ожидание следующего раунда':'Поиск безопасной позиции…');
     }
     pickups.update(state.bonuses??[],visible,state.time+Math.max(0,now-receivedAt));
-    world.setQuality(getQuality());
     world.render(dt);
   }
   function selectWeapon(index){

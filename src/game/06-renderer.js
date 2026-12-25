@@ -10,11 +10,11 @@ const sun=new THREE.DirectionalLight(0xffefd6,0.72); sun.position.set(-0.5,1,0.7
 /* real shadow maps on MED/HIGH: a moon light that follows the camera; the unlit world receives them through a ShadowMaterial overlay */
 const SHR=new THREE.ShadowMaterial({opacity:0.4,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
 /* world geometry has no normals: give the shadow lookup a fixed up-normal so it doesn't turn into NaN */
-SHR.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replace('inverseTransformDirection( transformedNormal, viewMatrix )','vec3(0.0,1.0,0.0)')); };
+SHR.onBeforeCompile=sh=>{ if(Q==="high")softShadows(sh); sh.vertexShader=sh.vertexShader.replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replace('inverseTransformDirection( transformedNormal, viewMatrix )','vec3(0.0,1.0,0.0)')); };
 const SUN_DIR=new THREE.Vector3(-0.42,1,0.55).normalize(); let REALSH=false, shMarkT=0;
 function shadowCfg(){ const on=Q!=='low', hi=Q==='high';
   if(renderer.shadowMap.enabled!==on){ renderer.shadowMap.enabled=on; renderer.shadowMap.type=THREE.PCFShadowMap; renderer.shadowMap.needsUpdate=true; scene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); }); }
-  REALSH=on; sun.castShadow=on; shMarkT=0; if(!on) return; const sz=hi?2048:1024;
+  REALSH=on; sun.castShadow=on; shMarkT=0; if(!on) return; const sz=hi&&touchDev?512:1024;
   if(sun.shadow.mapSize.x!==sz){ sun.shadow.mapSize.set(sz,sz); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
   const c=sun.shadow.camera, R=hi?30:24; c.left=-R; c.right=R; c.top=R; c.bottom=-R; c.near=1; c.far=140; c.updateProjectionMatrix(); sun.shadow.bias=-0.0012; sun.shadow.normalBias=0; }
 function shadowFollow(){ if(!REALSH) return; const R=sun.shadow.camera.right*2/sun.shadow.mapSize.x, x=Math.round(camLook.x/R)*R, z=Math.round((camLook.z-3)/R)*R;
@@ -46,18 +46,34 @@ function addExtra(o){ scene.add(o); EXTRAS.push(o); return o; }
 const treeSpecs=[];
 function treeSpec(...args){ treeSpecs.push(args); }
 let surfaces=null,terrainDetail=null,faceData=null;
+let waterFx=null,lightingFx=null,particleFx=null;
+function bindWater(mat){
+  mat.dispose();
+  mat.onBeforeCompile=waterFx?shader=>waterFx.inject(shader):THREE.Material.prototype.onBeforeCompile;
+  mat.needsUpdate=true;
+}
+function disposeDetail(){
+  particleFx?.dispose();waterFx?.dispose();lightingFx?.dispose();
+  particleFx=waterFx=lightingFx=null;
+  surfaces?.dispose();
+}
 function bindSurfaces(){
   scarTiles.clear();
-  surfaces?.dispose();
+  disposeDetail();
   surfaces=null;terrainDetail=null;faceData=null;
   if(Q==='high'){
     surfaces=new ProceduralMaterials();
+    lightingFx=surfaces.lighting=new MobileLighting(scene,hemi);
+    waterFx=new WaterEffects(scene,surfaces,lightingFx);
+    if(LOC_ID==='auto')surfaces.puddles=waterFx;
+    particleFx=new VFXPool(scene,TRK,waterFx,QUALITY.high.sparks,matchView);
     terrainDetail=new VoxelWorldGen();
     terrainDetail.reset(HN,HC);
     for(const spec of treeSpecs)terrainDetail.tree(...spec,VS);
     faceData=new Uint8Array(65536);
   }
-  for(const mat of [worldMat,SHRC,groundMat]){
+  for(const obj of EXTRAS)if(obj.userData.water)bindWater(obj.material);
+  for(const mat of [worldMat,SHR,SHRC,groundMat]){
     // Three r128 caches the uniforms along with the shader program.
     // Drop stale texture references even on high -> high map changes.
     mat.dispose();
@@ -90,6 +106,16 @@ function storeFace(n,m,x,y,z,F,nx,ny,nz){
     faceData[i]=k;faceData[i+1]=bits;faceData[i+2]=expiry&255;faceData[i+3]=expiry>>8;
   }
 }
+// Two tangent neighbours and the diagonal of the outside face, including
+// neighbours in other chunks. The lower edge meets the ground plane.
+function cornerShade(F,nx,ny,nz,k){
+  const v=F[3],sx=v[3*k]*2-1,sy=v[3*k+1]*2-1,sz=v[3*k+2]*2-1;
+  const ax=F[0]?0:sx,az=F[0]?sz:0,by=F[1]?0:sy,bz=F[1]?sz:0;
+  const a=get(nx+ax,ny,nz+az);
+  const b=ny+by<0||get(nx,ny+by,nz+bz);
+  if(a&&b)return .72;
+  return 1-((a||b) ? .11 : 0)-(get(nx+ax,ny+by,nz+az+bz) ? .08 : 0);
+}
 /* ---------- mesher ---------- */
 const FACES=[[1,0,0,[1,0,0,1,1,0,1,1,1,1,0,1]],[-1,0,0,[0,0,1,0,1,1,0,1,0,0,0,0]],[0,1,0,[0,1,0,0,1,1,1,1,1,1,1,0]],
   [0,-1,0,[0,0,0,1,0,0,1,0,1,0,0,1]],[0,0,1,[1,0,1,1,1,1,0,1,1,0,0,1]],[0,0,-1,[0,0,0,0,1,0,1,1,0,1,0,0]]];
@@ -115,7 +141,8 @@ function buildChunk(ci){ const ch=chunks[ci]; const cy=Math.floor(ci/(CX*CZ)), r
           if(surfaces)storeFace(nf,m,x,y,z,F,nx,ny,nz);
           const s=md.glow?GSH[f]:SH[f]*ao; const r=Math.min(255,col[0]*s*255)|0, g=Math.min(255,col[1]*s*255)|0, b=Math.min(255,col[2]*s*255)|0;
           if((nf+1)*12>sP.length) ensure(nf+1); const v=F[3], o=nf*12;
-          for(let k=0;k<4;k++){ const q=o+k*3; sP[q]=(x+v[k*3])*VS; sP[q+1]=(y+v[k*3+1])*VS; sP[q+2]=(z+v[k*3+2])*VS; sC[q]=r; sC[q+1]=g; sC[q+2]=b; }
+          for(let k=0;k<4;k++){ const q=o+k*3; sP[q]=(x+v[k*3])*VS; sP[q+1]=(y+v[k*3+1])*VS; sP[q+2]=(z+v[k*3+2])*VS; const shade=surfaces&&!md.glow?cornerShade(F,nx,ny,nz,k):1;
+            sC[q]=r*shade; sC[q+1]=g*shade; sC[q+2]=b*shade; }
           nf++; } } } }
   if(ch.mesh){ ch.mesh.geometry.dispose(); if(!nf){ scene.remove(ch.mesh); ch.mesh=null; if(ch.smesh){ scene.remove(ch.smesh); ch.smesh=null; } return; } }
   if(!nf) return;

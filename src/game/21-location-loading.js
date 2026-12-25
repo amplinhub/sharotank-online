@@ -60,7 +60,7 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); clearW
   while(rigids.length) removeRigid(rigids.length-1);
   for(const p of proj) freeProj(p); proj.length=0; rkQ=0;
   debInit(qq.debris); spkInit(qq.sparks);
-  if(SMOKE){ scene.remove(SMOKE.mesh); scene.remove(FIRE.mesh); SMOKE.geo.dispose(); FIRE.geo.dispose(); }
+  if(SMOKE){ scene.remove(SMOKE.mesh); scene.remove(FIRE.mesh); SMOKE.geo.dispose(); FIRE.geo.dispose(); SMOKE.mat.dispose(); FIRE.mat.dispose(); }
   setSmoke(new Puffs(qq.puffs,false),new Puffs(Math.round(qq.puffs*0.5),true));
   marks.length=0; destroyed=0; dirty.clear(); FLOORS.length=0; VEHS.length=0; tracksClear(); for(const m of TRINGS) m.visible=false;
   cratesToPush.length=0;fixtures.length=jets.length=arcsFX.length=0;
@@ -75,7 +75,7 @@ function rebuild(q,voxelStep=QUALITY[q].vs){ ready=false; BLASTS.clear(); clearW
   const st=LOC.safe?null:LOC_STATE[LOC_ID]; if(st&&st.vs===VS){ grid=st.grid; st.cars.forEach((d,i)=>{ if(CARS[i]&&d) CARS[i].dead=true; }); }
   bindSurfaces();
   for(let i=0;i<chunks.length;i++) buildChunk(i); makeLampVisuals(); citySetup();gateSetup();
-  for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),new THREE.MeshBasicMaterial({color:0xffffff})); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,WATER_Y,(r[1]+r[3])/2); m.userData.water=1; addExtra(m); }
+  for(const r of LOC.water){ const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),new THREE.MeshBasicMaterial({color:0xffffff})); m.rotation.x=-Math.PI/2; m.position.set((r[0]+r[2])/2,WATER_Y,(r[1]+r[3])/2); m.userData.water=1; if(waterFx)bindWater(m.material); addExtra(m); }
   if(LOC_ID==='camp'){ for(const [x,z,ry] of SOLDIER_SPOTS){ const s=makeSoldier(x,z,ry,scene); EXTRAS.push(s.g); SOLDIERS.push(s); } }
   scene.fog.near=LOC.fog[0]; scene.fog.far=LOC.fog[1];
   initTerrain(); if(st){ HM.set(st.HM); for(const m of st.marks) marks.push(m); }

@@ -74,9 +74,46 @@ function paintSurfaces(){
   if(!terrainDetail)return;
   terrainDetail.paint(ROADS,FLOORS,LOC_ID,LOC_ID==='auto'?AUTO_BEDS:[]);
 }
+let detailPilot=null,detailPlayers=null;
+const detailHit={};
+function beam(x,y,z,angle,length,width,col,intensity){
+  const dx=Math.sin(angle),dz=Math.cos(angle);
+  if(!Number.isFinite(dx))return;
+  const reach=castGrid(get,VS,NY,x,y,z,dx,0,dz,length,detailHit)?detailHit.t:length;
+  lightingFx.cone(x,y,z,dx,-.09,dz,reach,width*reach/length,col,intensity);
+}
+function tickLights(dt){
+  const radius=surfaces.radius.value;
+  lightingFx.begin(dt,camLook,radius,LAMPS,PALETTES[PAL],flashPools);
+  waterFx.shells.count=0;
+  const p=matchView?detailPilot:TK;
+  if(p&&(matchView?p.hp:!p.dead)){
+    const h=p.h,y=p.y+1.12;
+    const dx=Math.sin(h),dz=Math.cos(h);
+    for(let i=-1;i<=1;i+=2){
+      beam(p.x+.85*dx+i*.67*dz,y,p.z+.85*dz-i*.67*dx,h+i*.07,5,.96,0xffedb5,.13);
+    }
+    beam(p.x,y+.25,p.z,matchView?p.yaw:p.tYaw,9,2.4,0x85cbef,.048);
+  }
+  if(matchView){
+    if(detailPlayers)for(const player of detailPlayers){
+      if(player.hp&&player.shield&&!player.hidden)
+        waterFx.shield(player.x,player.y+.65,player.z,2.18,0x57ccff);
+    }
+  }else{
+    if(SHD.g?.visible)waterFx.shield(TK.x,TK.y+.3,TK.z,SHD.g.scale.x,0xffc15c);
+    for(const e of ENEMIES){
+      if(e.dead||e.xhide||e.g.visible===false||(e.x-camLook.x)**2+(e.z-camLook.z)**2>radius*radius)continue;
+      if(e.shell?.visible&&e.shieldR)waterFx.shield(e.x,e.y+e.hy,e.z,e.shieldR,0x77deff);
+      if(e.type==='lamp')beam(e.x,e.y+1.25,e.z,e.h,7,1.44,0xffcc79,.16);
+    }
+  }
+  lightingFx.finish();waterFx.finish();
+}
 function tickSurfaces(dt){
   if(!surfaces)return;
   surfaces.tick(dt,camLook,touchDev);
+  tickLights(dt);
   terrainDetail.expire(surfaces.clock.value,touchTile);
   for(const id of scarTiles)buildGTile(id%GTN,Math.floor(id/GTN));
   scarTiles.clear();

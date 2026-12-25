@@ -1,3 +1,6 @@
+import {WaterEffects} from '@lib/WaterEffects.js';
+import {VFXPool} from '@lib/VFXPool.js';
+import {MobileLighting,softShadows} from '@lib/MobileLighting.js';
 import {VoxelWorldGen} from '@lib/VoxelWorldGen.js';
 import {ProceduralMaterials} from '@lib/ProceduralMaterials.js';
 import {writeSightRay,injectSight} from '@lib/SightMask.js';

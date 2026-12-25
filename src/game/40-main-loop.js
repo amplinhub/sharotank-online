@@ -40,8 +40,12 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(helpOpen||ctrlOpen||TK.dead||transit||SHD.on||LOC.safe&&!TUT.fire)storyTap=0;
   weaponsUpdate(dt,(inp.fire||storyTap>now)&&(!LOC.safe||TUT.fire)&&!TK.dead&&arcOk); projUpdate(dt); predictImpact();
   navUpdate(dt); enemiesUpdate(dt); tgtUpdate(dt); arenaGlassTick(); brkUpdate(dt); bossUI(dt); dronesUpdate(dt); mlrsUpdate(dt); drvTick(dt); gibsUpdate(dt); pickupsUpdate(dt); fallersUpdate(dt); delaysUpdate(dt); holdUpdate(dt,now/1000); v9Update(dt,now/1000); v10Update(dt); v11Update(dt); v12Update(dt,now/1000);
-  enemyShadows(); campShadows(); shadowsEnd(); cratesUpdate(dt,now); sfxLUpdate(dt); campDecorUpdate(now/1000); ridesUpdate(dt); victoryFlagsUpdate(dt,now/1000); tracksUpdate(dt); shockUpdate(dt); lightsT-=dt; if(lightsT<=0){ lightsT=0.5; lightsRefresh(); } lodUpdate(dt);
-  streetFrame(dt);carsUpdate(dt); debUpdate(dt); rigidUpdate(dt); spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt); flashUpdate(dt); LINES.end();
+  enemyShadows(); campShadows(); shadowsEnd(); cratesUpdate(dt,now); sfxLUpdate(dt); campDecorUpdate(now/1000); ridesUpdate(dt); victoryFlagsUpdate(dt,now/1000); if(!particleFx)tracksUpdate(dt); shockUpdate(dt); lightsT-=dt; if(lightsT<=0){ lightsT=0.5; lightsRefresh(); } lodUpdate(dt);
+  streetFrame(dt);carsUpdate(dt); if(!particleFx)debUpdate(dt);
+  rigidUpdate(dt);
+  if(particleFx)particleFx.tick(dt,null,tracksUpdate);
+  else {spkUpdate(dt); SMOKE.update(dt); FIRE.update(dt); flashUpdate(dt);}
+  LINES.end();
   soldiersUpdate(dt,now/1000); zonesUpdate(); hqUpdate(); tutUpdate(dt,now/1000);
   T.beacon.visible=(now%1200)<600; SND.tick=Math.max(0,SND.tick-dt); SND.pk=Math.max(0,(SND.pk||0)-dt); SND.etk=Math.max(0,(SND.etk||0)-dt); SND.cl=Math.max(0,(SND.cl||0)-dt); ramCD-=dt;
   if(TK.hp<maxHP()*0.4&&!LOC.safe&&rnd()<0.25*(1-TK.hp/maxHP())+0.04){ const sm=mix3(P.dark,P.bg,0.2); SMOKE.spawn(TK.x-Math.sin(TK.h)*1.1,TK.y+1.6,TK.z-Math.cos(TK.h)*1.1,(rnd()-0.5)*0.6,1.4,(rnd()-0.5)*0.6,0.6,1.3,1.4,0.5,sm[0],sm[1],sm[2]); }
@@ -85,6 +89,7 @@ if(matchView){
       vA=sightOrigin.x<0.||length(v)<texture2D(sightDepth,vec2(ray,.5)).r+.12 ? .42*clamp((alpha-trackTime)/3.,0.,1.):0.;
     `);
     trackMat.needsUpdate=true;
+    if(particleFx)Object.assign(particleFx.tracks.material.uniforms,trackMat.uniforms);
     worldMat.onBeforeCompile=sh=>{xrInject(sh);surfaces?.inject(sh,'wall',VS);shadeSight(sh);};
     groundMat.onBeforeCompile=sh=>{surfaces?.inject(sh,'ground',VS);shadeSight(sh);};worldMat.needsUpdate=groundMat.needsUpdate=true;
     const original=grid.slice(), changed=new Set(), shells=new Map(), trails=new Map(), port=new THREE.Vector3();
@@ -251,7 +256,7 @@ if(matchView){
         waterTick(dt);tickSurfaces(dt);BLASTS.render(camera,dt);
       },
       disposeEffects(){
-        surfaces?.dispose();depths.dispose();
+        disposeDetail();depths.dispose();
         BLASTS.clear();
         for(const mark of decals)clearDecal(mark);
         decalGeometry.dispose();decalMaterial.dispose();
@@ -406,7 +411,7 @@ if(matchView){
       },
       effects(dt,shots,visible){
         BLASTS.setVisibility(visible);
-        LINES.begin();railsUpdate(dt);tracksUpdate(dt);
+        LINES.begin();railsUpdate(dt);if(!particleFx)tracksUpdate(dt);
         for(const [id,t] of trails)if(t.lines[0].t>=.35)trails.delete(id);
         const activeShells=new Set();
         for(const shot of shots){
@@ -431,15 +436,19 @@ if(matchView){
           mark.anchor.getWorldQuaternion(_q);
           mark.mesh.quaternion.setFromUnitVectors(decalZ,decalPose.copy(mark.normal).applyQuaternion(_q));
         }
-        streetFrame(dt,nearby,visible);debUpdate(dt); rigidUpdate(dt); gibsUpdate(dt); spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);
-        flashUpdate(dt,visible); LINES.end();
+        streetFrame(dt,nearby,visible);
+        if(!particleFx)debUpdate(dt);
+        rigidUpdate(dt);gibsUpdate(dt);
+        if(particleFx)particleFx.tick(dt,visible,tracksUpdate);
+        else {spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);flashUpdate(dt,visible);}
+        LINES.end();
         if(groundDirty&&performance.now()>=groundUploadAt){
           gtex.needsUpdate=true;groundDirty=0;groundUploadAt=performance.now()+200;
         }
       },
       cameraPref,
       follow(player,opponents,dt,width,height,angle,range,look,touchZoom,mouseTarget,desktop){
-        nearby=opponents;
+        nearby=opponents;detailPlayers=opponents;detailPilot=player;
         shadowsBegin();
         for(const p of opponents)if(p.hp)shadowAdd(p.x,p.z,duel?4.5:3.9,p.y-groundH(p.x,p.z),.45);
         shadowsEnd();
@@ -473,5 +482,5 @@ function dbgBoss(t){ const i=STORY.findIndex(m=>m.boss&&m.k===t); if(i<0||transi
   if(menuOpen) $('#bMenu').click(); TK.hp=Math.max(TK.hp,maxHP()); toast('Отладка · бой: '+(ENAME[t]||t)); goLocation(STORY[i].loc,DBG_SIDE[STORY[i].loc]); }
 $('#bDbg').addEventListener('click',()=>{ const r=$('#dbgBoss'); r.hidden=!r.hidden; $('#bDbg').textContent=r.hidden?'Отладка ▸':'Отладка ▾'; });
 document.querySelectorAll('#dbgBoss [data-boss]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); dbgBoss(b.dataset.boss); }));
-window.__dbg={CARS,carCount,rigids,makeRigid,rigidRay,tankVsRigids,rigidUpdate,waterRipples,projUpdate,DEB,storyCross,get fixtures(){return fixtures},get jets(){return jets},get arcsFX(){return arcsFX},ram,meiChat:()=>meiChat(),get MEI_TANK(){return MEI_TANK},get MEI_BUY(){return MEI_BUY},setAimMode:m=>{ aimMode=m; },get TRAIN(){return TRAIN},get FORD(){return FORD},get TOWER(){return TOWER},get PROT(){return PROT},get WAVE(){return WAVE},get FAIL(){return FAIL},get CAMPP(){return CAMPP},get RAGS(){return RAGS},get BUBS(){return BUBS},get CHAT(){return CHAT},get JAM(){return JAM},get MEI(){return MEI},get VOX_W(){return VOX_W},pplTank,ragStart,civDie,pplSay,chatReinf,chatTick,meiAdvice,storyKind,towerFall,CLOUD,cloudNow,cloudMerge,cloudArrive,cloudTick,LION_AIM,tankFoot,FOOT,footSet,tankContacts,tankVsPost,lampTryDodge,lampSidestep,SHRC,FLEET_FOOT,makeMechanic,makeLyingMech,mechIdle,lyingUpdate,makeTank,MD,TUT,get TUT_W1(){return TUT_W1},get TUT_TG(){return TUT_TG},tutRestart,tutHintShow,get ctrlOpen(){return ctrlOpen},get mcOpen(){return mcOpen},VFLAGS,victoryFlag,flagAmbush,get ENTRY(){return ENTRY},sfxDrumRoll,get GAMB(){return GAMB},HQ,get LAMPS(){return LAMPS},dbgWall,coverFind,coverAt,lifeTry,lifeBusy,mlrsVK,AMMO_CAP,wrapA,get PAUSED(){return PAUSED},findLock,DRV,drvKill,drvBossWin,drvSync,drvTop,drvOpen,drvTab,drvCardOpen,drvNote,medalsCheck,get MEDALS(){return MEDALS},get AVATARS(){return AVATARS},get MLRS(){return MLRS},tankStep:(dt,inp)=>tankUpdate(dt,inp),mlrsPress,rszBogies,enemyHit,enemiesLeft,droneDie,get LOC_ID(){return LOC_ID},get WEAP(){return WEAP},get BOSS(){return BOSS},ARENA,get transit(){return transit},GD,gdLaunch,gdBoom,EW,rdDie,MAG,magPress,makePickup,CDK,get gdOk(){return gdOk()},autoQ,CAS,sun,SHR,get REALSH(){return REALSH},get GTILE(){return GTILE},DYN,get qMode(){return qMode},ARM,civMake,gaitPose,makeSoldier,CIVL:CIV,GAR,losClear,navOk,CHASSIS,selectTank,SHD,STL,BEE,shieldToggle,get tank(){return tank},buildGameTank,forceWin:()=>completeMission(),killTank,STORY,MXTRA,SEEN,radioSay,openMC,zontOn,eShoot,get proj(){return proj},RDR,ART,CIV,FLG,TLS,AIMIDLE,useArt,computeFlagPoints,flagPoints,MISSIONS,missionAt,objUI,get LOCS(){return LOCS},TK,UP,ST,updateWeaponUI,get LOC(){return LOC_ID},get Q(){return Q},goLocation,openGarage,closeGarage,rebuild,explode:(x,z)=>explode(x,1,z,1.7,1,0,-1,0,'shell',null),
+window.__dbg={get detail(){return {waterFx,lightingFx,particleFx}},CARS,carCount,rigids,makeRigid,rigidRay,tankVsRigids,rigidUpdate,waterRipples,projUpdate,DEB,storyCross,get fixtures(){return fixtures},get jets(){return jets},get arcsFX(){return arcsFX},ram,meiChat:()=>meiChat(),get MEI_TANK(){return MEI_TANK},get MEI_BUY(){return MEI_BUY},setAimMode:m=>{ aimMode=m; },get TRAIN(){return TRAIN},get FORD(){return FORD},get TOWER(){return TOWER},get PROT(){return PROT},get WAVE(){return WAVE},get FAIL(){return FAIL},get CAMPP(){return CAMPP},get RAGS(){return RAGS},get BUBS(){return BUBS},get CHAT(){return CHAT},get JAM(){return JAM},get MEI(){return MEI},get VOX_W(){return VOX_W},pplTank,ragStart,civDie,pplSay,chatReinf,chatTick,meiAdvice,storyKind,towerFall,CLOUD,cloudNow,cloudMerge,cloudArrive,cloudTick,LION_AIM,tankFoot,FOOT,footSet,tankContacts,tankVsPost,lampTryDodge,lampSidestep,SHRC,FLEET_FOOT,makeMechanic,makeLyingMech,mechIdle,lyingUpdate,makeTank,MD,TUT,get TUT_W1(){return TUT_W1},get TUT_TG(){return TUT_TG},tutRestart,tutHintShow,get ctrlOpen(){return ctrlOpen},get mcOpen(){return mcOpen},VFLAGS,victoryFlag,flagAmbush,get ENTRY(){return ENTRY},sfxDrumRoll,get GAMB(){return GAMB},HQ,get LAMPS(){return LAMPS},dbgWall,coverFind,coverAt,lifeTry,lifeBusy,mlrsVK,AMMO_CAP,wrapA,get PAUSED(){return PAUSED},findLock,DRV,drvKill,drvBossWin,drvSync,drvTop,drvOpen,drvTab,drvCardOpen,drvNote,medalsCheck,get MEDALS(){return MEDALS},get AVATARS(){return AVATARS},get MLRS(){return MLRS},tankStep:(dt,inp)=>tankUpdate(dt,inp),mlrsPress,rszBogies,enemyHit,enemiesLeft,droneDie,get LOC_ID(){return LOC_ID},get WEAP(){return WEAP},get BOSS(){return BOSS},ARENA,get transit(){return transit},GD,gdLaunch,gdBoom,EW,rdDie,MAG,magPress,makePickup,CDK,get gdOk(){return gdOk()},autoQ,CAS,sun,SHR,get REALSH(){return REALSH},get GTILE(){return GTILE},DYN,get qMode(){return qMode},ARM,civMake,gaitPose,makeSoldier,CIVL:CIV,GAR,losClear,navOk,CHASSIS,selectTank,SHD,STL,BEE,shieldToggle,get tank(){return tank},buildGameTank,forceWin:()=>completeMission(),killTank,STORY,MXTRA,SEEN,radioSay,openMC,zontOn,eShoot,get proj(){return proj},RDR,ART,CIV,FLG,TLS,AIMIDLE,useArt,computeFlagPoints,flagPoints,MISSIONS,missionAt,objUI,get LOCS(){return LOCS},TK,UP,ST,updateWeaponUI,get LOC(){return LOC_ID},get Q(){return Q},goLocation,openGarage,closeGarage,rebuild,explode:(x,z)=>explode(x,1,z,1.7,1,0,-1,0,'shell',null),
   crater:(x,z)=>craterAt(x,z,1.6,0.3),sim:(n)=>{const o=[];for(let i=0;i<n;i++){tankUpdate(1/60,{throttle:1,steer:0,hb:false,joy:null,fire:false});if(i%4===0)o.push([+TK.z.toFixed(1),+TK.y.toFixed(3),+TK.pitch.toFixed(3),TK.air?1:0]);}return o;},damage:(a,dx,dz)=>damageTank(a,dx,dz,0),groundH,GATES,get gx(){return gx},get GS(){return GS},get ROADS(){return ROADS},get VS(){return VS},get,raycast,RH,get XRK(){return xrK},XR,HOLD,NAV,navPath,VEHS,pvSet,pvRender,renderer,scene,CRATES,get hitStop(){return hitStop},ENEMIES,PICKUPS,DRONES,MS,AIM,spawnEnemy,killEnemy,eRemove,LOC_STATE,toScreen,craterAt,get xr(){return XR.r.value},get wcur(){return wcur},switchWeapon};
