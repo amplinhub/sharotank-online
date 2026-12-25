@@ -120,7 +120,9 @@ const _sq=new THREE.Quaternion(), _sy=new THREE.Vector3(0,1,0);
 function shadowsBegin(){ SHP.n=0; }
 function shadowAdd(x,z,size,h,base){ if(SHP.n>=SHP.max)return;
   if(REALSH){
-    if(detailLevel===0||size<3)return;
+    if(Q==='high'){
+      if(surfaces&&(x-camLook.x)**2+(z-camLook.z)**2>surfaces.radius.value**2)return;
+    }else if(detailLevel===0||size<3)return;
     _lm.compose(_lp3.set(x,groundH(x,z)+.035,z),_q0,_ls.set(size*.93,1,size*1.04));
     SHP.mesh.setMatrixAt(SHP.n,_lm);SHP.alpha.array[SHP.n++]=.31/(1+Math.max(0,h));return;
   } const gy=groundH(x,z), L=shadowLight(x,z), I=Math.min(1.6,L[2]), lm=Math.hypot(L[0],L[1]), st=Math.min(1.4,lm)*(0.6+Math.min(2.5,Math.max(0,h))*0.35);

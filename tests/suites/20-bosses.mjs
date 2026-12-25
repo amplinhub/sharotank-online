@@ -46,8 +46,24 @@ export const tests = [
   } })),
   { name: 'krot: dig → emerge → shells do not freeze it (v27.3 regression)', slow: true, timeout: 200, async run(ctx) {
     const c = await arena(ctx, BOSSES[0]);
-    await c.js(() => { const e = __dbg.ENEMIES.find(x => x.boss); e.st = 'toPile'; e.stT = 0; e.pile = null; });
-    const dug = await c.until(() => __dbg.ENEMIES.find(x => x.boss)?.st === 'under', null, { timeout: 60000 }); assert(dug, 'Krot never dug in');
+    // This regression exercises the dig/emerge cycle and movement after shells.
+    // Use a clear lane on the junkyard instead of racing a random detour against wall time.
+    await c.js(() => {
+      const D = __dbg, e = D.ENEMIES.find(x => x.boss);
+      for (let z = 44; z <= 56; z++) {
+        if (!D.navOk(80, z, e.navR)) throw new Error('Blocked Krot test lane at z=' + z);
+      }
+      Object.assign(e, {
+        x: 80, z: 44, h: 0, vx: 0, vz: 0, path: null, goal: null, pathT: 0,
+        st: 'toPile', stT: 0, pile: { x: 80, z: 56, spot: true, r: 0 }
+      });
+    });
+    const dug = await c.until(() => {
+      const e = __dbg.ENEMIES.find(x => x.boss);
+      return e?.st === 'under' && e.digP;
+    }, null, { timeout: 60000 });
+    assert(dug && Math.hypot(dug.x - 80, dug.z - 56) <= 1.6,
+      'Krot did not dig at the target: ' + JSON.stringify(dug));
     await c.js(() => { const e = __dbg.ENEMIES.find(x => x.boss); e.stT = 13.5; e.mw = 2; });
     const up = await c.until(() => __dbg.ENEMIES.find(x => x.boss)?.st === 'roam', null, { timeout: 40000 }); assert(up, 'Krot never came back up');
     const p0 = await c.js(() => { const e = __dbg.ENEMIES.find(x => x.boss); return [e.x, e.z]; });

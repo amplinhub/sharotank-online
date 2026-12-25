@@ -481,7 +481,7 @@ function buildLamp(e){ Object.assign(e,{hp:70,maxHp:70,r:1.1,hy:0,hr:0.75,mass:1
 
 /* ---------- spawning & state ---------- */
 function saveLocState(){ if(!grid||LOC.safe) return;
-  for(const leaf of gateLeaves)for(const f of leaf.cells)if(f.up)grid[gi(f.x,f.y,f.z)]=f.m; for(const e of ENEMIES) if(e.boss||e.bossPart||e.xf||['dseg','lion'].includes(e.type)) e.__skip=true; LOC_STATE[LOC_ID]={Q,grid,HM:HM.slice(),marks:marks.slice(),lamps:LAMPS.map(l=>l.alive),cars:CARS.map(c=>c.dead),
+  for(const leaf of gateLeaves)for(const f of leaf.cells)if(f.up)grid[gi(f.x,f.y,f.z)]=f.m; for(const e of ENEMIES) if(e.boss||e.bossPart||e.xf||['dseg','lion'].includes(e.type)) e.__skip=true; LOC_STATE[LOC_ID]={Q,vs:VS,grid,HM:HM.slice(),marks:marks.slice(),lamps:LAMPS.map(l=>l.alive),cars:CARS.map(c=>c.dead),
   enemies:ENEMIES.filter(e=>!e.dead&&e.state!=='fly'&&!e.__skip).map(e=>({type:e.type,x:e.x,z:e.z,h:e.h,hp:e.hp,mod:e.mod,parts:e.parts?{...e.parts}:null,ns:!!e.noScrap,wave:!!e.wave})),
   pickups:PICKUPS.filter(p=>!p.claimed).map(p=>({kind:p.kind,x:p.x,z:p.z,value:p.value,part:p.part}))}; }
 function spawnLocEnemies(st){ if(st&&protLoc()) st=null; if(st){ for(const s of st.enemies){ const e=spawnEnemy(s.type,s.x,s.z,{mod:s.mod,h:s.h}); e.hp=s.hp; if(s.parts) e.parts=s.parts; e.noScrap=s.ns; e.wave=s.wave; }

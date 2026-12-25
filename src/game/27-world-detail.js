@@ -9,13 +9,13 @@ function shadowLight(x,z){ let lx=0,lz=0,I=0; for(const L of LIGHTS){ const dx=x
 
 /* ================= LAWNS & TEMPORARY TRACKS ================= */
 const TRK={n:matchView?8192:900,i:0,pos:null,al:null,life:null,mesh:null};
-(function(){ const n=TRK.n; TRK.pos=new Float32Array(n*12); TRK.al=new Float32Array(n*4); TRK.life=new Float32Array(n); const idx=new Uint16Array(n*6); for(let k=0;k<n;k++){ const v=k*4,o=k*6; idx[o]=v;idx[o+1]=v+1;idx[o+2]=v+2;idx[o+3]=v;idx[o+4]=v+2;idx[o+5]=v+3; }
+(function(){ const n=TRK.n; TRK.pos=new Float32Array(n*12); TRK.al=new Float32Array(n*4); TRK.life=new Float32Array(n); TRK.a0=new Float32Array(n); const idx=new Uint16Array(n*6); for(let k=0;k<n;k++){ const v=k*4,o=k*6; idx[o]=v;idx[o+1]=v+1;idx[o+2]=v+2;idx[o+3]=v;idx[o+4]=v+2;idx[o+5]=v+3; }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(TRK.pos,3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('alpha',new THREE.BufferAttribute(TRK.al,1).setUsage(THREE.DynamicDrawUsage)); g.setIndex(new THREE.BufferAttribute(idx,1));
   const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{uC:{value:new THREE.Color(0x0a1410)}},vertexShader:'attribute float alpha;varying float vA;void main(){vA=alpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'uniform vec3 uC;varying float vA;void main(){if(vA<0.01)discard;gl_FragColor=vec4(uC,vA);}'});
   TRK.mesh=new THREE.Mesh(g,mat); TRK.mesh.frustumCulled=false; TRK.mesh.renderOrder=1; scene.add(TRK.mesh); })();
 function onLawn(x,z){ const L=LOC.lawns; if(!L) return false; for(const r of L) if(x>r[0]&&x<r[2]&&z>r[1]&&z<r[3]) return true; return false; }
 function addTrack(x,z,ang,w,l,a,lifetime=14){ const k=TRK.i=(TRK.i+1)%TRK.n, p=TRK.pos, o=k*12, c=Math.cos(ang), s=Math.sin(ang), y=groundH(x,z)+0.035;
-  const pts=[[-w,-l],[w,-l],[w,l],[-w,l]]; for(let q=0;q<4;q++){ const u=pts[q][0], v=pts[q][1]; p[o+q*3]=x+u*c+v*s; p[o+q*3+1]=y; p[o+q*3+2]=z-u*s+v*c; }
+  for(let q=0;q<4;q++){ const u=q===1||q===2?w:-w, v=q<2?-l:l; p[o+q*3]=x+u*c+v*s; p[o+q*3+1]=y; p[o+q*3+2]=z-u*s+v*c; }
   if(matchView){
     const until=performance.now()/1000+lifetime;
     TRK.al.fill(until,k*4,k*4+4);
@@ -24,7 +24,7 @@ function addTrack(x,z,ang,w,l,a,lifetime=14){ const k=TRK.i=(TRK.i+1)%TRK.n, p=T
     TRK.dirty=1;
     return;
   }
-  TRK.life[k]=lifetime; TRK.a0=TRK.a0||new Float32Array(TRK.n); TRK.a0[k]=a; for(let q=0;q<4;q++) TRK.al[k*4+q]=a; TRK.dirty=2; }
+  TRK.life[k]=lifetime; TRK.a0[k]=a; for(let q=0;q<4;q++) TRK.al[k*4+q]=a; TRK.dirty=2; }
 function tracksUpdate(dt){
   if(matchView){
     const now=performance.now()/1000;
@@ -39,7 +39,8 @@ function tracksUpdate(dt){
     return;
   }
   let any=false; for(let k=0;k<TRK.n;k++){ if(TRK.life[k]<=0) continue; TRK.life[k]-=dt; const a=Math.max(0,Math.min(1,TRK.life[k]/5))*TRK.a0[k]; for(let q=0;q<4;q++) TRK.al[k*4+q]=a; any=true; }
-  if(any||TRK.dirty){ TRK.mesh.geometry.attributes.alpha.needsUpdate=true; if(TRK.dirty){ TRK.mesh.geometry.attributes.position.needsUpdate=true; TRK.dirty--; } } }
+  if(any||TRK.dirty){ TRK.mesh.geometry.attributes.alpha.needsUpdate=true; if(TRK.dirty){ TRK.mesh.geometry.attributes.position.needsUpdate=true; TRK.dirty--; } }
+  return any; }
 function tracksClear(){ TRK.used=TRK.until=TRK.i=0; TRK.life.fill(0); TRK.al.fill(0); TRK.dirty=2; }
 let trkDist=0;
 function tankTracks(dt){ trkDist+=Math.abs(TK.vF)*dt; if(trkDist<0.32||TK.air) return; trkDist=0; const ch=Math.cos(TK.h), sh=Math.sin(TK.h);
@@ -52,7 +53,7 @@ function paintLawns(){ const L=LOC.lawns; if(!L||LOC.lawnPaint===false) return; 
 
 /* ================= CURBS along painted roads (visual, no collision) ================= */
 const ROADS=[]; let curbMesh=null;
-function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.dispose(); curbMesh=null; } if(!ROADS.length) return;
+function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.dispose(); curbMesh.material.dispose(); curbMesh=null; } if(!ROADS.length) return;
   const segs=[]; const cut=(a0,a1,holes)=>{ let parts=[[a0,a1]]; for(const [h0,h1] of holes){ const nx=[]; for(const [p0,p1] of parts){ if(h1<=p0||h0>=p1){ nx.push([p0,p1]); continue; } if(h0>p0) nx.push([p0,h0]); if(h1<p1) nx.push([h1,p1]); } parts=nx; } return parts.filter(p=>p[1]-p[0]>0.6); };
   for(const r of ROADS){ for(const edge of [r.b0,r.b1]){ const holes=crossEdge(r,edge).map(o=>[o.b0+0.11,o.b1-0.11]);
     for(const [p0,p1] of cut(r.a0,r.a1,holes)) segs.push(r.v?[edge,p0,edge,p1]:[p0,edge,p1,edge]); } }
@@ -63,9 +64,14 @@ function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.d
         else { if(q[0]<g[0]-0.15||q[0]>g[2]+0.15){ nx.push(q); continue; } for(const [p0,p1] of cut(Math.min(q[1],q[3]),Math.max(q[1],q[3]),[[g[1],g[3]]])) nx.push([q[0],p0,q[2],p1]); } } parts=nx; } for(const q of parts) out.push(q); }
     segs.length=0; for(const q of out) segs.push(q); }
   const geos=[]; for(const [x0,z0,x1,z1] of segs){ const L=Math.hypot(x1-x0,z1-z0), g=new THREE.BoxGeometry(x1!==x0?L:0.22,0.14,z1!==z0?L:0.22); g.translate((x0+x1)/2,0.07,(z0+z1)/2); geos.push(g); }
-  const pos=[], nor=[]; for(const g of geos){ const gg=g.toNonIndexed(); pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); g.dispose(); gg.dispose(); }
+  const pos=[], nor=[],uv=[]; for(const g of geos){ const gg=g.toNonIndexed(); if(surfaces)uv.push(...gg.attributes.uv.array); pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); g.dispose(); gg.dispose(); }
   const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); bg.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
-  const c=mix3(P.side,[1,1,1],0.28); curbMesh=new THREE.Mesh(bg,new THREE.MeshLambertMaterial({color:new THREE.Color(c[0],c[1],c[2])})); scene.add(curbMesh); }
+  const c=mix3(P.side,[1,1,1],0.28); curbMesh=new THREE.Mesh(bg,new THREE.MeshLambertMaterial({color:new THREE.Color(c[0],c[1],c[2])}));
+  if(surfaces){
+    bg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    curbMesh.material.onBeforeCompile=sh=>surfaces.curb(sh);
+  }
+  scene.add(curbMesh); }
 
 /* ================= INTERIOR FLOORS ================= */
 const FLOORS=[];

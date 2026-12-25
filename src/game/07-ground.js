@@ -3,6 +3,7 @@ let HN=160; const HC=0.5, GT=20, HQS=0.08; let GTN=HN/GT, HM=new Float32Array(HN
 const GC=document.createElement('canvas'); GC.width=GC.height=1024; const gx=GC.getContext('2d',{willReadFrequently:true}); const GS=12.8;
 const gtex=new THREE.CanvasTexture(GC); gtex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
 const groundMat=new THREE.MeshBasicMaterial({map:gtex,vertexColors:true,side:THREE.DoubleSide});
+groundMat.onBeforeCompile=sh=>surfaces?.inject(sh,'ground',VS);
 const ground=new THREE.Group(); scene.add(ground); let GTILE=new Array(GTN*GTN).fill(null);
 const outer=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshBasicMaterial({color:0x000000})); outer.rotation.x=-Math.PI/2; outer.position.set(40,-0.6,40); scene.add(outer);
 /* v25: map size varies per district (80 m, arena districts 160 m) — everything sized by WX is re-allocated here */
@@ -22,7 +23,16 @@ function buildGTile(ti,tj){ const i0=ti*GT, j0=tj*GT, h0=HM[j0*HN+i0]; let flat=
   const PP=[], CC=[];
   const v=(x,y,z,s)=>{ PP.push(x,y,z); CC.push(s,s,s); };
   const quad=(ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,s)=>{ v(ax,ay,az,s); v(bx,by,bz,s); v(cx,cy,cz,s); v(ax,ay,az,s); v(cx,cy,cz,s); v(dx,dy,dz,s); };
-  if(flat){ const x0=i0*HC, z0=j0*HC, x1=x0+GT*HC, z1=z0+GT*HC, s=shadeTop(h0,false); quad(x0,h0,z0,x0,h0,z1,x1,h0,z1,x1,h0,z0,s); }
+  // Flat tiles share vertices on the same 0.5 m lattice as the heightmap.
+  const indices=[];
+  if(flat&&terrainDetail){
+    const s=shadeTop(h0,false);
+    for(let j=0;j<=GT;j++)for(let i=0;i<=GT;i++){
+      v((i+i0)*HC,h0,(j+j0)*HC,s);
+      const k=i+j*(GT+1),b=k+GT+1;
+      if(i<GT&&j<GT)indices.push(k,b,b+1,k,b+1,k+1);
+    }
+  }else if(flat){ const x0=i0*HC, z0=j0*HC, x1=x0+GT*HC, z1=z0+GT*HC, s=shadeTop(h0,false); quad(x0,h0,z0,x0,h0,z1,x1,h0,z1,x1,h0,z0,s); }
   else for(let j=j0;j<j0+GT;j++) for(let i=i0;i<i0+GT;i++){ const h=HM[j*HN+i], x0=i*HC, z0=j*HC, x1=x0+HC, z1=z0+HC;
     quad(x0,h,z0,x0,h,z1,x1,h,z1,x1,h,z0,shadeTop(h,h<-0.25&&inWater(x0+HC/2,z0+HC/2)));
     let n=hAt(i+1,j); if(n<h) quad(x1,h,z0,x1,h,z1,x1,n,z1,x1,n,z0,0.7);
@@ -30,7 +40,10 @@ function buildGTile(ti,tj){ const i0=ti*GT, j0=tj*GT, h0=HM[j0*HN+i0]; let flat=
     n=hAt(i,j+1); if(n<h) quad(x0,h,z1,x0,n,z1,x1,n,z1,x1,h,z1,0.84);
     n=hAt(i,j-1); if(n<h) quad(x0,h,z0,x1,h,z0,x1,n,z0,x0,n,z0,0.52); }
   const pos=new Float32Array(PP), uv=new Float32Array(PP.length/3*2); for(let k=0,q=0;k<PP.length;k+=3,q+=2){ uv[q]=PP[k]/WX; uv[q+1]=1-PP[k+2]/WZ; }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(CC),3)); g.setAttribute('uv',new THREE.BufferAttribute(uv,2)); g.computeBoundingSphere();
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(CC),3)); g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  if(indices.length)g.setIndex(indices);
+  if(terrainDetail)g.setAttribute('surfaceDetail',new THREE.BufferAttribute(terrainDetail.displace(g),4,true));
+  g.computeBoundingSphere();
   const id=tj*GTN+ti; let m=GTILE[id]; if(m){ m.geometry.dispose(); m.geometry=g; } else { m=new THREE.Mesh(g,groundMat); GTILE[id]=m; ground.add(m); }
   if(REALSH){ if(m.userData.sh) m.userData.sh.geometry=g; else { const sh=new THREE.Mesh(g,SHR); sh.receiveShadow=true; sh.renderOrder=1; m.add(sh); m.userData.sh=sh; } } else if(m.userData.sh){ m.remove(m.userData.sh); m.userData.sh=null; } }
 function hmUpdate(i0,j0,i1,j1){ const a=Math.max(0,Math.floor((i0-1)/GT)), b=Math.min(GTN-1,Math.floor((i1+1)/GT)), c0=Math.max(0,Math.floor((j0-1)/GT)), c1=Math.min(GTN-1,Math.floor((j1+1)/GT));
@@ -41,6 +54,7 @@ function craterAt(x,z,r,depth){ if(inWater(x,z)||LOC.safe) return; const R2=r*1.
   for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const d=Math.hypot((i+0.5)*HC-x,(j+0.5)*HC-z)/r, k=j*HN+i;
     if(d<1){ const nv=HM[k]-depth*(1-d*d)*(0.7+0.6*hash3(i,j,seed)); HM[k]=Math.max(-0.56,Math.floor(nv/HQS+0.25)*HQS); }
     else if(d<1.45&&hash3(i,j,seed+5)<0.5) HM[k]=Math.min(0.24,Math.round((HM[k]+depth*0.6*(1-(d-1)/0.45))/HQS)*HQS); }
+  terrainDetail?.scar(x,z,R2,false,surfaces.clock.value);
   hmUpdate(i0,j0,i1,j1);
   const n=Math.round(5+r*6);
   for(let k=0;k<n;k++){ const a=rnd()*TAU, rr=rnd()*r*0.7, s=2+rnd()*4.5, sh=0.6+rnd()*0.45;
@@ -48,7 +62,62 @@ function craterAt(x,z,r,depth){ if(inWater(x,z)||LOC.safe) return; const R2=r*1.
 function initTerrain(){ HM.fill(0); if(LOC.terrain) LOC.terrain();
   for(const [x0,z0,x1,z1] of LOC.water){ for(let j=Math.max(0,Math.floor(z0/HC));j<Math.min(HN,Math.ceil(z1/HC));j++) for(let i=Math.max(0,Math.floor(x0/HC));i<Math.min(HN,Math.ceil(x1/HC));i++){
     const e=Math.min((i+0.5)*HC-x0,x1-(i+0.5)*HC,(j+0.5)*HC-z0,z1-(j+0.5)*HC); if(e<=0) continue; const k=j*HN+i; HM[k]=Math.min(HM[k],e<0.6?-0.32:-0.62); } }
-  hmUpdate(0,0,HN-1,HN-1); }
+}
+const scarTiles=new Set();
+function touchTile(x,z){
+  for(let j=Math.max(0,Math.floor((z-1)/GT));j<=Math.min(GTN-1,Math.floor(z/GT));j++)
+    for(let i=Math.max(0,Math.floor((x-1)/GT));i<=Math.min(GTN-1,Math.floor(x/GT));i++)
+      scarTiles.add(j*GTN+i);
+}
+// Some districts paint roads directly onto the canvas instead of street().
+function paintSurfaces(){
+  if(!terrainDetail)return;
+  terrainDetail.paint(ROADS,FLOORS,LOC_ID,LOC_ID==='auto'?AUTO_BEDS:[]);
+}
+let detailPilot=null,detailPlayers=null;
+const detailHit={};
+function beam(x,y,z,angle,length,width,col,intensity){
+  const dx=Math.sin(angle),dz=Math.cos(angle);
+  if(!Number.isFinite(dx))return;
+  const reach=castGrid(get,VS,NY,x,y,z,dx,0,dz,length,detailHit)?detailHit.t:length;
+  lightingFx.cone(x,y,z,dx,-.09,dz,reach,width*reach/length,col,intensity);
+}
+function tickLights(dt){
+  const radius=surfaces.radius.value;
+  lightingFx.begin(dt,camLook,radius,LAMPS,PALETTES[PAL],flashPools);
+  waterFx.shells.count=0;
+  const p=matchView?detailPilot:TK;
+  if(p&&(matchView?p.hp:!p.dead)){
+    const h=p.h,y=p.y+1.12;
+    const dx=Math.sin(h),dz=Math.cos(h);
+    for(let i=-1;i<=1;i+=2){
+      beam(p.x+.85*dx+i*.67*dz,y,p.z+.85*dz-i*.67*dx,h+i*.07,5,.96,0xffedb5,.13);
+    }
+    beam(p.x,y+.25,p.z,matchView?p.yaw:p.tYaw,9,2.4,0x85cbef,.048);
+  }
+  if(matchView){
+    if(detailPlayers)for(const player of detailPlayers){
+      if(player.hp&&player.shield&&!player.hidden)
+        waterFx.shield(player.x,player.y+.65,player.z,2.18,0x57ccff);
+    }
+  }else{
+    if(SHD.g?.visible)waterFx.shield(TK.x,TK.y+.3,TK.z,SHD.g.scale.x,0xffc15c);
+    for(const e of ENEMIES){
+      if(e.dead||e.xhide||e.g.visible===false||(e.x-camLook.x)**2+(e.z-camLook.z)**2>radius*radius)continue;
+      if(e.shell?.visible&&e.shieldR)waterFx.shield(e.x,e.y+e.hy,e.z,e.shieldR,0x77deff);
+      if(e.type==='lamp')beam(e.x,e.y+1.25,e.z,e.h,7,1.44,0xffcc79,.16);
+    }
+  }
+  lightingFx.finish();waterFx.finish();
+}
+function tickSurfaces(dt){
+  if(!surfaces)return;
+  surfaces.tick(dt,camLook,touchDev);
+  tickLights(dt);
+  terrainDetail.expire(surfaces.clock.value,touchTile);
+  for(const id of scarTiles)buildGTile(id%GTN,Math.floor(id/GTN));
+  scarTiles.clear();
+}
 const marks=[]; let groundDirty=0;
 function R_(x,z,w,d){ gx.fillRect(x*GS,z*GS,w*GS,d*GS); }
 function gtext(t,x,z,size,color,alpha){ gx.save(); gx.globalAlpha=alpha==null?0.5:alpha; gx.fillStyle=color; gx.font=`800 ${size*GS}px Unbounded, 'Noto Sans SC', 'Arial Black', sans-serif`; gx.textAlign='center'; gx.textBaseline='middle'; gx.fillText(t,x*GS,z*GS); gx.restore(); }
@@ -126,7 +195,12 @@ function paintRoadDetail(){ const R=mulberry32(91+((LOC_ID||'').length*7)); gx.s
 function drawMark(m){ if(m.t===0){ const g=gx.createRadialGradient(m.x*GS,m.z*GS,0,m.x*GS,m.z*GS,m.r*GS); g.addColorStop(0,'rgba(4,8,16,0.62)'); g.addColorStop(0.6,'rgba(4,8,16,0.32)'); g.addColorStop(1,'rgba(4,8,16,0)');
     gx.fillStyle=g; gx.beginPath(); gx.arc(m.x*GS,m.z*GS,m.r*GS,0,TAU); gx.fill(); }
   else { gx.fillStyle=`rgb(${m.c[0]*255|0},${m.c[1]*255|0},${m.c[2]*255|0})`; const s=Math.max(1.5,m.s*GS); gx.fillRect(m.x*GS-s/2,m.z*GS-s/2,s,s); } }
-function addMark(m){ if(inWater(m.x,m.z)) return; marks.push(m); if(marks.length>1600) marks.splice(0,200); drawMark(m); groundDirty=1; }
+function addMark(m){ if(inWater(m.x,m.z)) return;
+  if(terrainDetail&&m.t===0){
+    const [x,z,X,Z]=terrainDetail.scar(m.x,m.z,Math.max(.48,m.r),matchView,surfaces.clock.value);
+    for(let j=z;j<=Z;j++)for(let i=x;i<=X;i++)touchTile(i,j);
+    return;
+  } marks.push(m); if(marks.length>1600) marks.splice(0,200); drawMark(m); groundDirty=1; }
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(grid) drawGround(); if(GAR.scene) garPalette(); });
 
 /* ---------- lamps ---------- */

@@ -13,6 +13,8 @@ function ocyl(cx,cy,cz,r,hl,yaw,pitch,roll,m,ri){ const R=Math.hypot(r,hl), a=c(
     if(Math.abs(z2)>hl||q>r2||q<i2) continue; const v=fn?m(lx,ly,z2):m; if(v>=0) put(x,y,z,v); } }
 /* half-world mirror: fortifications are built once on the first half and copied voxel-for-voxel, so both teams get the same cover */
 function mirrorHalf(axis,lamp0){
+  for(const [x,z,base,r,height] of treeSpecs.slice())
+    treeSpec(axis==='x'?WX-x:x,axis==='z'?WZ-z:z,base,r,height);
   for(const f of fixtures.slice())fixtures.push(axis==='z'?{...f,z:WZ-f.z}:{...f,x:WX-f.x}); if(axis==='z'){ const hz=NZ>>1; for(let y=0;y<NY;y++) for(let z=0;z<hz;z++){ const r=NX*(z+NZ*y); grid.copyWithin(NX*((NZ-1-z)+NZ*y),r,r+NX); } }
   else { const hx=NX>>1; for(let y=0;y<NY;y++) for(let z=0;z<NZ;z++){ const r=NX*(z+NZ*y); for(let x=0;x<hx;x++) grid[r+NX-1-x]=grid[r+x]; } }
   const n=LAMPS.length; for(let i=lamp0;i<n;i++){ const l=Object.assign({},LAMPS[i]); if(axis==='z') l.z=WZ-l.z; else l.x=WX-l.x; LAMPS.push(l); } }
@@ -69,7 +71,7 @@ function hedge(x0,z0,x1,z1,h){ box(x0,0,z0,x1,h||1.2,z1,(X,Y,Z)=>hash3(X,Y,Z)<0.
 function bigTree(x,z,R){ const tr=0.62+0.18*R(); cyl(x,z,tr+0.45,0,0.5,M.TRUNK); cyl(x,z,tr+0.2,0.5,1.1,M.TRUNK); cyl(x,z,tr,1.1,4.6,M.TRUNK);
   for(let k=0;k<5;k++){ const a=k/5*TAU+R(), L=1.2+R()*0.6; obox(x+Math.cos(a)*L*0.6,0.2,z+Math.sin(a)*L*0.6,0.22,0.22,L*0.6,Math.atan2(Math.cos(a),Math.sin(a)),0.15,0,M.TRUNK); }
   const limbs=[]; for(let k=0;k<3;k++){ const a=k/3*TAU+R()*1.2, L=2.2+R()*0.8, px=x+Math.cos(a)*L*0.5, pz=z+Math.sin(a)*L*0.5; obox(px,4.4+R()*0.5,pz,0.26,0.26,L*0.55,Math.atan2(Math.cos(a),Math.sin(a)),-0.55,0,M.TRUNK); limbs.push([x+Math.cos(a)*L,z+Math.sin(a)*L]); }
-  const cr=2.6+R()*0.6; sphere(x,6.4,z,cr,M.LEAF,0.18); for(const [lx,lz] of limbs) sphere(lx,5.7+R()*0.6,lz,cr*0.72,M.LEAF,0.22); sphere(x+(R()-0.5)*1.5,7.6,z+(R()-0.5)*1.5,cr*0.6,M.LEAF,0.25); }
+  const cr=2.6+R()*0.6; treeSpec(x,z,4.1,cr+1.3,4.6); sphere(x,6.4,z,cr,M.LEAF,0.18); for(const [lx,lz] of limbs) sphere(lx,5.7+R()*0.6,lz,cr*0.72,M.LEAF,0.22); sphere(x+(R()-0.5)*1.5,7.6,z+(R()-0.5)*1.5,cr*0.6,M.LEAF,0.25); }
 
 /* v26 helpers: free-space test on the voxel grid, scatter of small props, ride fences, plant beds */
 function vFree(x0,z0,x1,z1,h){ const a=Math.max(0,c(x0)),b=Math.min(NX-1,c(x1)),f=Math.max(0,c(z0)),g=Math.min(NZ-1,c(z1)),Y=Math.min(NY-1,c(h||1.5));
@@ -94,8 +96,8 @@ function plantBed(x0,z0,x1,z1,R,trees){ const k=0.3; box(x0,0,z0,x1,0.3,z0+k,M.M
   for(let i=0;i<n*2;i++){ const u=(ax?x0:z0)+0.9+R()*(L-1.8), w=(R()-0.5)*((ax?z1-z0:x1-x0)-1.4); const [x,z]=ax?[u,mid+w]:[mid+w,u]; if(vFree(x-0.4,z-0.4,x+0.4,z+0.4,0.6)) sphere(x,0.35,z,0.45,R()<0.35?M.BLOS:M.LEAF,0.2); } }
 function binPost(x,z){ cyl(x,z,0.32,0,0.9,M.DARK); cyl(x,z,0.36,0.9,1.0,M.METAL); }
 /* ---------- v26 props: cemetery ---------- */
-function cypress(x,z,R){ const h=4.4+R()*1.8; box(x-0.2,0,z-0.2,x+0.2,0.9,z+0.2,M.TRUNK); for(let k=0;k<6;k++){ const t=k/5, r=(0.95-0.62*t)*(0.9+R()*0.2); sphere(x,1.0+t*h*0.82,z,r,M.LEAF,0.15); } box(x-0.1,h+0.6,z-0.1,x+0.1,h+1.0,z+0.1,M.LEAF); }
-function deadTree(x,z,R){ cyl(x,z,0.55,0,0.4,M.TRUNK); cyl(x,z,0.34,0.4,3.6,M.TRUNK); for(let k=0;k<5;k++){ const a=R()*TAU, L=1.0+R()*1.0; obox(x+Math.cos(a)*L*0.45,2.2+k*0.35,z+Math.sin(a)*L*0.45,0.17,0.17,L*0.55,Math.atan2(Math.cos(a),Math.sin(a)),-0.6-R()*0.4,0,M.TRUNK); } }
+function cypress(x,z,R){ const h=4.4+R()*1.8; treeSpec(x,z,.85,.85,h); box(x-0.2,0,z-0.2,x+0.2,0.9,z+0.2,M.TRUNK); for(let k=0;k<6;k++){ const t=k/5, r=(0.95-0.62*t)*(0.9+R()*0.2); sphere(x,1.0+t*h*0.82,z,r,M.LEAF,0.15); } box(x-0.1,h+0.6,z-0.1,x+0.1,h+1.0,z+0.1,M.LEAF); }
+function deadTree(x,z,R){ treeSpec(x,z,2.2,1.8,2.3); cyl(x,z,0.55,0,0.4,M.TRUNK); cyl(x,z,0.34,0.4,3.6,M.TRUNK); for(let k=0;k<5;k++){ const a=R()*TAU, L=1.0+R()*1.0; obox(x+Math.cos(a)*L*0.45,2.2+k*0.35,z+Math.sin(a)*L*0.45,0.17,0.17,L*0.55,Math.atan2(Math.cos(a),Math.sin(a)),-0.6-R()*0.4,0,M.TRUNK); } }
 function angelStatue(x,z){ box(x-0.7,0,z-0.55,x+0.7,0.45,z+0.55,M.MID); box(x-0.5,0.45,z-0.4,x+0.5,1.25,z+0.4,M.WALL); box(x-0.3,1.25,z-0.22,x+0.3,2.45,z+0.22,M.WALL); box(x-0.4,1.25,z-0.3,x+0.4,1.55,z+0.3,M.WALL); sphere(x,2.72,z,0.26,M.WALL);
   for(const s of [-1,1]){ obox(x+s*0.5,2.25,z-0.2,0.17,0.62,0.32,0,0,s*0.45,M.WALL); obox(x+s*0.72,2.75,z-0.2,0.17,0.3,0.25,0,0,s*0.8,M.WALL); } box(x-0.3,0.9,z+0.38,x+0.3,1.05,z+0.45,M.LANT); }
 function plotFence(x0,z0,x1,z1){ const t=0.12, h=0.85, st=Math.max(0.5,2*VS); for(let x=x0;x<=x1+0.01;x+=st) for(const z of [z0,z1]) box(x-t,0,z-t,x+t,h,z+t,M.METAL); for(let z=z0+st;z<z1-0.01;z+=st) for(const x of [x0,x1]) box(x-t,0,z-t,x+t,h,z+t,M.METAL);

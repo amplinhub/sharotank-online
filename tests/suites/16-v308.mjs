@@ -110,8 +110,21 @@ export const tests = [
     const i = await c.js(() => __dbg.STORY.findIndex(m => m.title === 'Карта путей'));
     await c.js(n => { const D = __dbg; D.MS.i = n; D.MS.active = true; D.MS.prog = 0; }, i);
     await toLoc(c, 'nw', 'E');
-    const r = await c.js(() => { const D = __dbg, E = D.ENTRY, n0 = D.ENEMIES.filter(e => !e.dead && e.guard).length; D.flagAmbush(); const g = D.ENEMIES.filter(e => !e.dead && e.guard); return { n0, n: g.length, t: g.map(e => e.type), d: g.map(e => Math.round(Math.hypot(e.x - E.x, e.z - E.z))) }; });
-    assert(r.n0 === 0 && r.n === 2 && r.t.every(t => t === 'bull') && r.d.every(d => d < 20), 'ambush: ' + JSON.stringify(r));
+    const r = await c.js(() => {
+      const D = __dbg, E = D.ENTRY;
+      const guards = () => D.ENEMIES.filter(e => !e.dead && e.guard);
+      const n0 = guards().length;
+      D.flagAmbush();
+      const g = guards();
+      return {
+        n0, n: g.length, t: g.map(e => e.type),
+        d: g.map(e => Math.hypot(e.x - E.x, e.z - E.z)),
+        gap: g.length === 2 ? Math.hypot(g[0].x - g[1].x, g[0].z - g[1].z) : 0,
+        atHome: g.every(e => e.x === e.home.x && e.z === e.home.z)
+      };
+    });
+    assert(r.n0 === 0 && r.n === 2 && r.t.every(t => t === 'bull') &&
+      r.d.every(d => d <= 19) && r.gap >= 2.8 && r.atHome, 'ambush: ' + JSON.stringify(r));
   } },
   { name: 'luna park on «Выс»: swing rides and carousel spin', timeout: 150, async run(ctx) {
     const c = await client({ name: 'rides', quality: 'high' }); ctx.clients.push(c);
