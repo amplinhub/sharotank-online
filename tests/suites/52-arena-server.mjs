@@ -39,6 +39,7 @@ export const tests=[{name:'постоянные комнаты через мен
     let lastSnapshot,lastInput,respawnRequest;
     await p.addInitScript(()=>{
       if(!location.hash){
+        localStorage.setItem('sharotank_gfx_v1',JSON.stringify({mode:'auto',q:'high',locked:true}));
         localStorage.setItem('sharotank_drv_v2',JSON.stringify({nick:'Первый',pin:'1234',av:2}));
         const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
         let death;

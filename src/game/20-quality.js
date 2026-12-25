@@ -20,8 +20,19 @@ const AQ={phase:'calib',s:[],t:0,fr:0,skip:3,locked:false,up:false,from:null,bas
 function gfxLoad(){ try{ const d=JSON.parse(localStorage.getItem(GFX_KEY)||'null'); if(!d) return null; if(d.mode&&d.mode!=='auto'&&QUALITY[d.mode]) qMode=d.mode; AQ.locked=!!d.locked; if(d.q&&QUALITY[d.q]&&d.mode==='auto') AQ.phase='watch'; return d; }catch(_){ return null; } }
 function gfxSave(){ try{ localStorage.setItem(GFX_KEY,JSON.stringify({mode:qMode,q:Q,locked:AQ.locked})); }catch(_){} }
 function aqReset(skip){ AQ.s.length=0; AQ.t=0; AQ.fr=0; AQ.skip=skip==null?2.5:skip; }
-function aqSet(q,msg){ saveLocState(); rebuild(q); toast(msg); aqReset(3); gfxSave(); }
-/* review: a quality switch rebuilds the whole level (enemies included) — never during a boss fight or near enemies */
+// Preserve the live simulation, including voxel pitch, shots and AI.
+function switchRenderQuality(q){
+  if(!grid||Q===q)return;
+  Q=q;shadowCfg();bindSurfaces();
+  paintSurfaces();
+  for(let i=0;i<chunks.length;i++)if(chunks[i].mesh)buildChunk(i);
+  hmUpdate(0,0,HN-1,HN-1);
+  buildCurbs();
+  if(LOC_ID==='camp')for(const b of CDK.bend||[])if(b.crown)campBranches(b);
+  setBasePR(Math.min(window.devicePixelRatio||1,QUALITY[q].dpr));resize();
+}
+function aqSet(q,msg){ switchRenderQuality(q); toast(msg); aqReset(3); gfxSave(); }
+/* review: avoid automatic graphics uploads during a boss fight or near enemies */
 function aqCalm(){ if(LOC.safe) return true; for(const e of ENEMIES) if(e.boss&&!e.dead) return false; for(const e of ENEMIES) if(!e.dead&&Math.hypot(e.x-TK.x,e.z-TK.z)<30) return false; return true; }
 function autoQ(rdt){ if(qMode!=='auto'||!ready||transit||document.hidden) return; if(AQ.skip>0){ AQ.skip-=rdt; return; }
   AQ.t+=rdt; AQ.fr++; if(AQ.t<1) return; AQ.s.push(AQ.fr/AQ.t); AQ.t=0; AQ.fr=0; if(AQ.s.length>12) AQ.s.shift();
@@ -34,7 +45,7 @@ function autoQ(rdt){ if(qMode!=='auto'||!ready||transit||document.hidden) return
   if((steady||fast)&&DYN.scale>=0.999&&aqCalm()){ AQ.from=Q; AQ.base=med; AQ.up=true; aqSet(Q_ORD[qi+1],`Авто: стабильно ${Math.round(med)} FPS → ${QUALITY[Q_ORD[qi+1]].label}`); } }
 function setQualityUI(){ const bs=[...document.querySelectorAll('#qseg button')]; bs.forEach(b=>b.classList.toggle('on',b.dataset.q===qMode)); $('#qseg').style.setProperty('--qi',String(Math.max(0,bs.findIndex(b=>b.dataset.q===qMode)))); }
 document.querySelectorAll('#qseg button').forEach(b=>b.addEventListener('click',()=>{ const q=b.dataset.q; qMode=q; setQualityUI();
-  if(q==='auto'){ AQ.locked=false; AQ.up=false; AQ.phase='watch'; aqReset(1); toast('Авто: подбираю качество по FPS'); } else { AQ.up=false; if(q!==Q){ saveLocState(); rebuild(q); toast('Качество: '+QUALITY[q].label+' · район пересобран'); } } gfxSave(); }));
+  if(q==='auto'){ AQ.locked=false; AQ.up=false; AQ.phase='watch'; aqReset(1); toast('Авто: подбираю качество по FPS'); } else { AQ.up=false; if(q!==Q){ switchRenderQuality(q); toast('Качество: '+QUALITY[q].label); } } gfxSave(); }));
 /* v29.2: secret debug — 5 quick taps on «Выс» (within 2 s) give 5000 scrap */
 const DBG_TAPS=[]; $('#qseg button[data-q="high"]').addEventListener('click',()=>{ const t=performance.now(); DBG_TAPS.push(t); while(DBG_TAPS.length&&t-DBG_TAPS[0]>2000) DBG_TAPS.shift();
   if(DBG_TAPS.length>=5){ DBG_TAPS.length=0; ST.scrap+=5000; save(); sfxBuy(); toast('Отладка: +5000 лома'); } });

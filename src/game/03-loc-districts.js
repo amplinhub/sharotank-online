@@ -132,6 +132,7 @@ function paifang(cx,z){ for(const [dx,hh] of [[-3.6,5.2],[3.6,5.2],[-6.4,3.8],[6
   glyphSign(cx-1.6,3.85,z+0.3,z+0.6,'田',false,M.DARK,M.NEON);
   lantern(cx-2.2,3.9,z+0.6,true,false); lantern(cx+2.2,3.9,z+0.6,true,false); }
 function bamboo(x,z,R){ for(let k=0;k<8;k++){ const bx=x+(R()-0.5)*2.8, bz=z+(R()-0.5)*2.8, h=5+R()*4, s=Math.max(2,Math.round(1.2/VS));
+  treeSpec(bx,bz,h-.65,.85,1.35);
   box(bx-VS/2,0,bz-VS/2,bx+VS/2,h,bz+VS/2,(X,Y,Z)=>(Y%s===0)?M.TRUNK:M.LEAF); sphere(bx+(R()-0.5)*0.8,h,bz+(R()-0.5)*0.8,0.85,M.LEAF,0.4); } }
 function haystack(x,z){ cyl(x,z,1.1,0,1.0,M.HAY); cyl(x,z,0.8,1.0,1.8,M.HAY); cyl(x,z,0.45,1.8,2.4,M.HAY); box(x-0.08,2.4,z-0.08,x+0.08,2.8,z+0.08,M.TRUNK); }
 function well(x,z){ cyl(x,z,0.9,0,0.9,M.MID,0.3); box(x-1.0,0,z-0.12,x-0.8,2.2,z+0.12,M.WOOD); box(x+0.8,0,z-0.12,x+1.0,2.2,z+0.12,M.WOOD);
@@ -142,7 +143,7 @@ function cart(x,z){ box(x-1.0,0.6,z-0.7,x+1.0,0.9,z+0.7,M.WOOD); box(x-1.0,0.9,z
   box(x-0.5,0,z-0.85,x+0.1,1.1,z-0.75,M.WOOD); box(x-0.5,0,z+0.75,x+0.1,1.1,z+0.85,M.WOOD); box(x+1.0,0.7,z-0.08,x+2.6,0.82,z+0.08,M.WOOD); box(x-0.8,0.9,z-0.5,x+0.6,1.6,z+0.5,M.HAY); }
 const VROAD=[[40,0],[40,15],[33,27],[35,41],[46,53],[44,67],[40,80]];
 function roadAt(z){ for(let i=0;i<VROAD.length-1;i++){ const a=VROAD[i], b=VROAD[i+1]; if(z>=a[1]&&z<=b[1]){ const t=(z-a[1])/(b[1]-a[1]); return a[0]+(b[0]-a[0])*t; } } return 40; }
-function willow(x,z,R){ const t=Math.max(VS,0.4)/2; box(x-t,0,z-t,x+t,3.2,z+t,M.TRUNK); sphere(x,3.8,z,1.6,M.LEAF,0.25);
+function willow(x,z,R){ treeSpec(x,z,3,1.6,2); const t=Math.max(VS,0.4)/2; box(x-t,0,z-t,x+t,3.2,z+t,M.TRUNK); sphere(x,3.8,z,1.6,M.LEAF,0.25);
   for(let k=0;k<14;k++){ const a=R()*TAU, r=0.8+R()*0.75, sx=x+Math.cos(a)*r, sz=z+Math.sin(a)*r, y1=1.2+R()*1.3; box(sx-VS/2,y1,sz-VS/2,sx+VS/2,3.9,sz+VS/2,M.LEAF); } }
 
 /* ================= LOCATION: WATER TOWN (east) ================= */

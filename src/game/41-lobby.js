@@ -15,7 +15,7 @@ window.__lb=LB;
 function makeArenaTank(color,quality,tank='base',upgrade){
   return makeTank(quality==='high',{tank,engine:0,armor:0,cal:0,load:0,stab:0,rk:1,...(upgrade?{[upgrade]:1,markUpgrade:true}:{}),skin:{...TANK_SKIN,turret:color}});
 }
-if(!matchView) setupArena({getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput,social:{
+if(!matchView) setupArena({getQuality:()=>Q,getPilotName:()=>DRV.nick,touch:TCH,resetTouch:resetTouchInput,social:{
   account:()=>DRV.nick,friend:nick=>DRV.friends.includes(nick),setFriend:(nick,on)=>drvMatchFriend(nick,on),
   open:nick=>drvMatchOpen(nick),close:()=>drvClose(),avatar:index=>avSvg(index),
   ticket:connection=>drvMatchTicket(connection),

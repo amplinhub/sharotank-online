@@ -1,3 +1,6 @@
+import {VoxelWorldGen} from '@lib/VoxelWorldGen.js';
+import {ProceduralMaterials} from '@lib/ProceduralMaterials.js';
+import {writeSightRay,injectSight} from '@lib/SightMask.js';
 import {predictedGrid} from '@lib/../net/match-prediction.js';
 import {setupReview} from '@lib/../net/review.js';
 /* Заголовок склейки: что игра берёт из настоящих модулей src/lib (tools/vite-game-concat.js кладёт этот файл первым).

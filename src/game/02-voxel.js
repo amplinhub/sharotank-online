@@ -7,7 +7,13 @@ function get(x,y,z){ return (x<0||y<0||z<0||x>=NX||y>=NY||z>=NZ)?0:grid[x+NX*(z+
 function put(x,y,z,m){ if(x<0||y<0||z<0||x>=NX||y>=NY||z>=NZ) return; grid[x+NX*(z+NZ*y)]=m; }
 const c = v => Math.round(v/VS);
 function dirtyAdd(cx,cy,cz){ if(cx<0||cy<0||cz<0||cx>=CX||cy>=CY||cz>=CZ) return; dirty.add(cx+CX*(cz+CZ*cy)); }
-function markDirty(x,y,z){ const cx=(x/CS)|0, cy=(y/CS)|0, cz=(z/CS)|0; dirtyAdd(cx,cy,cz);
+function markDirty(x,y,z){
+  if(surfaces&&!get(x,y,z)){
+    const id=gi(x,y,z);
+    surfaces.removed.delete(id);
+    surfaces.removed.set(id,surfaces.clock.value+30);
+  }
+  const cx=(x/CS)|0, cy=(y/CS)|0, cz=(z/CS)|0; dirtyAdd(cx,cy,cz);
   const lx=x-cx*CS, ly=y-cy*CS, lz=z-cz*CS;
   if(lx===0)dirtyAdd(cx-1,cy,cz); else if(lx===CS-1)dirtyAdd(cx+1,cy,cz);
   if(ly===0)dirtyAdd(cx,cy-1,cz); else if(ly===CS-1)dirtyAdd(cx,cy+1,cz);
@@ -96,7 +102,7 @@ function streetLamp(x,z,dx,dz,colr){ fixtures.push({x,z}); const t=Math.max(VS,0
 function lantern(x,y,z,big,noPool){ const r=big?0.38:0.27; box(x-0.04,y+r*0.6,z-0.04,x+0.04,y+r+0.55,z+0.04,M.DARK); sphere(x,y,z,r,M.LANT);
   LAMPS.push({x,y,z,r:big?2.4:1.7,col:'neon',size:big?2.2:1.5,pool:!noPool&&y<4.5}); }
 function tree(x,z,R,blossom){ box(x-0.75,0,z-0.75,x+0.75,0.4,z+0.75,M.MID); const t=Math.max(VS,0.36)/2; box(x-t,0.4,z-t,x+t,2.6,z+t,M.TRUNK);
-  const r=1.2+0.35*R(), mm=blossom?M.BLOS:M.LEAF; sphere(x,3.25,z,r,mm,0.22); sphere(x+0.55,2.85,z+0.35,r*0.62,mm,0.3); }
+  const r=1.2+0.35*R(), mm=blossom?M.BLOS:M.LEAF; treeSpec(x,z,2.4,r,2); sphere(x,3.25,z,r,mm,0.22); sphere(x+0.55,2.85,z+0.35,r*0.62,mm,0.3); }
 function bench(x,z){ box(x-0.85,0.42,z-0.22,x+0.85,0.55,z+0.22,M.FURN); box(x-0.85,0.55,z-0.24,x+0.85,1.0,z-0.1,M.FURN);
   box(x-0.75,0,z-0.18,x-0.6,0.42,z+0.18,M.METAL); box(x+0.6,0,z-0.18,x+0.75,0.42,z+0.18,M.METAL); }
 function chair(x,z,dir){ box(x-0.25,0.42,z-0.25,x+0.25,0.52,z+0.25,M.FURN); box(dir>0?x-0.3:x+0.2,0.52,z-0.25,dir>0?x-0.2:x+0.3,1.0,z+0.25,M.FURN);

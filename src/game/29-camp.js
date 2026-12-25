@@ -22,6 +22,30 @@ function bendUpdate(dt){ dt=Math.min(dt,0.05); for(const b of CDK.bend){ const d
     if(near){ const k=clamp((b.R+1.4-d)/(b.R+0.4),0,1)*b.max; tx=dx/d*k; tz=dz/d*k; if(b.sh>2&&d<1.9){ const sl=Math.exp(-dt*1.6*(1-d/1.9)); TK.vx*=sl; TK.vz*=sl; } /* v30.12: the tank rolls over a tree (it bends away) but is held back a little */ if(!b.hit&&k>0.25){ b.hit=true; sNz(0.3,'bandpass',1800,0.6,0.05); for(let i=0;i<5;i++) debSpawn(b.x,0.6+rnd()*1.5,b.z,(rnd()-0.5)*3,1+rnd()*2,(rnd()-0.5)*3,P.foliage[0],P.foliage[1],P.foliage[2],0.08+rnd()*0.06); } } else b.hit=false;
     const kk=near?60:14, cc=near?12:2.6; b.vx+=((tx-b.ax)*kk-b.vx*cc)*dt; b.vz+=((tz-b.az)*kk-b.vz*cc)*dt; b.ax+=b.vx*dt; b.az+=b.vz*dt; b.g.rotation.set(b.az,0,-b.ax); } }
 function campDecoClear(){ CDK.push=null; CDK.shG=null; CDK.lights=null; CDK.gen=null; if(CDK.fleet){ for(const T of CDK.fleet) disposeTank(T); CDK.fleet=null; } if(CDK.g){ scene.remove(CDK.g); CDK.g.traverse(o=>{ if(o.isMesh&&o.userData.own) o.geometry.dispose(); }); } CDK.g=null; CDK.aa=null; CDK.bend=null; CDK.sock=null; CDK.term=null; CDK.beacons.length=0; }
+// Bendable camp trees are not on the destruction grid. Bake one additional
+// mesh per crown in local space, parented to the existing spring.
+function campBranches(b){
+  if(b.limbs){
+    b.g.remove(b.limbs);b.limbs.geometry.dispose();b.limbs=null;
+  }
+  if(!terrainDetail)return;
+  const cells=new Set(),vs=.13;
+  terrainDetail.tree(b.x,b.z,b.crown-.55,1.05,1.6,vs,(key,d)=>{if(d)cells.add(key);});
+  const pos=[],offsets=[1,-1,1048576,-1048576,1024,-1024];
+  for(const key of cells){
+    const x=key%1024,z=(key>>10)%1024,y=key>>20;
+    if(y*vs<b.crown-.7)continue;
+    for(let f=0;f<6;f++)if(!cells.has(key+offsets[f])){
+      const v=FACES[f][3];
+      for(const i of [0,3,6,0,6,9])pos.push((x+v[i])*vs-b.x,(y+v[i+1])*vs,(z+v[i+2])*vs-b.z);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.computeVertexNormals();
+  b.limbs=new THREE.Mesh(geo,b.bark);b.limbs.userData.own=true;
+  b.g.add(b.limbs);
+}
 function campDecoBuild(){ campDecoClear(); if(LOC_ID!=='camp') return; const tier=Q==='low'?0:Q==='med'?1:2, G=new THREE.Group(); CDK.g=G; scene.add(G);
   const W=cdMat('w',0xd9d6cc), Gy=cdMat('g',0x5c656e), D=cdMat('d',0x22282e), A=cdMat('a',0x4f6b58), Y=cdMat('y',0xffb53a), R=cdMat('r',0xff3b30,true), Bl=cdMat('b',0x6fd0ff,true), Cu=cdMat('cu',0xb87a3a);
   const x0=59, z0=25, h=3.6, top=h+5+1.9;
@@ -45,14 +69,15 @@ function campDecoBuild(){ campDecoClear(); if(LOC_ID!=='camp') return; const tie
   { const fo=mix3(P.foliage,[0.2,0.42,0.24],0.38), tr=P.trunk, FM=[1.05,1.3,1.6].map((k,i)=>cdMat('fo'+i+PAL,new THREE.Color(Math.min(1,fo[0]*k),Math.min(1,fo[1]*k),Math.min(1,fo[2]*k)).getHex())), TM=cdMat('tr'+PAL,new THREE.Color(tr[0]*1.2,tr[1]*1.2,tr[2]*1.2).getHex()); CDK.bend=[]; CDK.shG=[];
     const ICO=CDG.ico||(CDG.ico=new THREE.IcosahedronGeometry(0.5,0)), DOD=CDG.dod||(CDG.dod=new THREE.DodecahedronGeometry(0.5,0)), TRK=CDG.trk||(CDG.trk=new THREE.CylinderGeometry(0.11,0.2,1,8)), BR=CDG.br||(CDG.br=new THREE.CylinderGeometry(0.035,0.07,1,6).translate(0,0.5,0));
     const mk=(x,z,kind,sd,free)=>{ if(!free){ const m=kind==='tree'?1.0:0.55; let ok=false; for(const r of LOC.lawns||[]) if(x>r[0]+m&&x<r[2]-m&&z>r[1]+m&&z<r[3]-m) ok=true; if(!ok) return; } const g=new THREE.Group(); g.position.set(x,0,z); G.add(g); const r=n=>{ sd=(sd*9301+49297)%233280; return sd/233280; };
-      if(kind==='tree'){ const H=2.3+r()*0.6;
+      let crown=0;
+      if(kind==='tree'){ const H=2.3+r()*0.6; crown=H;
         cdP(g,TRK,TM,0,H/2,0,1.6,H,1.6);
         if(tier>=2){ for(let k=0;k<4;k++){ const a=k/4*TAU+r(); cdP(g,BR,TM,Math.cos(a)*0.18,0.05,Math.sin(a)*0.18,0.9,0.35,0.9,false,Math.sin(a)*1.2,0,-Math.cos(a)*1.2); }
           for(let k=0;k<3;k++){ const a=k/3*TAU+r()*0.8, b=cdP(g,BR,TM,0,H*(0.55+k*0.12),0,1,1.1,1); b.rotation.set(Math.sin(a)*0.95,0,-Math.cos(a)*0.95); } }
         const n=tier>=2?11:tier?7:5; for(let k=0;k<n;k++){ const lay=k/n, a=r()*TAU, rr=k?(0.45+r()*0.55)*(1-lay*0.35):0, s_=k?(0.95+r()*0.55)*(1-lay*0.3):1.75;
           cdP(g,k%3?ICO:DOD,FM[k===0?1:(r()*3)|0],Math.cos(a)*rr,H+0.35+lay*1.15+r()*0.25,Math.sin(a)*rr,s_*1.25,s_*1.05,s_*1.25,false,r()*1.5,r()*1.5,r()*1.5); } }
       else { const n=tier>=2?7:5; for(let k=0;k<n;k++){ const a=r()*TAU, rr=k?0.28+r()*0.38:0, s_=k?0.5+r()*0.32:0.85; cdP(g,ICO,FM[(r()*3)|0],Math.cos(a)*rr,s_*0.42+(k?0.05:0.1),Math.sin(a)*rr,s_*1.15,s_*0.9,s_*1.15,false,0,r()*1.5,0); } }
-      CDK.shG.push(g); CDK.bend.push({g,x,z,R:kind==='tree'?1.9:1.35,max:kind==='tree'?1.05:1.3,ax:0,az:0,vx:0,vz:0,hit:false,sh:kind==='tree'?2.8:1.5}); };
+      CDK.shG.push(g); CDK.bend.push({g,x,z,crown,bark:TM,R:kind==='tree'?1.9:1.35,max:kind==='tree'?1.05:1.3,ax:0,az:0,vx:0,vz:0,hit:false,sh:kind==='tree'?2.8:1.5}); if(crown)campBranches(CDK.bend.at(-1)); };
     let sd=7; for(const [x,z] of [[30,30],[50,46],[30,49],[52,52]]) mk(x,z,'tree',sd+=13);
     for(const [x,z] of CAMP_TREES) mk(x,z,'tree',sd+=11,true); /* v30.3: where the lamp posts stood */
     /* v30.8: the bushes of the middle «lawn» (x 36.5–43.5) stood on the main road — gone */

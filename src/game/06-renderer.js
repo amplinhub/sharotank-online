@@ -30,10 +30,10 @@ function xrInject(sh){ sh.uniforms.uTP=XR.p; sh.uniforms.uTR=XR.r; sh.uniforms.u
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vVZ;varying vec3 vVP;').replace('#include <project_vertex>','#include <project_vertex>\nvVZ=-mvPosition.z;vVP=mvPosition.xyz;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vVZ;varying vec3 vVP;uniform vec2 uTP;uniform float uTR;uniform float uTZ;uniform vec4 uXE[4];')
     .replace('void main() {','void main() {\n float xW=0.0; if(uTR>0.0||uXE[0].z>0.0||uXE[1].z>0.0||uXE[2].z>0.0||uXE[3].z>0.0){ vec3 xn=normalize(cross(dFdx(vVP),dFdy(vVP))); vec3 xu=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); xW=abs(dot(xn,xu))<0.6?1.0:0.0; }\n if(uTR>0.0&&vVZ<uTZ-1.3+xW*4.3){ float e=length(gl_FragCoord.xy-uTP)/uTR; if(e<1.0){ float th=smoothstep(0.62,1.0,e); float bay=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.0,4.0)/4.0+0.125; if(bay>th) discard; } }\n for(int i=0;i<4;i++){ vec4 q=uXE[i]; if(q.z>0.0&&vVZ<q.w-1.0+xW*3.0){ float e=length(gl_FragCoord.xy-q.xy)/q.z; if(e<1.0){ float th=smoothstep(0.55,1.0,e); float bay=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.0,4.0)/4.0+0.125; if(bay>th) discard; } } }'); }
-worldMat.onBeforeCompile=xrInject;
+worldMat.onBeforeCompile=sh=>{ xrInject(sh); surfaces?.inject(sh,'wall',VS); };
 /* v30.11: the shadow overlay on chunks (HIGH) is cut by the same see-through circles — before, its shadowed faces stacked up into a black disc over the tank behind tall buildings */
 const SHRC=new THREE.ShadowMaterial({opacity:0.4,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
-SHRC.onBeforeCompile=sh=>{ SHR.onBeforeCompile(sh); xrInject(sh); };
+SHRC.onBeforeCompile=sh=>{ SHR.onBeforeCompile(sh); xrInject(sh); surfaces?.inject(sh,'shadow',VS); };
 const litMat=new THREE.MeshLambertMaterial({vertexColors:true});
 function radialTex(inner){ const cv=document.createElement('canvas'); cv.width=cv.height=128; const g=cv.getContext('2d');
   const gr=g.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(inner||0.25,'rgba(255,255,255,0.45)'); gr.addColorStop(1,'rgba(255,255,255,0)');
@@ -42,6 +42,54 @@ const TEX_R=radialTex(0.2), TEX_SOFT=radialTex(0.55);
 const EXTRAS=[];
 function addExtra(o){ scene.add(o); EXTRAS.push(o); return o; }
 
+// Keep generator arguments only on low presets. Never modify gameplay voxels.
+const treeSpecs=[];
+function treeSpec(...args){ treeSpecs.push(args); }
+let surfaces=null,terrainDetail=null,faceData=null;
+function bindSurfaces(){
+  scarTiles.clear();
+  surfaces?.dispose();
+  surfaces=null;terrainDetail=null;faceData=null;
+  if(Q==='high'){
+    surfaces=new ProceduralMaterials();
+    terrainDetail=new VoxelWorldGen();
+    terrainDetail.reset(HN,HC);
+    for(const spec of treeSpecs)terrainDetail.tree(...spec,VS);
+    faceData=new Uint8Array(65536);
+  }
+  for(const mat of [worldMat,SHRC,groundMat]){
+    // Three r128 caches the uniforms along with the shader program.
+    // Drop stale texture references even on high -> high map changes.
+    mat.dispose();
+    mat.defines={...mat.defines,HIGH_SURFACE:surfaces?1:0};
+    mat.needsUpdate=true;
+  }
+}
+const surfaceKinds=new Uint8Array(MD.length);
+for(const m of [M.MID,M.DARK,M.WALL,M.METAL,M.RUST,M.WOOD])surfaceKinds[m]=1;
+surfaceKinds[M.TILE]=2;surfaceKinds[M.ROOF]=3;
+surfaceKinds[M.LEAF]=surfaceKinds[M.BLOS]=4;
+surfaceKinds[M.NEON]=surfaceKinds[M.BILL]=surfaceKinds[M.PANEL]=5;
+function storeFace(n,m,x,y,z,F,nx,ny,nz){
+  if(n*16===faceData.length){
+    const next=new Uint8Array(faceData.length*2);
+    next.set(faceData);faceData=next;
+  }
+  // Coordinates follow the same tangent axes as the fragment shader.
+  const k=surfaceKinds[m];
+  let bits=0;
+  if(k>=1&&k<=3){
+    if(F[0])bits=(!get(x,y,z-1)?1:0)|(!get(x,y,z+1)?4:0);
+    else bits=(!get(x-1,y,z)?1:0)|(!get(x+1,y,z)?4:0);
+    if(F[1])bits|=(!get(x,y,z-1)?2:0)|(!get(x,y,z+1)?8:0);
+    else bits|=(!get(x,y-1,z)?2:0)|(!get(x,y+1,z)?8:0);
+  }
+  const expiry=surfaces.removed.size&&nx>=0&&nx<NX&&nz>=0&&nz<NZ&&ny<NY?
+    Math.min(65535,Math.round(surfaces.removed.get(gi(nx,ny,nz))||0)):0;
+  for(let i=n*16;i<n*16+16;i+=4){
+    faceData[i]=k;faceData[i+1]=bits;faceData[i+2]=expiry&255;faceData[i+3]=expiry>>8;
+  }
+}
 /* ---------- mesher ---------- */
 const FACES=[[1,0,0,[1,0,0,1,1,0,1,1,1,1,0,1]],[-1,0,0,[0,0,1,0,1,1,0,1,0,0,0,0]],[0,1,0,[0,1,0,0,1,1,1,1,1,1,1,0]],
   [0,-1,0,[0,0,0,1,0,0,1,0,1,0,0,1]],[0,0,1,[1,0,1,1,1,1,0,1,1,0,0,1]],[0,0,-1,[0,0,0,0,1,0,1,1,0,1,0,0]]];
@@ -58,7 +106,13 @@ function buildChunk(ci){ const ch=chunks[ci]; const cy=Math.floor(ci/(CX*CZ)), r
       for(let x=x0;x<x1;x++,i++){ const m=grid[i]; if(!m) continue; const md=MD[m]; if(md.inv) continue; let cd=false;
         for(let f=0;f<6;f++){ const F=FACES[f], nx=x+F[0], ny=y+F[1], nz=z+F[2]; if(ny<0) continue;
           if(nx>=0&&nx<NX&&ny<NY&&nz>=0&&nz<NZ){ const g2=grid[nx+NX*(nz+NZ*ny)]; if(g2&&!MD[g2].inv) continue; }
-          if(!cd){ matRGB(m,x,y,z,col); cd=true; }
+          if(!cd){
+            const limb=terrainDetail&&(m===M.LEAF||m===M.BLOS||m===M.TRUNK)?terrainDetail.foliage(x,y,z):0;
+            matRGB(limb===1?M.TRUNK:m,x,y,z,col);
+            if(limb===2)for(let j=0;j<3;j++)col[j]*=1.23;
+            cd=true;
+          }
+          if(surfaces)storeFace(nf,m,x,y,z,F,nx,ny,nz);
           const s=md.glow?GSH[f]:SH[f]*ao; const r=Math.min(255,col[0]*s*255)|0, g=Math.min(255,col[1]*s*255)|0, b=Math.min(255,col[2]*s*255)|0;
           if((nf+1)*12>sP.length) ensure(nf+1); const v=F[3], o=nf*12;
           for(let k=0;k<4;k++){ const q=o+k*3; sP[q]=(x+v[k*3])*VS; sP[q+1]=(y+v[k*3+1])*VS; sP[q+2]=(z+v[k*3+2])*VS; sC[q]=r; sC[q+1]=g; sC[q+2]=b; }
@@ -67,8 +121,9 @@ function buildChunk(ci){ const ch=chunks[ci]; const cy=Math.floor(ci/(CX*CZ)), r
   if(!nf) return;
   const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(sP.slice(0,nf*12),3));
   geo.setAttribute('color',new THREE.BufferAttribute(sC.slice(0,nf*12),3,true)); geo.setIndex(new THREE.BufferAttribute(idxFor(nf),1));
+  if(surfaces)geo.setAttribute('surfaceDetail',new THREE.BufferAttribute(faceData.slice(0,nf*16),4));
   geo.boundingSphere=ch.sphere;
-  if(ch.mesh) ch.mesh.geometry=geo; else { ch.mesh=new THREE.Mesh(geo,worldMat); ch.mesh.matrixAutoUpdate=false; scene.add(ch.mesh); } if(REALSH&&Q==='high') ch.mesh.castShadow=true;
+  if(ch.mesh) ch.mesh.geometry=geo; else { ch.mesh=new THREE.Mesh(geo,worldMat); ch.mesh.matrixAutoUpdate=false; scene.add(ch.mesh); } ch.mesh.castShadow=REALSH&&Q==='high';
   if(REALSH&&Q==='high'){ if(ch.smesh) ch.smesh.geometry=geo; else { ch.smesh=new THREE.Mesh(geo,SHRC); ch.smesh.matrixAutoUpdate=false; ch.smesh.receiveShadow=true; ch.smesh.renderOrder=1; scene.add(ch.smesh); } } else if(ch.smesh){ scene.remove(ch.smesh); ch.smesh=null; } }
 function meshLocal(lg,sx,sy,sz,mn){ let nf=0; const hx_=sx/2,hy=sy/2,hz=sz/2;
   for(let y=0;y<sy;y++)for(let z=0;z<sz;z++)for(let x=0;x<sx;x++){ const m=lg[x+sx*(z+sz*y)]; if(!m) continue; let cd=false;

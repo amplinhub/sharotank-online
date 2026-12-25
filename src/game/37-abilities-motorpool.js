@@ -92,7 +92,10 @@ function railSegment(w,muz,mdir,L0,seen,first){
     const reflected=mdir.clone();reflected.y=-reflected.y;
     railSegment(w,new THREE.Vector3(ex,ey+.025,ez),reflected,L0-L,seen,false);
     return;
-  }else if(L<L0) explode(ex,ey,ez,w.radius*0.8,w.power,mdir.x,mdir.y,mdir.z,'shell',null,0,null,1);
+  }else if(L<L0){
+    surfaces?.hit(ex,ey,ez);
+    explode(ex,ey,ez,w.radius*0.8,w.power,mdir.x,mdir.y,mdir.z,'shell',null,0,null,1);
+  }
   railTrail(muz,mdir,L,ex,ey,ez);
 }
 function railsUpdate(dt){ for(let i=RAILS.length-1;i>=0;i--){ const r=RAILS[i]; r.t+=dt; const k=1-r.t/0.35; if(k<=0){ RAILS.splice(i,1); continue; } LINES.push(r.a[0],r.a[1],r.a[2],r.b[0],r.b[1],r.b[2],0.55*k+0.3,0.9*k+0.1,1*k,0); } }

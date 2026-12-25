@@ -15,7 +15,7 @@ import {createMatchMenu} from './match-menu.js';
 const colors=[0x48aaff,0xf46d66,0xffc048,0x77db90,0xbd88ff,0xff79bc,0x44ded7,0xff8e45];
 const matchOrigin=import.meta.env.VITE_MATCH_ORIGIN || location.origin;
 
-export function setupArena({getPilotName,touch,resetTouch,social}){
+export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
   const panel=document.getElementById('netArena');
   const el=id=>document.getElementById(id);
   const status=panel.querySelector('h2'),modes=panel.querySelector('fieldset');
@@ -469,8 +469,8 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
     iframe.onload=()=>{
       if(iframe!==worldFrame)return;
       try{
-        const selected=document.querySelector('#qseg button.on')?.dataset.q;
-        world=iframe.contentWindow.openMatchWorld(selected==='med'||selected==='low'?selected:'high',state.mode==='duel');
+        const selected=getQuality();
+        world=iframe.contentWindow.openMatchWorld(selected,state.mode==='duel');
         world.breakPanes(state.panes,false);
         pickups=createPickups(world);
         for(const batch of pending)applyVoxels({...batch,audible:false});
@@ -698,6 +698,7 @@ export function setupArena({getPilotName,touch,resetTouch,social}){
       setText(spawnWait,roundEnded?'Ожидание следующего раунда':'Поиск безопасной позиции…');
     }
     pickups.update(state.bonuses??[],visible,state.time+Math.max(0,now-receivedAt));
+    world.setQuality(getQuality());
     world.render(dt);
   }
   function selectWeapon(index){

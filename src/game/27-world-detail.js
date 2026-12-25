@@ -52,7 +52,7 @@ function paintLawns(){ const L=LOC.lawns; if(!L||LOC.lawnPaint===false) return; 
 
 /* ================= CURBS along painted roads (visual, no collision) ================= */
 const ROADS=[]; let curbMesh=null;
-function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.dispose(); curbMesh=null; } if(!ROADS.length) return;
+function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.dispose(); curbMesh.material.dispose(); curbMesh=null; } if(!ROADS.length) return;
   const segs=[]; const cut=(a0,a1,holes)=>{ let parts=[[a0,a1]]; for(const [h0,h1] of holes){ const nx=[]; for(const [p0,p1] of parts){ if(h1<=p0||h0>=p1){ nx.push([p0,p1]); continue; } if(h0>p0) nx.push([p0,h0]); if(h1<p1) nx.push([h1,p1]); } parts=nx; } return parts.filter(p=>p[1]-p[0]>0.6); };
   for(const r of ROADS){ for(const edge of [r.b0,r.b1]){ const holes=crossEdge(r,edge).map(o=>[o.b0+0.11,o.b1-0.11]);
     for(const [p0,p1] of cut(r.a0,r.a1,holes)) segs.push(r.v?[edge,p0,edge,p1]:[p0,edge,p1,edge]); } }
@@ -63,9 +63,14 @@ function buildCurbs(){ if(curbMesh){ scene.remove(curbMesh); curbMesh.geometry.d
         else { if(q[0]<g[0]-0.15||q[0]>g[2]+0.15){ nx.push(q); continue; } for(const [p0,p1] of cut(Math.min(q[1],q[3]),Math.max(q[1],q[3]),[[g[1],g[3]]])) nx.push([q[0],p0,q[2],p1]); } } parts=nx; } for(const q of parts) out.push(q); }
     segs.length=0; for(const q of out) segs.push(q); }
   const geos=[]; for(const [x0,z0,x1,z1] of segs){ const L=Math.hypot(x1-x0,z1-z0), g=new THREE.BoxGeometry(x1!==x0?L:0.22,0.14,z1!==z0?L:0.22); g.translate((x0+x1)/2,0.07,(z0+z1)/2); geos.push(g); }
-  const pos=[], nor=[]; for(const g of geos){ const gg=g.toNonIndexed(); pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); g.dispose(); gg.dispose(); }
+  const pos=[], nor=[],uv=[]; for(const g of geos){ const gg=g.toNonIndexed(); if(surfaces)uv.push(...gg.attributes.uv.array); pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); g.dispose(); gg.dispose(); }
   const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); bg.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
-  const c=mix3(P.side,[1,1,1],0.28); curbMesh=new THREE.Mesh(bg,new THREE.MeshLambertMaterial({color:new THREE.Color(c[0],c[1],c[2])})); scene.add(curbMesh); }
+  const c=mix3(P.side,[1,1,1],0.28); curbMesh=new THREE.Mesh(bg,new THREE.MeshLambertMaterial({color:new THREE.Color(c[0],c[1],c[2])}));
+  if(surfaces){
+    bg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    curbMesh.material.onBeforeCompile=sh=>surfaces.curb(sh);
+  }
+  scene.add(curbMesh); }
 
 /* ================= INTERIOR FLOORS ================= */
 const FLOORS=[];
