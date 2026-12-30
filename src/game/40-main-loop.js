@@ -51,8 +51,8 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(TK.hp<maxHP()*0.4&&!LOC.safe&&rnd()<0.25*(1-TK.hp/maxHP())+0.04){ const sm=mix3(P.dark,P.bg,0.2); SMOKE.spawn(TK.x-Math.sin(TK.h)*1.1,TK.y+1.6,TK.z-Math.cos(TK.h)*1.1,(rnd()-0.5)*0.6,1.4,(rnd()-0.5)*0.6,0.6,1.3,1.4,0.5,sm[0],sm[1],sm[2]); }
   if(TK.dead){ TK.deadT-=dt; if(rnd()<0.6){ const sm=mix3(P.dark,P.bg,0.15); SMOKE.spawn(TK.x+(rnd()-0.5),TK.y+1.5,TK.z+(rnd()-0.5),(rnd()-0.5),2,(rnd()-0.5),1,1.6,1.6,0.6,sm[0],sm[1],sm[2]); }
     if(TK.deadT<=0&&!transit){ TK.dead=false; ST.scrap=Math.floor(ST.scrap*0.8); TK.hp=Math.round(maxHP()*0.35); goLocation('camp',null,{x:CAMP_DOOR.x,z:CAMP_DOOR.z,h:CAMP_DOOR.h}); } }
-  if(dirty.size){ const t0=performance.now(); for(const ci of dirty){ buildChunk(ci); dirty.delete(ci); if(performance.now()-t0>10) break; } }
-  lampT-=dt; if(lampT<=0){ lampT=0.25; checkLamps(); if(groundDirty){ gtex.needsUpdate=true; groundDirty=0; } }
+  if(dirty.size){ const t0=performance.now(); for(const ci of dirty){ buildChunk(ci); dirty.delete(ci); if(performance.now()-t0>(touchDev?2:5)) break; } }
+  lampT-=dt; if(lampT<=0){ lampT=0.25; checkLamps(); if(groundDirty)uploadMarks(); }
   if(SND.ctx&&!SND.muted) engineUpdate(dt,true);
   camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); shadowMark(rdt); xrayUpdate(dt); xrayEnemies(dt); missionTargets(); tringsUpdate(now/1000); arrowUpdate(); hudUpdate(dt); popsUpdate(dt); flashUpdateUI(rdt); if(mcOpen) pvRender(rdt);
   if(toastT>0){ toastT-=dt; if(toastT<=0) $('#toast').hidden=true; }
@@ -443,7 +443,7 @@ if(matchView){
         else {spkUpdate(dt,visible); SMOKE.update(dt,visible); FIRE.update(dt,visible);flashUpdate(dt,visible);}
         LINES.end();
         if(groundDirty&&performance.now()>=groundUploadAt){
-          gtex.needsUpdate=true;groundDirty=0;groundUploadAt=performance.now()+200;
+          uploadMarks();groundUploadAt=performance.now()+200;
         }
       },
       cameraPref,

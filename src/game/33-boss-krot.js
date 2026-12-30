@@ -18,7 +18,9 @@ function buildKrot(e){ Object.assign(e,{r:3.4,hy:1.8,hr:3.1,mass:30,turn:0.8,acc
     const pan=ep(e,EGEO.box,Y,side,s*0.62,1.62,0.3,0.12,2.4,7.0,true); void pan; ep(e,EGEO.box,Hz,side,s*0.69,0.75,0.3,0.02,0.3,6.2);
     for(let k=0;k<9;k++){ ep(e,EGEO.joint,Mt,side,s*0.69,2.5,-3.1+k*0.8,0.08); ep(e,EGEO.joint,Mt,side,s*0.69,0.95,-2.6+k*0.7,0.08); }
     for(let k=0;k<6;k++){ const w=ep(e,EGEO.cyl,St,side,0,0.5,-2.6+k*1.15,0.62,1.2,0.62); w.rotation.z=Math.PI/2; }
-    const pl=[]; for(let k=0;k<30;k++){ const p=ep(e,EGEO.box,St,side,0,0,0,1.22,0.16,0.42); p.userData.keep=true; pl.push(p); } e.trk.push(pl);
+    const belt=new THREE.InstancedMesh(EGEO.box,St,30);
+    belt.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    side.add(belt);e.trk.push(belt);
     /* sponson with a machine gun */
     const sp=new THREE.Group(); sp.position.set(s*3.25,1.7,0.4); B.add(sp); ep(e,EGEO.box,Y,sp,0,0,0,0.9,1.2,1.8,true); ep(e,EGEO.box,D,sp,s*0.46,0.1,0,0.04,0.5,1.2);
     const gun=new THREE.Group(); gun.position.set(s*0.5,0.15,0.3); sp.add(gun); ep(e,EGEO.joint,D,gun,0,0,0,0.38); const brl=ep(e,EGEO.cyl,D,gun,s*0.5,0,0,0.13,1.2,0.13); brl.rotation.z=Math.PI/2; const ja=ep(e,EGEO.cyl,Mt,gun,s*0.75,0,0,0.2,0.5,0.2); ja.rotation.z=Math.PI/2;
@@ -49,10 +51,48 @@ function buildKrot(e){ Object.assign(e,{r:3.4,hy:1.8,hr:3.1,mass:30,turn:0.8,acc
     for(let k=0;k<20;k++){ const a=rnd()*TAU, rr=0.5+rnd()*0.8, z=0.1+rnd()*2.8; patch(dr,Math.cos(a)*rr,Math.sin(a)*rr,z,0.25+rnd()*0.45,0.25+rnd()*0.4,0.3+rnd()*0.5,[Ms,Ms2,Ms3,Gr][k%4]); }
     for(let k=0;k<9;k++){ const rt=ep(e,EGEO.cyl,Ms2,B,(rnd()-0.5)*3.2,0.7+rnd()*1.4,3.9,0.05,0.9+rnd()*1.1,0.05); rt.rotation.set((rnd()-0.5)*0.7,0,(rnd()-0.5)*0.7); }
     for(let k=0;k<5;k++) patch(B,(rnd()-0.5)*2.6,3.3,-3+rnd()*5,0.35+rnd()*0.35,0.3+rnd()*0.3,0.35+rnd()*0.35,Gr); }
+  krotTracks(e);
   B.scale.setScalar(1.0); }
-function krotPose(e,dt){ /* tracks */ e.trkS=(e.trkS+(e.vF||0)*dt)%e.trkL; const L=e.trkL;
-  for(const pl of e.trk){ for(let k=0;k<pl.length;k++){ let s=((k/pl.length)*L+e.trkS)%L; if(s<0) s+=L; let sg=e.trkSeg[0]; for(const q of e.trkSeg){ if(s>=q[3]&&s<q[3]+q[2]){ sg=q; break; } } const t=(s-sg[3])/sg[2], a=sg[0], b=sg[1];
-      pl[k].position.set(0,a[1]+(b[1]-a[1])*t,a[0]+(b[0]-a[0])*t); pl[k].rotation.x=-Math.atan2(b[1]-a[1],b[0]-a[0]); } }
+const krotPlate=new THREE.Object3D();
+krotPlate.scale.set(1.22,.16,.42);
+function krotTracks(e){
+  const [left,right]=e.trk,L=e.trkL;
+  if(e.lastTrack===e.trkS)return;
+  e.lastTrack=e.trkS;
+  for(let k=0;k<left.count;k++){
+    let s=(k/left.count*L+e.trkS)%L;
+    if(s<0)s+=L;
+    for(const [a,b,len,start] of e.trkSeg){
+      if(s<start||s>=start+len)continue;
+      const t=(s-start)/len;
+      krotPlate.position.set(0,a[1]+(b[1]-a[1])*t,a[0]+(b[0]-a[0])*t);
+      krotPlate.rotation.x=-Math.atan2(b[1]-a[1],b[0]-a[0]);
+      krotPlate.updateMatrix();
+      left.setMatrixAt(k,krotPlate.matrix);
+      right.setMatrixAt(k,krotPlate.matrix);
+      break;
+    }
+  }
+  left.instanceMatrix.needsUpdate=right.instanceMatrix.needsUpdate=true;
+}
+function releaseKrotTracks(e,scatter=false){
+  if(e?.type!=='krot'||!e.trk)return;
+  for(const belt of e.trk){
+    const side=belt.parent;
+    if(!side)continue;
+    // Restore individual links only for the existing death sequence.
+    if(scatter)for(let k=0;k<belt.count;k++){
+      const link=new THREE.Mesh(belt.geometry,belt.material);
+      belt.getMatrixAt(k,link.matrix);
+      link.matrix.decompose(link.position,link.quaternion,link.scale);
+      side.add(link);
+    }
+    side.remove(belt);belt.dispose();
+  }
+}
+function krotPose(e,dt){
+  e.trkS=(e.trkS+(e.vF||0)*dt)%e.trkL;
+  krotTracks(e);
   e.drillG.rotation.z+=dt*(e.drill*14+0.6); e.liftG.rotation.x=-e.lift*1.0;
   for(const o of e.outr){ o.rod.position.x=o.s*e.out*1.9; o.rod.rotation.z=o.s*-e.out*0.55; } }
 function krotTargetPt(e){ for(let k=0;k<40;k++){ const a=rnd()*TAU, r=18+rnd()*14, x=clamp(TK.x+Math.cos(a)*r,10,WX-10), z=clamp(TK.z+Math.sin(a)*r,10,WZ-10); if(eFree(x,z,3.0)&&!inWater(x,z)) return {x,z}; } return {x:clamp(TK.x+12,10,WX-10),z:clamp(TK.z+12,10,WZ-10)}; }

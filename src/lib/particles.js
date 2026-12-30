@@ -14,18 +14,33 @@ export const DEB={n:0,max:0,mesh:null,rr:0};
 const DK=['px','py','pz','vx','vy','vz','ax','ay','az','wx','wy','wz','s','life','ml','rest'];
 const debGeo=new THREE.BoxGeometry(1,1,1);
 export function debInit(max){ if(DEB.mesh){ E.scene.remove(DEB.mesh); DEB.mesh.material.dispose(); DEB.mesh.dispose&&DEB.mesh.dispose(); }
+  DEB.cached=new Uint8Array(max);
   DEB.n=0; DEB.max=max; for(const k of DK) DEB[k]=new Float32Array(max); DEB.col=new Float32Array(max*3);
   const mesh=new THREE.InstancedMesh(debGeo,new THREE.MeshLambertMaterial({color:0xffffff}),max);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(max*3),3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   mesh.count=0; mesh.frustumCulled=false; DEB.mesh=mesh; E.scene.add(mesh); }
 export function debSpawn(x,y,z,vx,vy,vz,r,g,b,s){ const d=DEB; let i; if(d.n<d.max) i=d.n++; else { d.rr=(d.rr+1)%d.max; i=d.rr; }
+  d.cached[i]=0;
   d.px[i]=x;d.py[i]=y;d.pz[i]=z;d.vx[i]=vx;d.vy[i]=vy;d.vz[i]=vz; d.ax[i]=rnd()*TAU;d.ay[i]=rnd()*TAU;d.az[i]=rnd()*TAU;
   d.wx[i]=(rnd()-0.5)*14;d.wy[i]=(rnd()-0.5)*14;d.wz[i]=(rnd()-0.5)*14; d.s[i]=s; d.ml[i]=d.life[i]=5+rnd()*5; d.rest[i]=0;
   d.col[i*3]=r;d.col[i*3+1]=g;d.col[i*3+2]=b; }
-function debKill(i){ const d=DEB, l=--d.n; if(i!==l){ for(const k of DK) d[k][i]=d[k][l]; d.col[i*3]=d.col[l*3];d.col[i*3+1]=d.col[l*3+1];d.col[i*3+2]=d.col[l*3+2]; } }
-export function debUpdate(dt,pool){ const VS=E.VS(), d=DEB, arr=d.mesh.instanceMatrix.array, ca=d.mesh.instanceColor.array; let i=0;
+function debKill(i){ const d=DEB, l=--d.n; if(i!==l){ d.cached[i]=0; for(const k of DK) d[k][i]=d[k][l]; d.col[i*3]=d.col[l*3];d.col[i*3+1]=d.col[l*3+1];d.col[i*3+2]=d.col[l*3+2]; } }
+function upload(attribute,count){
+  if(count<=0)return;
+  attribute.updateRange.count=count;
+  attribute.needsUpdate=true;
+}
+export function debUpdate(dt,pool){
+  let matrices=0,colors=0; const VS=E.VS(), d=DEB, arr=d.mesh.instanceMatrix.array, ca=d.mesh.instanceColor.array; let i=0;
   while(i<d.n){ d.life[i]-=dt;
     if(d.life[i]<=0){ if(d.rest[i]&&pool)E.addMark(pool.mark(d,i)); else if(d.rest[i]) E.addMark({t:1,x:d.px[i],z:d.pz[i],s:d.s[i],c:[d.col[i*3]*0.8,d.col[i*3+1]*0.8,d.col[i*3+2]*0.8]}); debKill(i); continue; }
+    // A settled fragment is unchanged until it starts shrinking. New
+    // entries, overwritten slots and swaps always refresh both buffers.
+    if(d.cached[i]&&d.rest[i]&&d.life[i]>=.7){i++;continue;}
+    if(!d.cached[i]){
+      ca[i*3]=d.col[i*3]; ca[i*3+1]=d.col[i*3+1]; ca[i*3+2]=d.col[i*3+2];
+      colors=(i+1)*3;d.cached[i]=1;
+    }
     if(!d.rest[i]){ d.vy[i]-=G*dt; const ox=d.px[i],oy=d.py[i],oz=d.pz[i]; d.px[i]+=d.vx[i]*dt; d.py[i]+=d.vy[i]*dt; d.pz[i]+=d.vz[i]*dt;
       const hs=d.s[i]*0.5; const cx=Math.floor(d.px[i]/VS), cy=Math.floor(d.py[i]/VS), cz=Math.floor(d.pz[i]/VS);
       if(cy>=0&&E.get(cx,cy,cz)){ const ocy=Math.floor(oy/VS);
@@ -38,8 +53,11 @@ export function debUpdate(dt,pool){ const VS=E.VS(), d=DEB, arr=d.mesh.instanceM
         else { d.vy[i]=0; const fr=Math.pow(0.004,dt); d.vx[i]*=fr; d.vz[i]*=fr; d.wx[i]*=fr; d.wy[i]*=fr; d.wz[i]*=fr; if(d.vx[i]*d.vx[i]+d.vz[i]*d.vz[i]<0.02){ d.rest[i]=1; d.ax[i]=Math.round(d.ax[i]/(Math.PI/2))*(Math.PI/2); d.az[i]=Math.round(d.az[i]/(Math.PI/2))*(Math.PI/2); } } }
       d.ax[i]+=d.wx[i]*dt; d.ay[i]+=d.wy[i]*dt; d.az[i]+=d.wz[i]*dt; }
     const k=Math.min(1,d.life[i]/0.7); _p.set(d.px[i],d.py[i],d.pz[i]); _q.setFromEuler(_e.set(d.ax[i],d.ay[i],d.az[i])); _s.setScalar(d.s[i]*k);
-    _m.compose(_p,_q,_s); _m.toArray(arr,i*16); ca[i*3]=d.col[i*3]; ca[i*3+1]=d.col[i*3+1]; ca[i*3+2]=d.col[i*3+2]; i++; }
-  d.mesh.count=d.n; d.mesh.instanceMatrix.needsUpdate=true; d.mesh.instanceColor.needsUpdate=true; }
+    _m.compose(_p,_q,_s); _m.toArray(arr,i*16); matrices=(i+1)*16; i++; }
+  d.mesh.count=d.n;
+  upload(d.mesh.instanceMatrix,matrices);
+  upload(d.mesh.instanceColor,colors);
+}
 class Lines{ constructor(max){ this.max=max; this.pos=new Float32Array(max*6); this.col=new Float32Array(max*6); this.n=0;
     const g=new THREE.BufferGeometry(); this.pa=new THREE.BufferAttribute(this.pos,3).setUsage(THREE.DynamicDrawUsage); this.ca=new THREE.BufferAttribute(this.col,3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position',this.pa); g.setAttribute('color',this.ca); this.geo=g;
@@ -47,7 +65,7 @@ class Lines{ constructor(max){ this.max=max; this.pos=new Float32Array(max*6); t
   begin(){ this.n=0; }
   push(x1,y1,z1,x2,y2,z2,r,g,b,f){ if(this.n>=this.max) return; const o=this.n*6, p=this.pos, c_=this.col; p[o]=x1;p[o+1]=y1;p[o+2]=z1;p[o+3]=x2;p[o+4]=y2;p[o+5]=z2;
     c_[o]=r;c_[o+1]=g;c_[o+2]=b;c_[o+3]=r*f;c_[o+4]=g*f;c_[o+5]=b*f; this.n++; }
-  end(){ this.geo.setDrawRange(0,this.n*2); this.pa.needsUpdate=true; this.ca.needsUpdate=true; } }
+  end(){ this.geo.setDrawRange(0,this.n*2); upload(this.pa,this.n*6);upload(this.ca,this.n*6); } }
 export let LINES=null; // создаётся в bindParticles (нужна сцена)
 const SPK={n:0,max:0}; const SK=['px','py','pz','vx','vy','vz','life','ml','r','g','b'];
 export function spkInit(max){ SPK.n=0; SPK.max=max; for(const k of SK) SPK[k]=new Float32Array(max); }
@@ -80,7 +98,7 @@ export class Puffs{ constructor(max,additive){ this.max=max; this.n=0; for(const
       const dr=Math.pow(0.25,dt); this.vx[i]*=dr; this.vy[i]*=dr; this.vz[i]*=dr; this.px[i]+=this.vx[i]*dt; this.py[i]+=this.vy[i]*dt; this.pz[i]+=this.vz[i]*dt; this.sz[i]+=this.gr[i]*dt;
       const f=this.life[i]/this.ml[i]; this.pos[i*3]=this.px[i]; this.pos[i*3+1]=this.py[i]; this.pos[i*3+2]=this.pz[i]; this.size[i]=this.sz[i]; this.alpha[i]=!visible||visible(this.px[i],this.pz[i])?this.a0[i]*f*f:0;
       this.colr[i*3]=this.r[i]; this.colr[i*3+1]=this.g[i]; this.colr[i*3+2]=this.b[i]; i++; }
-    this.geo.setDrawRange(0,this.n); this.aP.needsUpdate=this.aS.needsUpdate=this.aA.needsUpdate=this.aC.needsUpdate=true; } }
+    this.geo.setDrawRange(0,this.n); upload(this.aP,this.n*3);upload(this.aS,this.n);upload(this.aA,this.n);upload(this.aC,this.n*3); } }
 export let SMOKE=null, FIRE=null;
 export function setSmoke(smoke, fire){ SMOKE=smoke; FIRE=fire; } // вызывает загрузка локации (21)
 export const flashPools=[];

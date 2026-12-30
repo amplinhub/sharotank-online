@@ -66,6 +66,7 @@ const materialCode=`
     if(hit.w<=0.)continue;
     vec3 lightVector=hit.xyz-detailPos;
     float fall=max(0.,1.-dot(lightVector,lightVector)*.39);
+    if(fall<=0.)continue;
     vec3 L=normalize(lightVector+vec3(.001));
     vec3 V=normalize(cameraPosition-detailPos);
     float wrap=max(0.,(dot(normalD,L)+.65)/1.65);
@@ -102,9 +103,9 @@ export class ProceduralMaterials {
     }
     if(mobile){
       this.elapsed+=dt;this.frames++;
-      if(this.elapsed>=1){
+      if(this.elapsed>=.5){
         const fps=this.frames/this.elapsed;
-        this.radius.value=Math.max(14,Math.min(44,this.radius.value+(fps<48?-5:fps>56?2:0)));
+        this.radius.value=Math.max(14,Math.min(44,this.radius.value+(fps<58?-5:fps>=59.5?1:0)));
         this.frames=this.elapsed=0;
       }
     }

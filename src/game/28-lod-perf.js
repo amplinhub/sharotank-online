@@ -135,8 +135,30 @@ function enemyShadows(){ for(const e of ENEMIES){ if(e.dead||e.xhide||e.g.visibl
   for(const d of DRONES) if(!d.dead) shadowAdd(d.x,d.z,1.2,d.y-groundH(d.x,d.z),0.4); }
 
 /* dynamic resolution: trade pixels for frame time, smoothly */
-const DYN={scale:1,t:0,base:1};
+const DYN={scale:1,t:0,base:1,frames:0,stable:0};
 function setBasePR(pr){ DYN.base=pr; renderer.setPixelRatio(pr*DYN.scale); }
-function dynResUpdate(rdt){ DYN.t+=rdt; if(DYN.t<1.0) return; DYN.t=0; let s=DYN.scale;
-  if(fpsS<44&&s>0.55) s=Math.max(0.55,s-0.1); else if(fpsS>57&&s<1) s=Math.min(1,s+0.05); if(Math.abs(s-DYN.scale)>1e-3){ DYN.scale=s; renderer.setPixelRatio(DYN.base*s); } }
+function dynResUpdate(rdt){
+  if(transit||document.hidden||rdt>.25||rdt<=0){
+    DYN.t=DYN.frames=DYN.stable=0;return;
+  }
+  DYN.t+=rdt;DYN.frames++;
+  if(DYN.t<(touchDev ? .4 : 1))return;
+  const rate=DYN.frames/DYN.t;
+  let s=DYN.scale;
+  if(rate<(touchDev?58:44)){
+    s=Math.max(.55,s-(touchDev ? (rate<46 ? .15 : .08) : .1));
+    DYN.stable=0;
+  }else if(rate>=(touchDev?59.5:57)){
+    DYN.stable+=DYN.t;
+    if(DYN.stable>=(touchDev?3:1)){
+      s=Math.min(1,s+.05);DYN.stable=0;
+    }
+  }else DYN.stable=0;
+  DYN.t=DYN.frames=0;
+  if(Math.abs(s-DYN.scale)<.001)return;
+  DYN.scale=s;
+  renderer.setPixelRatio(DYN.base*s);
+  const u=renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360));
+  if(SMOKE)SMOKE.mat.uniforms.uScale.value=FIRE.mat.uniforms.uScale.value=u;
+}
 

@@ -14,10 +14,20 @@ SHR.onBeforeCompile=sh=>{ if(Q==="high")softShadows(sh); sh.vertexShader=sh.vert
 const SUN_DIR=new THREE.Vector3(-0.42,1,0.55).normalize(); let REALSH=false, shMarkT=0;
 function shadowCfg(){ const on=Q!=='low', hi=Q==='high';
   if(renderer.shadowMap.enabled!==on){ renderer.shadowMap.enabled=on; renderer.shadowMap.type=THREE.PCFShadowMap; renderer.shadowMap.needsUpdate=true; scene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); }); }
+  renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
   REALSH=on; sun.castShadow=on; shMarkT=0; if(!on) return; const sz=hi&&touchDev?512:1024;
   if(sun.shadow.mapSize.x!==sz){ sun.shadow.mapSize.set(sz,sz); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
   const c=sun.shadow.camera, R=hi?30:24; c.left=-R; c.right=R; c.top=R; c.bottom=-R; c.near=1; c.far=140; c.updateProjectionMatrix(); sun.shadow.bias=-0.0012; sun.shadow.normalBias=0; }
-function shadowFollow(){ if(!REALSH) return; const R=sun.shadow.camera.right*2/sun.shadow.mapSize.x, x=Math.round(camLook.x/R)*R, z=Math.round((camLook.z-3)/R)*R;
+let shadowAlternate=false;
+function shadowFollow(){
+  if(!REALSH)return;
+  // When the mobile campaign has already lowered its resolution, reuse
+  // the last directional map for one frame. Contact shadows still move.
+  const reuse=touchDev&&!matchView&&DYN.scale<.91&&sun.shadow.map;
+  shadowAlternate=!!reuse&&!shadowAlternate;
+  renderer.shadowMap.autoUpdate=!shadowAlternate;
+  if(shadowAlternate&&!renderer.shadowMap.needsUpdate)return;
+  const R=sun.shadow.camera.right*2/sun.shadow.mapSize.x, x=Math.round(camLook.x/R)*R, z=Math.round((camLook.z-3)/R)*R;
   sun.target.position.set(x,0,z); sun.position.set(x+SUN_DIR.x*60,SUN_DIR.y*60,z+SUN_DIR.z*60); sun.target.updateMatrixWorld(); }
 function shadowMark(dt){ if(!REALSH) return; shMarkT-=dt; if(shMarkT>0) return; shMarkT=0.4; const hi=Q==='high';
   const mark=root=>{ if(root) root.traverse(o=>{ if(!o.isMesh) return; const m=o.material; o.castShadow=!!m&&!Array.isArray(m)&&!m.transparent&&m!==outlineMat&&!m.isMeshBasicMaterial&&!m.isShaderMaterial; }); };
@@ -58,7 +68,7 @@ function disposeDetail(){
   surfaces?.dispose();
 }
 function bindSurfaces(){
-  scarTiles.clear();
+  scarTiles.clear();terrainTiles.clear();
   disposeDetail();
   surfaces=null;terrainDetail=null;faceData=null;
   if(Q==='high'){
@@ -111,6 +121,12 @@ function storeFace(n,m,x,y,z,F,nx,ny,nz){
 function cornerShade(F,nx,ny,nz,k){
   const v=F[3],sx=v[3*k]*2-1,sy=v[3*k+1]*2-1,sz=v[3*k+2]*2-1;
   const ax=F[0]?0:sx,az=F[0]?sz:0,by=F[1]?0:sy,bz=F[1]?sz:0;
+  if(nx>0&&nx+1<NX&&nz>0&&nz+1<NZ&&ny>0&&ny+1<NY){
+    const base=gi(nx,ny,nz),u=ax+NX*az,w=NX*(bz+NZ*by);
+    const a=grid[base+u],b=grid[base+w];
+    if(a&&b)return .72;
+    return 1-((a||b) ? .11 : 0)-(grid[base+u+w] ? .08 : 0);
+  }
   const a=get(nx+ax,ny,nz+az);
   const b=ny+by<0||get(nx,ny+by,nz+bz);
   if(a&&b)return .72;
@@ -125,11 +141,19 @@ function ensure(nf){ if(nf*12>sP.length){ let n=sP.length; while(n<nf*12)n*=2; c
   if(nf*6>sI.length){ let n=sI.length; while(n<nf*6)n*=2; sI=new Uint32Array(n); } }
 function idxFor(nf){ ensure(nf); for(let f=0;f<nf;f++){ const o=f*6,v=f*4; sI[o]=v;sI[o+1]=v+1;sI[o+2]=v+2;sI[o+3]=v;sI[o+4]=v+2;sI[o+5]=v+3; } return sI.slice(0,nf*6); }
 const col=[0,0,0];
+function solidCell(i){const m=grid[i];return m&&!MD[m].inv;}
 function buildChunk(ci){ const ch=chunks[ci]; const cy=Math.floor(ci/(CX*CZ)), rem=ci-cy*CX*CZ, cz=Math.floor(rem/CX), cx=rem-cz*CX;
   const x0=cx*CS,y0=cy*CS,z0=cz*CS,x1=Math.min(NX,x0+CS),y1=Math.min(NY,y0+CS),z1=Math.min(NZ,z0+CS); let nf=0;
   for(let y=y0;y<y1;y++){ const ao=0.62+0.38*Math.min(1,(y*VS)/7);
     for(let z=z0;z<z1;z++){ let i=gi(x0,y,z);
-      for(let x=x0;x<x1;x++,i++){ const m=grid[i]; if(!m) continue; const md=MD[m]; if(md.inv) continue; let cd=false;
+      for(let x=x0;x<x1;x++,i++){ const m=grid[i]; if(!m) continue; const md=MD[m]; if(md.inv) continue;
+        // Interior cells of the scrap heaps cannot emit a face. Skip face
+        // generation without constructing each neighbour coordinate.
+        const layer=NX*NZ;
+        if(x>0&&x+1<NX&&z>0&&z+1<NZ&&y+1<NY&&
+           solidCell(i+layer)&&solidCell(i+1)&&solidCell(i-1)&&
+           solidCell(i+NX)&&solidCell(i-NX)&&(!y||solidCell(i-layer)))continue;
+        let cd=false;
         for(let f=0;f<6;f++){ const F=FACES[f], nx=x+F[0], ny=y+F[1], nz=z+F[2]; if(ny<0) continue;
           if(nx>=0&&nx<NX&&ny<NY&&nz>=0&&nz<NZ){ const g2=grid[nx+NX*(nz+NZ*ny)]; if(g2&&!MD[g2].inv) continue; }
           if(!cd){

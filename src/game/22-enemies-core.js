@@ -92,7 +92,7 @@ function enemyArea(px,py,pz,radius,power,skipE,kind){ const R=radius*(kind==='sh
       if(dd<R*0.8){ L.hp-=(1-dd/(R*0.8))*base*power*0.8; if(L.hp<=0) lampLegBreak(e,li,px,pz); } } }
   for(const d of DRONES){ if(d.dead) continue; const dd=Math.hypot(d.x-px,d.y-py,d.z-pz); if(dd<R+0.5){ d.hp-=(1-dd/(R+0.5))*base*power; d.flash=1; if(d.hp<=0) droneDie(d,(d.x-px)/(dd||1),(d.z-pz)/(dd||1)); } }
   for(const g of GIBS){ const P_=g.m.position, dx=P_.x-px, dy=P_.y-py, dz=P_.z-pz, d=Math.hypot(dx,dy,dz); if(d<R*1.6){ const f=(1-d/(R*1.6))*(kind==='shell'?12:3); g.v.x+=dx/(d||1)*f; g.v.z+=dz/(d||1)*f; g.v.y+=f*0.7; g.rest=false; g.t=Math.min(g.t,2); } } }
-function eRemove(e){ if(e.shadow) e.shadow.visible=false; scene.remove(e.g); scene.remove(e.lg); if(e.marker) scene.remove(e.marker); if(e.halo){ scene.remove(e.halo); scene.remove(e.pool); } e.dead=true; }
+function eRemove(e){ releaseKrotTracks(e); if(e.shadow) e.shadow.visible=false; scene.remove(e.g); scene.remove(e.lg); if(e.marker) scene.remove(e.marker); if(e.halo){ scene.remove(e.halo); scene.remove(e.pool); } e.dead=true; }
 function gibMeshes(list,center,part,vx,vy,vz,r){ const G2=new THREE.Group(); G2.position.copy(center);
   for(const m of list){ m.updateMatrixWorld(true); const c=m.clone(); m.matrixWorld.decompose(c.position,c.quaternion,c.scale); c.position.sub(center); G2.add(c); }
   scene.add(G2); EXTRAS.push(G2); const g={m:G2,v:new THREE.Vector3(vx,vy,vz),w:new THREE.Vector3((rnd()-0.5)*9,(rnd()-0.5)*9,(rnd()-0.5)*9),r:r||0.35,part,t:0,rest:false}; GIBS.push(g); return g; }
