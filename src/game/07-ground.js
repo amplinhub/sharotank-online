@@ -17,11 +17,19 @@ function hAt(i,j){ return (i<0||j<0||i>=HN||j>=HN)?0:HM[j*HN+i]; }
 function groundH(x,z){ const fx=clamp(x/HC-0.5,0,HN-1.0001), fz=clamp(z/HC-0.5,0,HN-1.0001); const i=fx|0, j=fz|0, tx=fx-i, tz=fz-j, k=j*HN+i;
   return (HM[k]*(1-tx)+HM[k+1]*tx)*(1-tz)+(HM[k+HN]*(1-tx)+HM[k+HN+1]*tx)*tz; }
 function shadeTop(h,wet){ let s=1+(h<0?h*0.8:h*0.5); if(wet) s*=0.8; return clamp(s,0.45,1.15); }
+// One top and at most four walls per cell, six vertices per quad.
+// Reuse scratch space across impacts, then keep only the active prefix.
+const tilePositions=new Float32Array(GT*GT*5*6*3);
+const tileColors=new Float32Array(tilePositions.length);
 function buildGTile(ti,tj){ const i0=ti*GT, j0=tj*GT, h0=HM[j0*HN+i0]; let flat=true;
   for(let j=j0;j<j0+GT&&flat;j++) for(let i=i0;i<i0+GT;i++) if(HM[j*HN+i]!==h0){ flat=false; break; }
   if(flat) for(let k=0;k<GT;k++) if(hAt(i0-1,j0+k)<h0||hAt(i0+GT,j0+k)<h0||hAt(i0+k,j0-1)<h0||hAt(i0+k,j0+GT)<h0){ flat=false; break; }
-  const PP=[], CC=[];
-  const v=(x,y,z,s)=>{ PP.push(x,y,z); CC.push(s,s,s); };
+  const PP=tilePositions,CC=tileColors;
+  let used=0;
+  const v=(x,y,z,s)=>{
+    PP[used]=x;PP[used+1]=y;PP[used+2]=z;
+    CC[used]=CC[used+1]=CC[used+2]=s;used+=3;
+  };
   const quad=(ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,s)=>{ v(ax,ay,az,s); v(bx,by,bz,s); v(cx,cy,cz,s); v(ax,ay,az,s); v(cx,cy,cz,s); v(dx,dy,dz,s); };
   // Flat tiles share vertices on the same 0.5 m lattice as the heightmap.
   const indices=[];
@@ -39,23 +47,35 @@ function buildGTile(ti,tj){ const i0=ti*GT, j0=tj*GT, h0=HM[j0*HN+i0]; let flat=
     n=hAt(i-1,j); if(n<h) quad(x0,h,z0,x0,n,z0,x0,n,z1,x0,h,z1,0.6);
     n=hAt(i,j+1); if(n<h) quad(x0,h,z1,x0,n,z1,x1,n,z1,x1,h,z1,0.84);
     n=hAt(i,j-1); if(n<h) quad(x0,h,z0,x1,h,z0,x1,n,z0,x0,n,z0,0.52); }
-  const pos=new Float32Array(PP), uv=new Float32Array(PP.length/3*2); for(let k=0,q=0;k<PP.length;k+=3,q+=2){ uv[q]=PP[k]/WX; uv[q+1]=1-PP[k+2]/WZ; }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(CC),3)); g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  const pos=PP.slice(0,used), uv=new Float32Array(used/3*2); for(let k=0,q=0;k<used;k+=3,q+=2){ uv[q]=PP[k]/WX; uv[q+1]=1-PP[k+2]/WZ; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(CC.slice(0,used),3)); g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   if(indices.length)g.setIndex(indices);
   if(terrainDetail)g.setAttribute('surfaceDetail',new THREE.BufferAttribute(terrainDetail.displace(g),4,true));
   g.computeBoundingSphere();
   const id=tj*GTN+ti; let m=GTILE[id]; if(m){ m.geometry.dispose(); m.geometry=g; } else { m=new THREE.Mesh(g,groundMat); GTILE[id]=m; ground.add(m); }
   if(REALSH){ if(m.userData.sh) m.userData.sh.geometry=g; else { const sh=new THREE.Mesh(g,SHR); sh.receiveShadow=true; sh.renderOrder=1; m.add(sh); m.userData.sh=sh; } } else if(m.userData.sh){ m.remove(m.userData.sh); m.userData.sh=null; } }
-function hmUpdate(i0,j0,i1,j1){ const a=Math.max(0,Math.floor((i0-1)/GT)), b=Math.min(GTN-1,Math.floor((i1+1)/GT)), c0=Math.max(0,Math.floor((j0-1)/GT)), c1=Math.min(GTN-1,Math.floor((j1+1)/GT));
-  for(let tj=c0;tj<=c1;tj++) for(let ti=a;ti<=b;ti++) buildGTile(ti,tj); }
+function hmUpdate(i0,j0,i1,j1,queue=null){ const a=Math.max(0,Math.floor((i0-1)/GT)), b=Math.min(GTN-1,Math.floor((i1+1)/GT)), c0=Math.max(0,Math.floor((j0-1)/GT)), c1=Math.min(GTN-1,Math.floor((j1+1)/GT));
+  for(let tj=c0;tj<=c1;tj++) for(let ti=a;ti<=b;ti++){
+    if(queue)queue.add(tj*GTN+ti);else buildGTile(ti,tj);
+  } }
 function groundColorAt(x,z){ try{ const d=gx.getImageData(clamp(Math.floor(x*GS),0,GC.width-1),clamp(Math.floor(z*GS),0,GC.height-1),1,1).data; return [d[0]/255,d[1]/255,d[2]/255]; }catch(e){ return P.road; } }
 function craterAt(x,z,r,depth){ if(inWater(x,z)||LOC.safe) return; const R2=r*1.45, seed=(x*13.7+z*7.1)|0, gc=groundColorAt(x,z);
   const i0=Math.max(0,Math.floor((x-R2)/HC)), i1=Math.min(HN-1,Math.floor((x+R2)/HC)), j0=Math.max(0,Math.floor((z-R2)/HC)), j1=Math.min(HN-1,Math.floor((z+R2)/HC));
-  for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const d=Math.hypot((i+0.5)*HC-x,(j+0.5)*HC-z)/r, k=j*HN+i;
+  let minI=HN,minJ=HN,maxI=-1,maxJ=-1;
+  for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const d=Math.hypot((i+0.5)*HC-x,(j+0.5)*HC-z)/r, k=j*HN+i,previous=HM[k];
     if(d<1){ const nv=HM[k]-depth*(1-d*d)*(0.7+0.6*hash3(i,j,seed)); HM[k]=Math.max(-0.56,Math.floor(nv/HQS+0.25)*HQS); }
-    else if(d<1.45&&hash3(i,j,seed+5)<0.5) HM[k]=Math.min(0.24,Math.round((HM[k]+depth*0.6*(1-(d-1)/0.45))/HQS)*HQS); }
-  terrainDetail?.scar(x,z,R2,false,surfaces.clock.value);
-  hmUpdate(i0,j0,i1,j1);
+    else if(d<1.45&&hash3(i,j,seed+5)<0.5) HM[k]=Math.min(0.24,Math.round((HM[k]+depth*0.6*(1-(d-1)/0.45))/HQS)*HQS);
+    if(HM[k]!==previous){
+      minI=Math.min(minI,i);minJ=Math.min(minJ,j);
+      maxI=Math.max(maxI,i);maxJ=Math.max(maxJ,j);
+    }
+  }
+  // Collision heights above are synchronous. Merge overlapping blasts and
+  // their paint into a single visual update per affected tile before render.
+  if(terrainDetail){
+    queueScar(x,z,R2);
+    if(maxI>=0)hmUpdate(minI,minJ,maxI,maxJ,terrainTiles);
+  }else if(maxI>=0)hmUpdate(minI,minJ,maxI,maxJ);
   const n=Math.round(5+r*6);
   for(let k=0;k<n;k++){ const a=rnd()*TAU, rr=rnd()*r*0.7, s=2+rnd()*4.5, sh=0.6+rnd()*0.45;
     debSpawn(x+Math.cos(a)*rr,0.12,z+Math.sin(a)*rr,Math.cos(a)*s,3.5+rnd()*5.5,Math.sin(a)*s,gc[0]*sh,gc[1]*sh,gc[2]*sh,0.13+rnd()*0.17); } }
@@ -63,7 +83,13 @@ function initTerrain(){ HM.fill(0); if(LOC.terrain) LOC.terrain();
   for(const [x0,z0,x1,z1] of LOC.water){ for(let j=Math.max(0,Math.floor(z0/HC));j<Math.min(HN,Math.ceil(z1/HC));j++) for(let i=Math.max(0,Math.floor(x0/HC));i<Math.min(HN,Math.ceil(x1/HC));i++){
     const e=Math.min((i+0.5)*HC-x0,x1-(i+0.5)*HC,(j+0.5)*HC-z0,z1-(j+0.5)*HC); if(e<=0) continue; const k=j*HN+i; HM[k]=Math.min(HM[k],e<0.6?-0.32:-0.62); } }
 }
-const scarTiles=new Set();
+const scarTiles=new Set(),terrainTiles=new Set();
+function queueScar(x,z,r){
+  const [a,b,end,last]=terrainDetail.scar(x,z,r,matchView,surfaces.clock.value);
+  for(let j=Math.max(0,(b-1)/GT|0);j<=Math.min(GTN-1,last/GT|0);j++)
+    for(let i=Math.max(0,(a-1)/GT|0);i<=Math.min(GTN-1,end/GT|0);i++)
+      scarTiles.add(j*GTN+i);
+}
 function touchTile(x,z){
   for(let j=Math.max(0,Math.floor((z-1)/GT));j<=Math.min(GTN-1,Math.floor(z/GT));j++)
     for(let i=Math.max(0,Math.floor((x-1)/GT));i<=Math.min(GTN-1,Math.floor(x/GT));i++)
@@ -115,10 +141,46 @@ function tickSurfaces(dt){
   surfaces.tick(dt,camLook,touchDev);
   tickLights(dt);
   terrainDetail.expire(surfaces.clock.value,touchTile);
-  for(const id of scarTiles)buildGTile(id%GTN,Math.floor(id/GTN));
+  for(const id of terrainTiles){
+    buildGTile(id%GTN,Math.floor(id/GTN));
+    scarTiles.delete(id);
+  }
+  terrainTiles.clear();
+  for(const id of scarTiles){
+    // In the arena a scar also displaces vertices. Campaign scars only
+    // change the alpha channel once their physical crater has been built.
+    if(matchView)buildGTile(id%GTN,Math.floor(id/GTN));
+    else terrainDetail.refreshScar(GTILE[id].geometry);
+  }
   scarTiles.clear();
 }
 const marks=[]; let groundDirty=0;
+const patchCanvas=document.createElement('canvas'),patchAt=new THREE.Vector2();
+const markRegion={x:0,y:0,right:0,bottom:0};
+function dirtyMark(m){
+  const r=(m.t===0?m.r*GS:Math.max(1.5,m.s*GS)*.5)+1,x=m.x*GS,y=m.z*GS;
+  const a=markRegion;
+  a.x=Math.max(0,Math.floor(Math.min(groundDirty?a.x:Infinity,x-r)));
+  a.y=Math.max(0,Math.floor(Math.min(groundDirty?a.y:Infinity,y-r)));
+  a.right=Math.min(GC.width,Math.ceil(Math.max(groundDirty?a.right:0,x+r)));
+  a.bottom=Math.min(GC.height,Math.ceil(Math.max(groundDirty?a.bottom:0,y+r)));
+  groundDirty=1;
+}
+function uploadMarks(){
+  groundDirty=0;
+  const {x,y,right,bottom}=markRegion,w=right-x,h=bottom-y;
+  if(w<=0||h<=0)return;
+  // Three r128 copies a canvas subrectangle and regenerates the mip chain.
+  // Keep the full refresh for broad changes or downscaled device textures.
+  if(w*h>GC.width*GC.height*.5||GC.width>renderer.capabilities.maxTextureSize||
+     renderer.properties.get(gtex).__version!==gtex.version){
+    gtex.needsUpdate=true;return;
+  }
+  patchCanvas.width=w;patchCanvas.height=h;
+  const ctx=patchCanvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(GC,x,y,w,h,0,0,w,h);
+  renderer.copyTextureToTexture(patchAt.set(x,GC.height-bottom),{image:patchCanvas},gtex);
+}
 function R_(x,z,w,d){ gx.fillRect(x*GS,z*GS,w*GS,d*GS); }
 function gtext(t,x,z,size,color,alpha){ gx.save(); gx.globalAlpha=alpha==null?0.5:alpha; gx.fillStyle=color; gx.font=`800 ${size*GS}px Unbounded, 'Noto Sans SC', 'Arial Black', sans-serif`; gx.textAlign='center'; gx.textBaseline='middle'; gx.fillText(t,x*GS,z*GS); gx.restore(); }
 /* v24: roads are painted as sidewalk band + carriageway; at every crossing the crossing road is carried through the band,
@@ -181,7 +243,7 @@ function drawGround(){ const s=PALETTES[PAL];
     }
     gx.restore();
   }
-  for(const m of marks) drawMark(m); gtex.needsUpdate=true; buildCurbs(); }
+  for(const m of marks) drawMark(m); groundDirty=0;gtex.needsUpdate=true; buildCurbs(); }
 /* ---- v23 road surface detail: manholes, patches, cracks, drains, lane arrows ---- */
 function paintRoadDetail(){ const R=mulberry32(91+((LOC_ID||'').length*7)); gx.save();
   for(const r of ROADS){ const len=r.a1-r.a0, w=r.b1-r.b0; if(len<6) continue;
@@ -197,10 +259,9 @@ function drawMark(m){ if(m.t===0){ const g=gx.createRadialGradient(m.x*GS,m.z*GS
   else { gx.fillStyle=`rgb(${m.c[0]*255|0},${m.c[1]*255|0},${m.c[2]*255|0})`; const s=Math.max(1.5,m.s*GS); gx.fillRect(m.x*GS-s/2,m.z*GS-s/2,s,s); } }
 function addMark(m){ if(inWater(m.x,m.z)) return;
   if(terrainDetail&&m.t===0){
-    const [x,z,X,Z]=terrainDetail.scar(m.x,m.z,Math.max(.48,m.r),matchView,surfaces.clock.value);
-    for(let j=z;j<=Z;j++)for(let i=x;i<=X;i++)touchTile(i,j);
+    queueScar(m.x,m.z,Math.max(.48,m.r));
     return;
-  } marks.push(m); if(marks.length>1600) marks.splice(0,200); drawMark(m); groundDirty=1; }
+  } marks.push(m); if(marks.length>1600) marks.splice(0,200); drawMark(m); dirtyMark(m); }
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(grid) drawGround(); if(GAR.scene) garPalette(); });
 
 /* ---------- lamps ---------- */

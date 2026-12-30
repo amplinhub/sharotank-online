@@ -110,6 +110,7 @@ export class VFXPool {
     flashUpdate(dt,visible);
     this.sparks.visible=this.count>0;
     if(this.count){
+      this.position.updateRange.count=this.tint.updateRange.count=this.count*3;
       this.position.needsUpdate=this.tint.needsUpdate=true;
       this.sparks.geometry.setDrawRange(0,this.count);
     }

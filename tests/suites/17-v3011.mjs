@@ -35,14 +35,35 @@ export const tests = [
   } },
   { name: 'HIGH: the tank behind a tall building is not darkened by the shadow overlay', timeout: 90, async run(ctx) {
     const c = await client({ name: 'xray', quality: 'high' }); ctx.clients.push(c);
-    await c.js(() => __dbg.goLocation('west')); assert(await c.until(() => !__dbg.transit && __dbg.LOC === 'west', null, { timeout: 30000 }), 'no west');
-    await c.wait(2500); await c.js(() => Object.assign(__dbg.TK, { x: 24, z: 48, vx: 0, vz: 0 })); await c.wait(3500);
-    const xr = await c.js(() => [__dbg.XR.p.value.x / devicePixelRatio, innerHeight - __dbg.XR.p.value.y / devicePixelRatio, __dbg.XR.r.value]);
-    assert(xr[2] > 20, 'the tank is not behind the building here: ' + JSON.stringify(xr));
-    const lum = async () => { const b = await c.page.screenshot({ clip: { x: xr[0] - 22, y: xr[1] - 22, width: 44, height: 44 } });
-      return c.js(async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
-        const d = g.getImageData(0, 0, cv.width, cv.height).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; return t / (d.length / 4); }, b.toString('base64')); };
-    const on = await lum(); await c.js(() => { __dbg.SHRC.visible = false; }); await c.wait(400); const off = await lum(); await c.js(() => { __dbg.SHRC.visible = true; });
+    await c.js(() => __dbg.goLocation('west', null, {x:24,z:48,h:0}));
+    assert(await c.until(() => !__dbg.transit && __dbg.LOC === 'west' && __dbg.XRK>.95 && __dbg.XR.r.value>20,
+      null, {timeout:45000}), 'the tank is not behind the building here');
+    // Compare the same camera, simulation step and pixel rectangle. The
+    // cutout centre is already in WebGL pixels, with origin at bottom left.
+    const [on,off] = await c.js(() => new Promise(resolve => {
+      const {renderer:r,scene,XR,SHRC}=__dbg;
+      const render=r.render;
+      r.render=function(s,camera,...args){
+        if(s!==scene||r.getRenderTarget())return render.call(r,s,camera,...args);
+        r.render=render;
+        const gl=r.getContext(), size=Math.round(44*r.getPixelRatio());
+        const x=Math.round(XR.p.value.x-size/2),y=Math.round(XR.p.value.y-size/2);
+        const pixels=new Uint8Array(size*size*4);
+        const sample=()=>{
+          render.call(r,s,camera,...args);
+          gl.readPixels(x,y,size,size,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          let l=0;
+          for(let i=0;i<pixels.length;i+=4)l+=.3*pixels[i]+.59*pixels[i+1]+.11*pixels[i+2];
+          return l/(size*size);
+        };
+        try{
+          const lit=sample();
+          SHRC.visible=false;
+          resolve([lit,sample()]);
+        }finally{SHRC.visible=true;}
+      };
+    }));
+    assert(off>0,'empty tank sample');
     assert(on > off * 0.8, `tank area darkened by the overlay: ${on.toFixed(1)} vs ${off.toFixed(1)} without it`);
   } }
 ];

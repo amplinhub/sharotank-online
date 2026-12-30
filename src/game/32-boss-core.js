@@ -39,7 +39,7 @@ function brkUpdate(dt){ for(let i=BRK.length-1;i>=0;i--){ const r=BRK[i]; r.t+=d
     else { r.y+=r.vy*dt; r.vy-=10*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x,r.y-5,r.z); SMOKE.spawn(r.x,r.y+0.6,r.z,0,1,0,0.45,1.5,0.8,0.5,0.75,0.76,0.8);
       const gy=groundH(r.x,r.z); if(r.y<=gy+0.4){ enemyExplosion(r.x,gy+0.5,r.z,1.7,1.0,0,-1,0,'shell',null,1,null,1,true); const d=Math.hypot(TK.x-r.x,TK.z-r.z); if(d<3.2) damageTank(r.dmg*(1-d/4),TK.x-r.x,TK.z-r.z,1);
         groundFlash(r.x,r.z,5,P.glow2,0.25); scene.remove(r.m); BRK.splice(i,1); } } } }
-function bossFxClear(){ ZAPS.length=0; for(const o of TGTS) scene.remove(o.g); TGTS.length=0; for(const r of BRK) scene.remove(r.m); BRK.length=0; BOSS.e=null; bossBarShow(false); }
+function bossFxClear(){ releaseKrotTracks(BOSS.e); ZAPS.length=0; for(const o of TGTS) scene.remove(o.g); TGTS.length=0; for(const r of BRK) scene.remove(r.m); BRK.length=0; BOSS.e=null; bossBarShow(false); }
 const _bw=new THREE.Vector3(), _bw2=new THREE.Vector3();
 
 /* ---- v27: electric arcs (immediate-mode lines, redrawn every frame) ---- */
@@ -65,6 +65,7 @@ function bossDeath(e,o){ o=o||{}; const k=o.k||3.4; e.dead=true; e.dying=true; e
     for(let n=0;n<22;n++){ const a=rnd()*TAU, sp=3+rnd()*7; FIRE.spawn(cx+(rnd()-0.5)*k,cy,cz+(rnd()-0.5)*k,Math.cos(a)*sp,6+rnd()*10,Math.sin(a)*sp,1.6+rnd()*2.2,4,0.7+rnd()*0.8,1,1,0.55+rnd()*0.3,0.15); }
     for(let n=0;n<90;n++){ const a=rnd()*TAU, sp=8+rnd()*16; spark(cx,cy,cz,Math.cos(a)*sp,rnd()*14,Math.sin(a)*sp,1,0.8+rnd()*0.2,0.45,0.7+rnd()*0.9); }
     for(let n=0;n<24;n++){ const a=rnd()*TAU, sp=3+rnd()*9; debSpawn(cx,Math.max(0.5,cy-1),cz,Math.cos(a)*sp,4+rnd()*8,Math.sin(a)*sp,0.3,0.3,0.32,0.2+rnd()*0.3); }
+    releaseKrotTracks(e,true);
     shatterGroup(e.g,cx,cy,cz,o.pw||1.15,o.maxN||70); if(e.lg&&o.lg) shatterGroup(e.lg,cx,cy,cz,o.pw||1.15,40); e.g.visible=false; e.lg.visible=false;
     craterAt(cx,cz,k,0.55); dropScrap(cx,cz,o.scrap||600,2); sfxBoom(2); sO(180,25,1.6,0.2,'sawtooth'); sNz(1.4,'lowpass',700,0.7,0.35);
     later(0.05,()=>{ eRemove(e); e.dying=false; bossWin(e); if(o.after) o.after(); }); }); }

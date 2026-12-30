@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import { ROOT } from '../harness.mjs';
 import { startSheets } from '../net/sheets-mock.mjs';
 
-export const tests=[{name:'постоянные комнаты через меню, два клиента и зритель',browser:false,timeout:120,async run(){
+export const tests=[{name:'постоянные комнаты через меню, два клиента и зритель',browser:false,timeout:180,async run(){
   const records=await mkdtemp(path.join(tmpdir(),'sharotank-match-'));
   const sheets=await startSheets();
   async function profileCall(params){

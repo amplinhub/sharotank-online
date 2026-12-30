@@ -19,12 +19,14 @@ export class VoxelWorldGen {
     this.step=step;
     this.scars=new Map();
     this.dents=new Float32Array((n+1)**2);
+    this.offsets=new Float32Array((n+1)**2).fill(NaN);
     this.weights=new Uint8Array((n+1)**2*4);
     this.wood.clear();
     this.tips.clear();
   }
   paint(roads,floors,district,beds=[]){
     const {n,step,weights}=this;
+    this.offsets.fill(NaN);
     // green = soil, red = road, blue = paving, alpha = disturbed soil.
     for(let k=0;k<weights.length;k+=4){
       weights[k]=weights[k+2]=0;
@@ -90,6 +92,17 @@ export class VoxelWorldGen {
     }
     return [a,b,end,last];
   }
+  refreshScar(geometry){
+    const {position,surfaceDetail}=geometry.attributes;
+    const rgba=surfaceDetail.array;
+    let changed=false;
+    for(let i=0;i<position.count;i++){
+      const x=Math.round(position.getX(i)/this.step),z=Math.round(position.getZ(i)/this.step);
+      const a=this.weights[(z*(this.n+1)+x)*4+3];
+      if(rgba[i*4+3]!==a){rgba[i*4+3]=a;changed=true;}
+    }
+    if(changed)surfaceDetail.needsUpdate=true;
+  }
   // Per-tile normals are baked into the unlit vertex colours.
   displace(geometry){
     const {position,color}=geometry.attributes;
@@ -97,9 +110,14 @@ export class VoxelWorldGen {
     for(let i=0;i<position.count;i++){
       const x=Math.round(position.getX(i)/this.step),z=Math.round(position.getZ(i)/this.step);
       const k=z*(this.n+1)+x,y=position.getY(i);
-      const asphalt=this.weights[k*4]/255;
-      const fissure=crackDepth(x*this.step,z*this.step);
-      const dy=(hash3(x,7,z)-.5)*(.032-.019*asphalt)-fissure+this.dents[k];
+      // Crater walls share lattice samples. Cache only the static relief.
+      let base=this.offsets[k];
+      if(Number.isNaN(base)){
+        const asphalt=this.weights[k*4]/255;
+        this.offsets[k]=(hash3(x,7,z)-.5)*(.032-.019*asphalt)-crackDepth(x*this.step,z*this.step);
+        base=this.offsets[k];
+      }
+      const dy=base+this.dents[k];
       if(y>-.25)position.setY(i,y+Math.max(-.03,dy));
       for(let j=0;j<4;j++)rgba[i*4+j]=this.weights[k*4+j];
     }
