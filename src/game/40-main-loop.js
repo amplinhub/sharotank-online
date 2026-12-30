@@ -54,10 +54,12 @@ function frame(now){ requestAnimationFrame(frame); SHT.frame++; let dt=(now-last
   if(dirty.size){ const t0=performance.now(); for(const ci of dirty){ buildChunk(ci); dirty.delete(ci); if(performance.now()-t0>(touchDev?2:5)) break; } }
   lampT-=dt; if(lampT<=0){ lampT=0.25; checkLamps(); if(groundDirty)uploadMarks(); }
   if(SND.ctx&&!SND.muted) engineUpdate(dt,true);
+  // Project visibility cutouts using this frame’s drawing-buffer scale.
+  dynResUpdate(rdt);
   camUpdate(dt); camera.updateMatrixWorld(); shadowFollow(); shadowMark(rdt); xrayUpdate(dt); xrayEnemies(dt); missionTargets(); tringsUpdate(now/1000); arrowUpdate(); hudUpdate(dt); popsUpdate(dt); flashUpdateUI(rdt); if(mcOpen) pvRender(rdt);
   if(toastT>0){ toastT-=dt; if(toastT<=0) $('#toast').hidden=true; }
   saveT+=dt; if(saveT>8){ saveT=0; save(); }
-  dynResUpdate(rdt); lampsFrame(); fpsEl.textContent=Math.round(fpsS)+' FPS'+(menuOpen?' · '+QUALITY[Q].label+(DYN.scale<0.999?' · '+Math.round(DYN.scale*100)+'%':''):'');
+  lampsFrame(); fpsEl.textContent=Math.round(fpsS)+' FPS'+(menuOpen?' · '+QUALITY[Q].label+(DYN.scale<0.999?' · '+Math.round(DYN.scale*100)+'%':''):'');
   waterTick(dt);autoQ(rdt);
   tickSurfaces(rdt); BLASTS.render(camera,dt); }
 

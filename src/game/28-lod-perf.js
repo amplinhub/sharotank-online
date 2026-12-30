@@ -138,7 +138,7 @@ function enemyShadows(){ for(const e of ENEMIES){ if(e.dead||e.xhide||e.g.visibl
 const DYN={scale:1,t:0,base:1,frames:0,stable:0};
 function setBasePR(pr){ DYN.base=pr; renderer.setPixelRatio(pr*DYN.scale); }
 function dynResUpdate(rdt){
-  if(transit||document.hidden||rdt>.25||rdt<=0){
+  if(transit||document.hidden||rdt>1||rdt<=0){
     DYN.t=DYN.frames=DYN.stable=0;return;
   }
   DYN.t+=rdt;DYN.frames++;
