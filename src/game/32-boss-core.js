@@ -33,12 +33,21 @@ const brkGeo=new THREE.CylinderGeometry(0.13,0.13,1.1,8).rotateX(Math.PI/2), brk
 function bossRocket(ox,oy,oz,tx,tz,delay,dmg){ const m=new THREE.Mesh(brkGeo,brkMat), f=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),brkFire); f.position.z=-0.6; m.add(f); m.position.set(ox,oy,oz); scene.add(m); EXTRAS.push(m);
   const mk=tgtMark(tx,tz,1.7,delay+1.05); BRK.push({m,st:'up',t:0,x:ox,y:oy,z:oz,vx:(rnd()-0.5)*4,vy:26+rnd()*6,vz:(rnd()-0.5)*4,tx,tz,delay,dmg:dmg||14,mk}); sfxRocket(); }
 function brkUpdate(dt){ for(let i=BRK.length-1;i>=0;i--){ const r=BRK[i]; r.t+=dt;
-    if(r.st==='up'){ r.x+=r.vx*dt; r.y+=r.vy*dt; r.z+=r.vz*dt; r.vy+=8*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x+r.vx,r.y+r.vy,r.z+r.vz); SMOKE.spawn(r.x,r.y,r.z,(rnd()-0.5),-1,(rnd()-0.5),0.5,1.6,1.1,0.55,0.75,0.76,0.8);
+    if(r.st==='up'){
+      if(launchBlocked(r,dt)){
+        enemyExplosion(r.x,r.y,r.z,1.7,1,0,1,0,'shell',null,1,null,1,true);
+        scene.remove(r.m);BRK.splice(i,1);continue;
+      }
+      r.x+=r.vx*dt; r.y+=r.vy*dt; r.z+=r.vz*dt; r.vy+=8*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x+r.vx,r.y+r.vy,r.z+r.vz); SMOKE.spawn(r.x,r.y,r.z,(rnd()-0.5),-1,(rnd()-0.5),0.5,1.6,1.1,0.55,0.75,0.76,0.8);
       if(r.t>0.9){ r.st='wait'; r.m.visible=false; } }
     else if(r.st==='wait'){ if(r.t>=r.delay){ r.st='down'; r.m.visible=true; r.x=r.tx+(rnd()-0.5)*0.6; r.z=r.tz+(rnd()-0.5)*0.6; r.y=34; r.vy=-36; sO(1800,500,0.9,0.05,'sine'); } }
-    else { r.y+=r.vy*dt; r.vy-=10*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x,r.y-5,r.z); SMOKE.spawn(r.x,r.y+0.6,r.z,0,1,0,0.45,1.5,0.8,0.5,0.75,0.76,0.8);
-      const gy=groundH(r.x,r.z); if(r.y<=gy+0.4){ enemyExplosion(r.x,gy+0.5,r.z,1.7,1.0,0,-1,0,'shell',null,1,null,1,true); const d=Math.hypot(TK.x-r.x,TK.z-r.z); if(d<3.2) damageTank(r.dmg*(1-d/4),TK.x-r.x,TK.z-r.z,1);
-        groundFlash(r.x,r.z,5,P.glow2,0.25); scene.remove(r.m); BRK.splice(i,1); } } } }
+    else { const oldY=r.y; r.y+=r.vy*dt; r.vy-=10*dt; r.m.position.set(r.x,r.y,r.z); r.m.lookAt(r.x,r.y-5,r.z); SMOKE.spawn(r.x,r.y+0.6,r.z,0,1,0,0.45,1.5,0.8,0.5,0.75,0.76,0.8);
+      const gy=groundH(r.x,r.z);
+      const roof=raycast(r.x,oldY,r.z,0,-1,0,oldY-r.y)&&RH.hit===1&&oldY-RH.t>gy+.4;
+      if(roof||r.y<=gy+.4){
+        const y=roof?oldY-RH.t:gy+.5;
+        enemyExplosion(r.x,y,r.z,1.7,1.0,0,-1,0,'shell',null,1,null,1,true); const d=Math.hypot(TK.x-r.x,TK.z-r.z,roof?TK.y+1.25-y:0); if(d<3.2) damageTank(r.dmg*(1-d/4),TK.x-r.x,TK.z-r.z,1);
+        groundFlash(r.x,r.z,5,P.glow2,0.25,y+.05); scene.remove(r.m); BRK.splice(i,1); } } } }
 function bossFxClear(){ releaseKrotTracks(BOSS.e); ZAPS.length=0; for(const o of TGTS) scene.remove(o.g); TGTS.length=0; for(const r of BRK) scene.remove(r.m); BRK.length=0; BOSS.e=null; bossBarShow(false); }
 const _bw=new THREE.Vector3(), _bw2=new THREE.Vector3();
 

@@ -133,7 +133,7 @@ if(matchView){
     }
     shadowM.visible=false;
     for(const gate of GATES) gate.m.visible=false;
-    let nearby=[];
+    let nearby=[],coverRevision=0;
     const predictionMap=predictedGrid({district:LOC_ID,size:NX*VS,height:groundH,water:LOC.water,
       step:VS,foot:duel?needleFoot:SAMP,get,index:gi,hardness:m=>MD[m].hard});
     return {setQuality:switchRenderQuality,predictionMap,renderer,scene,camera,graphics:THREE,groundH,disposeModel:disposeTank,
@@ -172,6 +172,8 @@ if(matchView){
         if(!raycast(origin.x,origin.y,origin.z,dir.x,dir.y,dir.z,240))return null;
         return {x:origin.x+dir.x*RH.t,y:origin.y+dir.y*RH.t,z:origin.z+dir.z*RH.t};
       },
+      get coverRevision(){return coverRevision;},
+      coverGrid:{cells:grid,nx:NX,ny:NY,nz:NZ,step:VS},
       sightHeight:p=>p.y+muzzleHeight,
       viewDepth(p,angle,range,face){
         const dx=Math.sin(angle),dz=Math.cos(angle);
@@ -214,6 +216,8 @@ if(matchView){
       },
       drawRings(rings,p,own,enemy,dt,project){
         const {armor,ammo,label,name}=rings;
+        armor.mesh.visible=ammo.mesh.visible=own||p.cover!==3;
+        if(!armor.mesh.visible){label.hidden=name.hidden=true;return;}
         const weapon=duel?DUEL_GUN:BATTLE_WEAPONS[p.weapon], have=p.ammunition??0, frac=p.hp*.01;
         const rr=own?3.35:2.75, size=rr/RING_K, y=ringY(p.x,p.z,rr*.8)+.1;
         const col=enemy?'#ff3b30':armCol(frac);
@@ -271,7 +275,7 @@ if(matchView){
         fixtures.forEach(f=>f.used=false);jets.length=arcsFX.length=0;
         tracksClear();trails.clear();RAILS.length=0;camPunch=0;
         BLASTS.clear();
-        ranges.fill(0);grid.set(original);
+        coverRevision++;ranges.fill(0);grid.set(original);
         surfaces?.clear();
         terrainDetail?.expire(Infinity,touchTile);
         pendingChunks.clear();
@@ -296,7 +300,7 @@ if(matchView){
         }
       },
       updateVoxels(indices,showEffects=false,rammed=[],falls=[],chips=[]){
-        ranges.fill(0);
+        coverRevision++;ranges.fill(0);
         const observable=(x,z)=>showEffects&&(typeof showEffects!=='function'||showEffects(x,z));
         for(const group of falls){
           const [x,,z]=voxelPlace(group[0]);
@@ -367,8 +371,9 @@ if(matchView){
         if(y<.6&&inWater(x,z))waterPulse(x,z,1.5);
         if(kind==='wreck')for(let i=0;i<10+detailLevel*5;i++)debSpawn(x,y,z,(rnd()-.5)*12,2+rnd()*7,(rnd()-.5)*12,...(i%3?P.metal:P.rust),.09+rnd()*.23);
         const scale=kind==='mega'?3:kind==='wreck'?1.6:1;
-        groundFlash(x,z,6*scale,P.glow2,.38,groundH(x,z)+.06);
-        sparkBurst(x,y,z,Math.round(18*scale));
+        groundFlash(x,z,6*scale,P.glow2,.38,(weapon===2?y:groundH(x,z))+.06);
+        if(kind==='wreck'||weapon===2)blastFragments(x,y,z,1.2*scale,DYN.scale);
+        else sparkBurst(x,y,z,Math.round(18*scale));
         BLASTS.spawn(x,y+.15,z,1.25*scale,kind==='mega'||kind==='wreck'||weapon===2,kind==='mega');
       },
       barrelSmoke(pos){

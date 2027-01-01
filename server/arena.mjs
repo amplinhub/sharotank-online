@@ -4,7 +4,7 @@ import {hear} from './match-audio.mjs';
 import {randomUUID} from 'node:crypto';
 
 import {applyGravity,clamp,segSphere} from '../src/lib/drive.js';
-import {softArenaGround,DUEL_GUN,IGLA_HEIGHT,ROOM_LIMIT,duelDamage,paneDistance,BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
+import {softArenaGround,DUEL_GUN,IGLA_HEIGHT,ROOM_LIMIT,duelDamage,paneDistance,BATTLE_MAPS,BATTLE_MODES,BATTLE_WEAPONS,RESPAWN_DELAY,SPAWN_SEPARATION,WRECK_SOLID,WRECK_SINK,VIEW_RANGE,withinView,battleVisible,shotSpread,spreadShot,viewBehindBodies} from '../src/lib/battle-rules.js';
 import {BattleMap} from './battle-map.mjs';
 
 import {BOT_SIGHT,Brain,Roads,adjustSkill} from './warmup.mjs';
@@ -14,6 +14,8 @@ const ROUND_MS=300000, RESULT_MS=10000;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 
+const hullSamples=[[0,2.25],[-1.24,1],[1.24,1],[-.7,1.95],[.7,1.95],
+  [0,.45],[-1.18,.5],[1.18,.5],[-.6,1.25],[.6,1.25]];
 export class Arena {
   players=new Map();
   districtIndex=0;
@@ -196,6 +198,7 @@ export class Arena {
   }
   damage(p,amount,now,attacker,hit){
     if(!p.hp)return;
+    if(p.brain&&attacker&&attacker!==p&&amount>0)p.brain.dangerUntil=now+1500;
     if(p.shield&&now<p.shieldEnd&&attacker&&attacker!==p&&hit?.weapon!=null){
       p.shield--;
       return;
@@ -351,6 +354,25 @@ export class Arena {
     return [...this.players.values()].filter(p=>p.hp).concat(this.wrecks.filter(w=>this.now<w.death+WRECK_SOLID));
   }
   visible(p,q,bodies){return p===q||(!p?.brain||distance(p,q)<=BOT_SIGHT)&&(!p||Number.isFinite(p.x))&&this.sees(p,q.x,q.z,q.id,bodies);}
+  // Classify the projected hull and turret. Only send a pose when at least
+  // one sample is exposed. Firing can extend the sector, never pierce a wall.
+  exposure(p,q,bodies,flash=false){
+    if(!p||p===q)return 1;
+    if(!Number.isFinite(p.x))return 0;
+    const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz)||.001;
+    if(!flash&&d>VIEW_RANGE)return 0;
+    const y=p.y+this.pivot;
+    const open=(side,h)=>{
+      const x=q.x+dz/d*side,z=q.z-dx/d*side;
+      if(!flash&&!withinView(p.yaw,x-p.x,z-p.z,p.viewAim))return false;
+      const length=Math.hypot(x-p.x,z-p.z);
+      if(viewBehindBodies(p,Math.atan2(x-p.x,z-p.z),length,y,bodies,q.id)<length-.08)return false;
+      return this.map.ray(p.x,y,p.z,x,q.y+h,z)===null;
+    };
+    const center=open(0,1.25);
+    for(const [side,h] of hullSamples)if(open(side,h)!==center)return center?2:3;
+    return center?1:0;
+  }
   aimAndFire(p,now,dt){
     const weapon=aimBattleTank(this,p,dt);
     const stopped=Math.hypot(p.vx,p.vz)<.35&&!p.air&&!p.move&&!p.joy&&!p.turn;
@@ -601,8 +623,10 @@ export class Arena {
       players:[...this.players.values()].map(p=>{
         const {id,name,slot,team,x,y,z,h,yaw,hp,kills,vx,yV,vz,pitch,bodyPitch,roll,steer,weapon,lastMain,spin}=p;
         const stats={id,name,bot:p.brain?true:undefined,team,kills,deaths:p.deaths,profile:p.profile};
-        if(!Number.isFinite(x)||(!hp&&p!==own&&p!==eye)||p!==own&&p!==eye&&!firing.has(id)&&!seen(x,z,id))return {...stats,hidden:true};
-        return {...stats,ramYaw:p.ramYaw||undefined,mega:p.mega||undefined,
+        if(!Number.isFinite(x)||(!hp&&p!==own&&p!==eye))return {...stats,hidden:true};
+        const exposure=p===own?1:this.exposure(eye,p,bodies,firing.has(id));
+        if(!exposure)return {...stats,hidden:true};
+        return {...stats,cover:exposure>1?exposure:undefined,lit:exposure>1&&firing.has(id)||undefined,ramYaw:p.ramYaw||undefined,mega:p.mega||undefined,
           spawnAt:p.spawnAt!=null&&now-p.spawnAt<850?p.spawnAt:undefined,
           pickup:p.pickup&&now-p.pickup.time<400?p.pickup:undefined,
           barrel:p.heat>0?Math.ceil(p.heat*100)*(p.hot?-1:1):undefined,

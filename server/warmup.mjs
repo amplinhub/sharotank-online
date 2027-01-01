@@ -133,7 +133,7 @@ export class Brain {
   style=styles[Math.floor(Math.random()*styles.length)];
   side=Math.random()<.5?-1:1;
   reset(){
-    this.waitForShot=0;this.seenShot=null;this.burstEnds=0;
+    this.dangerUntil=0;this.waitForShot=0;this.seenShot=null;this.burstEnds=0;
     this.patrol=null;this.contacts=new Map();this.last=this.target=this.sound=this.anchor=this.goal=null;
     this.path=[];this.action='patrol';this.avoid=null;
     this.escapeUntil=this.lookAt=this.thinkAt=this.driveAt=this.planAt=this.commitUntil=this.errorAt=this.patrolAt=0;
@@ -144,7 +144,10 @@ export class Brain {
     let best=-Infinity,target=null;
     for(const q of room.players.values()){
       if(p===q)continue;
-      if(!q.hp||!room.visible(p,q,bodies)){this.contacts.delete(q.id);continue;}
+      if(!q.hp||!room.visible(p,q,bodies)){
+        if(q.hp&&dist(p,q)<=BOT_SIGHT&&room.exposure(p,q,bodies))this.dangerUntil=now+350;
+        this.contacts.delete(q.id);continue;
+      }
       const d=dist(p,q);
       if(!this.contacts.has(q.id)){
         const reaction=level.delay+Math.random()*level.jitter+d*4-Math.min(90,Math.abs(q.speed)*9);
@@ -191,10 +194,31 @@ export class Brain {
       const at={x:l.x+l.vx*t,z:l.z+l.vz*t};
       add(t===1&&now-l.time>3000?'search':'pursue',5,dist(p,at)<4?offset(at,now/1100,7):at);
     }else if(this.sound?.until>now)add('listen',3,offset(p,this.sound.yaw,10));
-    for(const item of room.scrap){
-      const useful=item.kind==='repair'?p.hp<95:p.ammo[p.weapon]<BATTLE_WEAPONS[p.weapon].capacity;
-      if(useful&&dist(p,item)<22&&room.sees(p,item.x,item.z))
-        add('collect',(item.kind==='repair'&&p.hp<50?12:6)-dist(p,item)*.14,{x:item.x,z:item.z});
+    if(!q&&!this.contacts.size&&now>=this.dangerUntil&&!(this.sound?.until>now)){
+      let bodies;
+      const consider=item=>{
+        const d=dist(p,item);
+        if(d>BOT_SIGHT||item.expires<=now||now-item.born>=10000)return;
+        let need=1;
+        switch(item.kind){
+          case 'repair': need=(100-p.hp)/25;break;
+          case 'ammo':
+            need=0;
+            for(let i=0;i<p.ammo.length;i++)if(!room.duel||i===1)
+              need=Math.max(need,3*(1-p.ammo[i]/BATTLE_WEAPONS[i].capacity));
+            break;
+          case 'upgrade': if(p.upgrade)return;break;
+          case 'mega': if(p.mega)return;break;
+          case 'boost': if(p.boostEnd>now)return;break;
+          case 'shield': if(p.shield&&p.shieldEnd>now)return;break;
+          default:return;
+        }
+        if(need<=0||!room.sees(p,item.x,item.z,undefined,bodies??=room.sightBodies()))return;
+        if(room.map.ray(p.x,p.y+room.pivot,p.z,item.x,room.map.height(item.x,item.z)+.55,item.z)!==null)return;
+        add('collect',8+need-d*.18,item);
+      };
+      for(const item of room.scrap)consider(item);
+      for(const item of room.bonuses)consider(item);
     }
     const roads=room.roads;
     if(!this.patrol||now>=this.patrolAt||dist(this.patrol,p)<4){
@@ -211,6 +235,7 @@ export class Brain {
     const score=c=>c.value+(c.action===this.action&&now<this.commitUntil?1.6:0);
     const winner=choices.reduce((a,b)=>score(a)>score(b)?a:b);
     if(this.action!==winner.action){this.action=winner.action;this.commitUntil=now+800;this.planAt=0;}
+    if(winner.action==='collect'&&winner.goal!==this.goal)this.planAt=0;
     this.goal=winner.goal;
     if(!this.goal){this.path=[];this.anchor=null;this.planAt=0;return;}
     if(now>=this.planAt){
@@ -243,6 +268,7 @@ export class Brain {
     }else this.anchor=null;
     const q=this.target;
     let yaw=this.sound?.until>now?this.sound.yaw:this.last?angle(p,this.last):next?angle(p,next)+Math.sin(now/950)*1.07:p.yaw+.18;
+    if(this.action==='collect'&&this.goal)yaw=angle(p,this.goal);
     let weapon=p.weapon,fire=false,range=24,height=p.y+1.25;
     if(q){
       const d=dist(p,q);
@@ -291,6 +317,11 @@ export class Brain {
       const before=this.target;
       this.look(room,p,now,level);this.lookAt=now+100;
       if(before?.id!==this.target?.id)this.thinkAt=this.driveAt=0;
+    }
+    if(this.action==='collect'&&(this.contacts.size||this.dangerUntil>now||this.sound?.until>now||
+      !(room.bonuses.includes(this.goal)||room.scrap.includes(this.goal)))){
+      this.thinkAt=this.driveAt=this.planAt=0;
+      this.path=[];this.anchor=null;
     }
     if(now>=this.thinkAt){this.thinkAt=now+200;this.decide(room,p,now);}
     if(now>=this.driveAt){this.steer(room,p,now,level);this.driveAt=now+65;}

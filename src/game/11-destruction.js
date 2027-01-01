@@ -26,12 +26,13 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocke
   if(kind==='shell'){
     if(wet){ waterPulse(px,pz,1.5);BLASTS.spawn(px,py+.12,pz,radius*.85,rocket); splashBig(px,pz,Math.min(1.6,radius/1.5)); }
     else {
-      for(let k=0;k<55;k++){ const a=rnd()*TAU, e=rnd()*1.2, s=8+16*rnd(); spark(px,py+0.1,pz,Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+3,Math.sin(a)*Math.cos(e)*s,hot[0],hot[1],hot[2],0.4+0.7*rnd()); }
+      if(rocket)blastFragments(px,py,pz,radius,DYN.scale);
+      else for(let k=0;k<55;k++){ const a=rnd()*TAU, e=rnd()*1.2, s=8+16*rnd(); spark(px,py+0.1,pz,Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+3,Math.sin(a)*Math.cos(e)*s,hot[0],hot[1],hot[2],0.4+0.7*rnd()); }
       BLASTS.spawn(px,py+0.12,pz,radius*0.85,rocket);
     }
     const sm=firstM?voxelColor(firstM,0,0,0,[0,0,0]):P.mid;
     for(let k=0;k<6;k++) SMOKE.spawn(px,py,pz,(rnd()-0.5)*8,rnd()*3,(rnd()-0.5)*8,1.2,1.2,1.2,0.5,sm[0]*0.8+0.1,sm[1]*0.8+0.1,sm[2]*0.8+0.1);
-    if(!wet){ groundFlash(px,pz,radius*6,G2,0.45); if(py<1.6){ craterAt(px,pz,radius*(carK?1.0:0.72),(0.1+0.08*power)*(carK||1)); addMark({t:0,x:px,z:pz,r:radius*1.25+rnd()*0.4}); } }
+    if(!wet){ groundFlash(px,pz,radius*6,G2,0.45,rocket?py+.06:.06); if(py<1.6){ craterAt(px,pz,radius*(carK?1.0:0.72),(0.1+0.08*power)*(carK||1)); addMark({t:0,x:px,z:pz,r:radius*1.25+rnd()*0.4}); } }
     shake=Math.min(1,shake+0.5*Math.max(0.2,1-Math.hypot(px-TK.x,pz-TK.z)/40)); sfxBoom(1);
     screenFlash(Math.max(0,0.22*radius/2-Math.hypot(px-TK.x,pz-TK.z)/90),false);
   } else {
@@ -50,7 +51,7 @@ function explode0(px,py,pz,radius,power,dx,dy,dz,kind,hit,carK,skipE,tankK,rocke
   blastRigids(px,py,pz,radius,kind);
   enemyArea(px,py,pz,radius,power*(tankK<1?0.3:1),skipE,kind);
   if(kind==='shell'){ const ox=TK.x-px, oz=TK.z-pz, dd=Math.hypot(ox,oz), dy_=TK.y+1.3-py, d3=Math.hypot(dd,dy_);
-    if(dd<radius*3){ const f=(1-dd/(radius*3))*7*(tankK<1?0.35:1); TK.vx+=ox/(dd+0.1)*f; TK.vz+=oz/(dd+0.1)*f; TK.pitchV+=(rnd()-0.5)*f*0.3; TK.rollV+=(rnd()-0.5)*f*0.3; }
+    if((rocket?d3:dd)<radius*3){ const f=(1-dd/(radius*3))*7*(tankK<1?0.35:1); TK.vx+=ox/(dd+0.1)*f; TK.vz+=oz/(dd+0.1)*f; TK.pitchV+=(rnd()-0.5)*f*0.3; TK.rollV+=(rnd()-0.5)*f*0.3; }
     const DR=radius*2.1; if(d3<DR&&tankK>0) damageTank((1-d3/DR)*26*power*(carK?1.2:1)*tankK,px-TK.x,pz-TK.z,py>TK.y+2?0.6:0,hostile); }
 }
 function structural(rem){ findDetached(grid,NX,NY,NZ,rem,QUALITY[Q].cap,detach); }

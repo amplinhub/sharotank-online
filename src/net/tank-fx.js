@@ -79,10 +79,10 @@ export function tankEffects(THREE,tank,smoke){
   }
   return {
     update(p,time){
-      heat(p.barrel||0,time);
+      heat(p.cover?0:p.barrel||0,time);
       if(p.mega&&!charge)installCharge();
       if(charge){
-        charge.visible=!!p.mega;
+        charge.visible=!!p.mega&&!p.cover;
         charge.material.uniforms.phase.value=(time%10000)*Math.PI*.002;
       }
       if(p.spawnAt!=null&&!arrival)installArrival();
@@ -96,7 +96,7 @@ export function tankEffects(THREE,tank,smoke){
       }
       if(outline){
         outline.opacity=p.upgradeAt==null?0:Math.max(0,1-(time-p.upgradeAt)/830);
-        outline.visible=outline.opacity>0;
+        outline.visible=outline.opacity>0&&!p.cover;
       }
     },
     dispose(){
