@@ -39,7 +39,7 @@ function rszLaunch(k){ const T=tank, mz=T.rszMuz[k%T.rszMuz.length]; T.root.upda
     for(let n=0;n<2;n++) SMOKE.spawn(_rsC.x,_rsC.y,_rsC.z,s*rx*(3+rnd()*2),0.8+rnd(),s*rz*(3+rnd()*2),1.0,2.2,1.4,0.5,0.78,0.78,0.8); });
   shake=Math.min(1,shake+0.12); TK.pitchV+=0.25; camPunch=Math.max(camPunch,0.25);
   sNz(0.22,'highpass',2600,0.7,0.34); sO(1500,240,0.95,0.1,'sawtooth'); sNz(1.2,'bandpass',950,0.7,0.16,0.02); sO(90,40,0.35,0.22); }
-function rszImpact(r,x,y,z){ explode(x,y,z,RSZ_RAD,RSZ_PWR,0,-1,0,'shell',null,0,null,1,true); groundFlash(x,z,5.5,P.glow2,0.25); if(y<groundH(x,z)+1) craterAt(x,z,1.5,0.32);
+function rszImpact(r,x,y,z){ explode(x,y,z,RSZ_RAD,RSZ_PWR,0,-1,0,'shell',null,0,null,1,true); groundFlash(x,z,5.5,P.glow2,0.25,y+.05); if(y<groundH(x,z)+1) craterAt(x,z,1.5,0.32);
   const d=Math.hypot(TK.x-x,TK.z-z); shake=Math.min(1,shake+Math.max(0.05,0.35-d*0.006)); rszFree(r); }
 function rszRockets(dt){ const L=MLRS.list; for(let i=L.length-1;i>=0;i--){ const r=L[i]; r.t+=dt;
     if(r.st==='up'){ const v=Math.hypot(r.vx,r.vy,r.vz), k=Math.min(70,v+dt*55)/v; r.vx*=k; r.vy*=k; r.vz*=k; r.x+=r.vx*dt; r.y+=r.vy*dt; r.z+=r.vz*dt;
@@ -54,8 +54,15 @@ function rszRockets(dt){ const L=MLRS.list; for(let i=L.length-1;i>=0;i--){ cons
       const dx=r.x-ox, dy=r.y-oy, dz=r.z-oz, len=Math.hypot(dx,dy,dz)||1e-6;
       r.m.position.set(r.x,r.y,r.z); _rsC.set(r.x+dx,r.y+dy,r.z+dz); r.m.lookAt(_rsC); SMOKE.spawn(ox,oy,oz,0,0.6,0,0.45,1.5,0.8,0.5,0.8,0.8,0.82);
       if(len>1e-4){ const ux=dx/len, uy=dy/len, uz=dz/len; let be=null, bt=Infinity; for(const e of ENEMIES){ if(e.dead||e.state==='fly'||e.xhide) continue; const t=segSphere(ox,oy,oz,ux,uy,uz,len,e.x,e.y+e.hy,e.z,e.shOn?e.shieldR:e.hr); if(t>=0&&t<bt){ bt=t; be=e; } }
-        if(be&&!(raycast(ox,oy,oz,ux,uy,uz,len)&&RH.t<bt)){ const hx=ox+ux*bt, hy=oy+uy*bt, hz=oz+uz*bt; enemyHit(be,RSZ_DIRECT,0,0,2,'top'); if(be.shOn&&be.shellHit) be.shellHit(be,hx,hy,hz); L.splice(i,1); rszImpact(r,hx,hy,hz); continue; } }
-      if(len>1e-4&&raycast(ox,oy,oz,dx/len,dy/len,dz/len,len)){ L.splice(i,1); rszImpact(r,RH.x,Math.max(0.05,RH.y),RH.z); continue; }
+        const wall=raycast(ox,oy,oz,ux,uy,uz,len);
+        if(wall&&RH.t<=bt){
+          // RH.xyz are cell indices. RH.t is in world units.
+          L.splice(i,1);
+          rszImpact(r,ox+ux*RH.t,Math.max(.05,oy+uy*RH.t),oz+uz*RH.t);
+          continue;
+        }
+        if(be){ const hx=ox+ux*bt, hy=oy+uy*bt, hz=oz+uz*bt; enemyHit(be,RSZ_DIRECT,0,0,2,'top'); if(be.shOn&&be.shellHit) be.shellHit(be,hx,hy,hz); L.splice(i,1); rszImpact(r,hx,hy,hz); continue; } }
+
       if(k>=1){ L.splice(i,1); rszImpact(r,r.ix,gy+0.4,r.iz); continue; } } } }
 function mlrsClear(){ for(const r of MLRS.list) rszFree(r); MLRS.list.length=0; MLRS.st='idle'; MLRS.ang=0; MLRS.k=0; if(tank&&tank.rszPod) rszPose(tank); }
 function mlrsUpdate(dt){ MLRS.cd=Math.max(0,MLRS.cd-dt);

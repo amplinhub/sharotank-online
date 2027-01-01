@@ -1,4 +1,5 @@
 import {createPickups} from './pickups.js';
+import {tankCover} from './tank-cover.js';
 import {tankEffects} from './tank-fx.js';
 import {magnet} from '../lib/feel.js';
 import {reticle,roundDisplay,pulse} from './feedback.js';
@@ -138,6 +139,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
   function remove(obj){
     world.scene.remove(obj.mesh);
     if(obj.rings)world.disposeRings(obj.rings);
+    obj.cover?.dispose();
     obj.fx?.dispose();
     if(obj.paint)obj.paint.dispose();else world.disposeModel(obj.tank);
   }
@@ -404,7 +406,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
     if(world&&!newRound){
       const canSee=visibility(listener);
       for(const hit of msg.impacts){
-        if(hit.kind==='wreck'&&!hit.remote||hit.id<=lastImpact||msg.time-hit.time>=300||!hit.remote&&!canSee(hit.x,hit.z))continue;
+        if(hit.kind==='wreck'&&!hit.remote||hit.id<=lastImpact||msg.time-hit.time>=300||!hit.remote&&hit.weapon!==2&&!canSee(hit.x,hit.z))continue;
         world.impactFx(hit,assets.get(hit.wreck?'w'+hit.wreck:'p'+hit.tank)?.mesh);
         playSoundAt(listener,hit.x,hit.z,hit.kind==='skip'?sfxClang:hit.kind==='rail'?sfxTick:hit.weapon?()=>sfxBoom(1):hit.kind==='hard'?sfxClang:sfxTick);
       }
@@ -553,6 +555,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
       const p=project(x,y,z);return p&&[p[0]+left,p[1]+top];
     };
     let bore;
+    const depth=depthFor(visible);
     function drawTank(p,wreck){
       const key='p'+p.id,prior=assets.get(key);
       if(!wreck&&prior&&prior.upgrade!==p.upgrade){
@@ -567,7 +570,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
           }
         }
         scene.add(tank.root);
-        return {tank,upgrade:p.upgrade,fx:wreck?null:tankEffects(world.graphics,tank,world.barrelSmoke),mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
+        return {tank,upgrade:p.upgrade,cover:wreck||p.id===id?null:tankCover(world.graphics,tank),fx:wreck?null:tankEffects(world.graphics,tank,world.barrelSmoke),mesh:tank.root,rings:wreck?null:world.makeRings(labelsRoot),wheel:0,barrel:0,nextSmoke:0};
       });
       const {tank,mesh,rings}=obj;
       if(obj.parked){
@@ -595,6 +598,7 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
         }
         return;
       }
+      obj.cover?.update(watching||self,p,world,depth,now);
       obj.fx.update(p,state.time+Math.max(0,now-receivedAt));
       if(p.spawnAt!=null&&obj.arrived!==p.spawnAt){
         obj.arrived=p.spawnAt;
@@ -663,7 +667,6 @@ export function setupArena({getQuality,getPilotName,touch,resetTouch,social}){
     }
     for(const shot of shotsToDraw)world.muzzle(shot,assets.get('p'+shot.owner)?.tank,shot.owner===id);
     shotsToDraw.length=0;
-    const depth=depthFor(visible);
     const visibleFx=visibility(watching||self,world.viewDepth);
     world.effects(dt,motion.sample('shots',state.shots,drawTime),(x,z)=>visibleFx(x,z)||
       state.flashes?.some(f=>(f.x-x)**2+(f.z-z)**2<=16));

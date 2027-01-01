@@ -65,7 +65,7 @@ export const tests=[{name:'постоянные комнаты через мен
               }
               self.hitAt=window.testHit;
               const other=msg.players.findIndex(p=>p.name==='Второй');
-              if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,hidden:window.testOpponent==='hidden'};
+              if(other!==-1)msg.players[other]={...self,id:msg.players[other].id,name:'Второй',x:self.x+5,cover:window.testOpponent==='edge'?3:undefined,hidden:window.testOpponent==='hidden'};
             }
             if(window.testDefeat){
               death??=msg.time;
@@ -226,7 +226,10 @@ export const tests=[{name:'постоянные комнаты через мен
     await p.locator('.arenaKillFeed li').first().waitFor({state:'hidden'});
     await p.evaluate(()=>{window.testOpponent='visible';});
     await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor();
-    await p.evaluate(()=>{window.testHit=123;});
+    await p.evaluate(()=>{window.testOpponent='edge';});
+    await p.locator('.arenaTankName:not([hidden])').filter({hasText:'Второй'}).waitFor({state:'hidden'});
+    assert.ok(await west.evaluate(()=>window.testModels.filter(m=>m.root.parent).length>=2));
+    await p.evaluate(()=>{window.testOpponent='visible';window.testHit=123;});
     await west.waitForFunction(()=>{
       const colors=window.testModels.filter(m=>m.root.parent).map(m=>Object.values(m.mats)[0].emissive);
       return colors.some(c=>c.r>0&&!c.g&&!c.b)&&colors.some(c=>c.r>0&&c.g===c.r&&c.b===c.r);

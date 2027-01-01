@@ -65,6 +65,8 @@ export const tests=[
     const a=level(8),p=a.players.get(0),q=a.players.get(1);
     for(const other of a.players.values())if(other!==p)other.vz=10;
     q.x=45;
+    // Use a real wall. Overlapping hulls now leave visible edges.
+    for(let z=150;z<=170;z++)for(let y=0;y<16;y++)a.map.cells[a.map.index(170,y,z)]=32;
     const s=a.snapshot(100,0);
     assert.equal(s.players[1].hidden,true);
     assert.equal(s.engines.length,4);

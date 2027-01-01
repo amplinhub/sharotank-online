@@ -67,12 +67,46 @@ class Lines{ constructor(max){ this.max=max; this.pos=new Float32Array(max*6); t
     c_[o]=r;c_[o+1]=g;c_[o+2]=b;c_[o+3]=r*f;c_[o+4]=g*f;c_[o+5]=b*f; this.n++; }
   end(){ this.geo.setDrawRange(0,this.n*2); upload(this.pa,this.n*6);upload(this.ca,this.n*6); } }
 export let LINES=null; // создаётся в bindParticles (нужна сцена)
-const SPK={n:0,max:0}; const SK=['px','py','pz','vx','vy','vz','life','ml','r','g','b'];
+const SPK={n:0,max:0}; const SK=['bounce','burn','px','py','pz','vx','vy','vz','life','ml','r','g','b'];
 export function spkInit(max){ SPK.n=0; SPK.max=max; for(const k of SK) SPK[k]=new Float32Array(max); }
-export function spark(x,y,z,vx,vy,vz,r,g,b,life){ const s=SPK; if(s.n>=s.max) return; const i=s.n++; s.px[i]=x;s.py[i]=y;s.pz[i]=z;s.vx[i]=vx;s.vy[i]=vy;s.vz[i]=vz;s.r[i]=r;s.g[i]=g;s.b[i]=b;s.life[i]=s.ml[i]=life; }
+export function spark(x,y,z,vx,vy,vz,r,g,b,life,blast=0){ const s=SPK; if(s.n>=s.max) return; const i=s.n++; s.bounce[i]=blast?1:0;s.burn[i]=blast===2?1:0; s.px[i]=x;s.py[i]=y;s.pz[i]=z;s.vx[i]=vx;s.vy[i]=vy;s.vz[i]=vz;s.r[i]=r;s.g[i]=g;s.b[i]=b;s.life[i]=s.ml[i]=life; }
+// All three layers share the fixed spark, smoke and fire buffers.
+export function blastFragments(x,y,z,radius,scale){
+  const compact=scale<.9||SPK.n>SPK.max*.35||FIRE.n>FIRE.max*.5;
+  const size=Math.max(1,Math.min(1.7,radius)),count=compact?14:27;
+  const floor=E.groundH(x,z);
+  if(y-floor<1.8&&!E.inWater(x,z)){
+    const n=compact?10:18;
+    for(let i=0;i<n&&SMOKE.n<SMOKE.max*.9;i++){
+      const a=6.283185*(i+Math.random()*.38)/n,speed=(8+Math.random()*1.5)*size;
+      SMOKE.spawn(x,floor+.15,z,Math.sin(a)*speed,.45,Math.cos(a)*speed,
+        size*.9,size*2.6,.65,.59,.78,.67,.52);
+    }
+  }
+  const phase=Math.random()*6.283185;
+  for(let i=0;i<count&&SPK.n<SPK.max*.9;i++){
+    const burning=i<(compact?3:5),a=phase+i*2.4;
+    const v=(burning?5+Math.random()*4:8+Math.random()*12)*Math.sqrt(size);
+    spark(x,y+.13,z,v*Math.sin(a),burning?5+Math.random()*3:1+Math.random()*4,
+      v*Math.cos(a),1,burning?.48:.87,burning?.08:.48,burning?.64:.91+Math.random()*.24,burning?2:1);
+  }
+}
 export function spkUpdate(dt,visible,pool){ const s=SPK; let i=0; while(i<s.n){ s.life[i]-=dt; if(s.life[i]<=0){ const l=--s.n; if(i!==l) for(const k of SK) s[k][i]=s[k][l]; continue; }
     s.vy[i]-=16*dt; const dr=Math.pow(0.35,dt); s.vx[i]*=dr; s.vy[i]*=dr; s.vz[i]*=dr; s.px[i]+=s.vx[i]*dt; s.py[i]+=s.vy[i]*dt; s.pz[i]+=s.vz[i]*dt;
-    if(s.py[i]<0.02){ s.py[i]=0.02; s.vy[i]*=-0.4; s.vx[i]*=0.6; s.vz[i]*=0.6; }
+    if(s.bounce[i]){
+      if(s.vy[i]<0){
+        const floor=E.groundH(s.px[i],s.pz[i])+.03;
+        if(s.py[i]<floor){
+          if(s.bounce[i]===2||s.burn[i]){s.life[i]=0;continue;}
+          s.py[i]=floor;s.bounce[i]=2;s.vy[i]*=-.45;s.vx[i]*=.64;s.vz[i]*=.64;
+        }
+      }
+      // Emit at 30 Hz even on 120 Hz displays, reserving slots for muzzle flashes.
+      if(s.burn[i]&&FIRE.n<FIRE.max*.85&&Math.floor(s.life[i]*30)!==Math.floor((s.life[i]+dt)*30)){
+        const k=s.life[i]/s.ml[i];
+        FIRE.spawn(s.px[i],s.py[i],s.pz[i],0,.3,0,.24+.34*k,.45,.16,.95,1,.28+.44*k,.07);
+      }
+    }else if(s.py[i]<0.02){ s.py[i]=0.02; s.vy[i]*=-0.4; s.vx[i]*=0.6; s.vz[i]*=0.6; }
     const f=s.life[i]/s.ml[i], k=0.028; if(!visible||visible(s.px[i],s.pz[i])){
       if(pool)pool.push(s.px[i],s.py[i],s.pz[i],s.r[i]*f,s.g[i]*f,s.b[i]*f);
       else LINES.push(s.px[i],s.py[i],s.pz[i],s.px[i]-s.vx[i]*k,s.py[i]-s.vy[i]*k,s.pz[i]-s.vz[i]*k,s.r[i]*f,s.g[i]*f,s.b[i]*f,0.15); } i++; } }

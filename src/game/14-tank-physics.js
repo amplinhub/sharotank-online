@@ -145,6 +145,6 @@ function damageTank(amount,dx,dz,top,hostile=true){ if(DECOY.on){ protHit(DECOY.
   if(TK.hp<=0){ TK.hp=0; killTank(); } }
 function killTank(){ TK.dead=true; TK.deadT=2.6; drvDeath(); TK.vx*=0.2; TK.vz*=0.2;
   BLASTS.spawn(TK.x,TK.y+1.35,TK.z,1.9);
-  for(let k=0;k<70;k++){ const a=rnd()*TAU, s=8+14*rnd(); spark(TK.x,1.5,TK.z,Math.cos(a)*s,4+rnd()*8,Math.sin(a)*s,1,0.85,0.5,0.6+0.6*rnd()); }
+  blastFragments(TK.x,TK.y+1.35,TK.z,1.9,DYN.scale);
   shake=1; sfxBoom(1.5); banner({cn:'击毁',ru:'Танк подбит',sub:'эвакуация в лагерь · −20% лома'}); onTankLost(); }
 

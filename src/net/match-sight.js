@@ -97,7 +97,7 @@ export function drawBonuses(ctx,players,project,time){
   ctx.save();
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=2;
   for(const p of players){
-    if(!p.hp||!(p.shield||p.boost||p.repairAt!=null||p.upgradeAt!=null||p.spawnAt!=null))continue;
+    if(p.cover===3||!p.hp||!(p.shield||p.boost||p.repairAt!=null||p.upgradeAt!=null||p.spawnAt!=null))continue;
     const center=project(p.x,p.y+1.2,p.z),edge=project(p.x+2.5,p.y+1.2,p.z);
     if(!center||!edge)continue;
     const r=Math.abs(edge[0]-center[0]);
