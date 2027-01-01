@@ -27,7 +27,7 @@ export const tests=[
     };
     const depths=new Float32Array(40*24*4);
     const image=()=>coverDepth(depths,{x:40,y:room.pivot,z:30},{x:0,y:1,z:10,w:3.3},q,p,
-      (o,x,y,z,t)=>castGrid(m.get,.25,m.ny,o.x,o.y,o.z,x,y,z,t,m.trace)?m.trace.t:t,(_,r)=>r);
+      m,(_,r)=>r);
     wall(159,161,18);assert.equal(view().cover,3);image();
     assert.ok(depths[4*(12*40+20)]<10&&depths[4*(12*40+26)]>10);
     wall(150,170,7);assert.equal(view().cover,3);image();
@@ -59,6 +59,10 @@ export const tests=[
       mlrs.slice(mlrs.indexOf('function rszRockets'),mlrs.indexOf('function mlrsClear'))+'brkUpdate(.05);rszRockets(.05);',vars);
     assert.deepEqual(hits,[[40.1,6,40.1],[40.1,6,40.1]]);
     assert.equal(vars.BRK.length+vars.MLRS.list.length,0);
+    for(const list of [vars.BRK,vars.MLRS.list])
+      list.push({x:40.1,y:5,z:40.1,vx:0,vy:32,vz:0,st:'up',t:0,m});
+    runInNewContext('brkUpdate(.05);rszRockets(.05);',vars);
+    assert.deepEqual(hits.slice(2),[[40.1,5.75,40.1],[40.1,5.75,40.1]]);
   }),
   test('Бот проверяет запас другого оружия, берёт усиление и прерывает сбор при угрозе',()=>{
     const room=new Arena('ffa',()=>{},true);room.join('p','Я',1);

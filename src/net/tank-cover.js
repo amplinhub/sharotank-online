@@ -3,17 +3,48 @@ import {sightRange} from '../lib/battle-rules.js';
 // Small depth image projected from the gun pivot, only for partly covered tanks.
 // Each texel stores forward distance along the projection axis, not ray length.
 const W=40,H=24;
-export function coverDepth(data,eye,axis,target,pilot,ray,bodyDepth){
-  const d=axis.z,half=axis.w;
+// Walk a vertical fan of rays in one XZ traversal. Project occupied cells
+// onto the rows they intercept, retaining the nearest entry for each row.
+export function coverDepth(data,eye,axis,target,pilot,map,bodyDepth){
+  const d=axis.z,half=axis.w,step=map.step,nx=map.nx,nz=map.nz;
+  const stride=nx*nz;
+  const pitch=half*1.25/H/d,base=(target.y+1.5-eye.y)/d-(H-1)*.5*pitch;
+  const top=base+(H-1)*pitch;
   for(let i=0;i<W;i++){
-    const side=((i+.5)/W-.5)*2*half;
-    const dx=axis.x*d+axis.y*side,dz=axis.y*d-axis.x*side;
+    const side=((i+.5)/W-.5)*2*half/d;
+    const dx=axis.x+axis.y*side,dz=axis.y-axis.x*side;
     const yaw=Math.atan2(dx,dz),len=Math.hypot(dx,dz);
-    const range=target.lit?d+5:Math.min(d+5,sightRange(pilot,yaw)*d/len);
-    const limit=bodyDepth(yaw,range*len/d,target.id)*d/len;
-    for(let j=0;j<H;j++){
-      const dy=target.y+1.5-eye.y+((j+.5)/H-.5)*half*1.25;
-      data[4*(i+W*j)]=ray(eye,dx/d,dy/d,dz/d,limit);
+    const range=target.lit?d+5:Math.min(d+5,sightRange(pilot,yaw)/len);
+    const limit=bodyDepth(yaw,range*len,target.id)/len;
+    for(let j=0;j<H;j++)data[4*(i+W*j)]=limit;
+    let x=Math.floor(eye.x/step),z=Math.floor(eye.z/step);
+    const sx=dx>0?1:-1,sz=dz>0?1:-1;
+    const tx=dx?Math.abs(step/dx):Infinity,tz=dz?Math.abs(step/dz):Infinity;
+    let ax=dx?((x+(dx>0?1:0))*step-eye.x)/dx:Infinity;
+    let az=dz?((z+(dz>0?1:0))*step-eye.z)/dz:Infinity;
+    let start=0,remaining=H;
+    while(start<limit&&remaining&&x>=0&&z>=0&&x<nx&&z<nz){
+      const end=Math.min(ax,az,limit);
+      const low=Math.max(0,Math.floor((eye.y+base*(base<0?end:start))/step));
+      const high=Math.min(map.ny-1,Math.floor((eye.y+top*(top>0?end:start))/step));
+      for(let y=low;y<=high;y++){
+        if(!map.cells[x+z*nx+y*stride])continue;
+        const bottom=y*step-eye.y,roof=bottom+step;
+        const first=bottom<0&&start<=0?0:Math.max(0,Math.ceil((bottom/(bottom<0?start:end)-base)/pitch));
+        const last=roof>0&&start<=0?H-1:Math.min(H-1,Math.floor((roof/(roof>0?start:end)-base)/pitch));
+        for(let j=first;j<=last;j++){
+          const idx=4*(i+W*j);
+          if(data[idx]<start)continue;
+          const slope=base+j*pitch;
+          const entry=Math.max(start,slope===0?0:(slope>0?bottom:roof)/slope);
+          if(entry<data[idx]){
+            if(data[idx]===Math.fround(limit))remaining--;
+            data[idx]=entry;
+          }
+        }
+      }
+      start=end;
+      if(ax<az){x+=sx;ax+=tx;}else{z+=sz;az+=tz;}
     }
   }
 }
@@ -74,7 +105,7 @@ export function tankCover(T,tank){
       if(d<.01){axis.z=0;return;}
       axis.set(dx/d,dz/d,d,d<6?4.8:3.3);
       center.value=target.y+1.5-eye.y;
-      coverDepth(data,eye,axis,target,pilot,world.coverRay,
+      coverDepth(data,eye,axis,target,pilot,world.coverGrid,
         (a,r,id)=>depth(pilot,a,r,id,undefined,true));
       texture.needsUpdate=true;
     },

@@ -173,9 +173,7 @@ if(matchView){
         return {x:origin.x+dir.x*RH.t,y:origin.y+dir.y*RH.t,z:origin.z+dir.z*RH.t};
       },
       get coverRevision(){return coverRevision;},
-      coverRay(origin,dx,dy,dz,max){
-        return castGrid(get,VS,NY,origin.x,origin.y,origin.z,dx,dy,dz,max,viewTrace)?viewTrace.t:max;
-      },
+      coverGrid:{cells:grid,nx:NX,ny:NY,nz:NZ,step:VS},
       sightHeight:p=>p.y+muzzleHeight,
       viewDepth(p,angle,range,face){
         const dx=Math.sin(angle),dz=Math.cos(angle);
